@@ -17,7 +17,7 @@ Every Heartline release, newest first. Each entry is also the release's notes on
 
 ### Fixed
 
-- **The blood oxygen graph on Today is readable.** Readings come in whole percentages, often one a minute overnight, so the old dots stacked into flat stripes and anything under 88% piled up on the bottom edge. The graph now groups readings into short slots (about 24 across the span, at least 15 minutes each), draws each slot from its lowest to its highest reading, marks dips under 90% in red, and has a faint line at 95%.
+- **The blood oxygen graph on Today is readable.** Readings come in whole percentages, often one a minute overnight, so the old dots stacked into flat stripes and anything under 88% piled up on the bottom edge. The graph is now a smooth line like the heart and temperature tiles beside it, through short slots (about 24 across the span, at least 15 minutes each), on a fixed 86–100% scale so a 1% wobble stays small. Dips under 90% get a red dot at their lowest reading, and a faint line marks 95%.
 
 ## 0.13.0 (2026-11-28)
 
