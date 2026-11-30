@@ -108,7 +108,8 @@ microphone, and answers on the watch's own Alexa screens: text, cards, tables, a
 **Health and sleep**
 - **Readiness, strain, sleep score and body battery** each day, with a short plain-language suggestion, and a
   Readiness page that shows exactly how the number was worked out.
-- **Naps** are kept apart from nights, shown on the Sleep page and Today, and recharge body battery. The night is
+- **Naps** are kept apart from nights' hours and sleep score, but count in the day's sleep total. Each one is shown on
+  the Sleep page with its stages and heart rate, appears on Today, and recharges body battery. The night is
   the sleep that falls in your usual sleeping hours (learnt from your own last weeks), so a long evening nap before a
   short, broken night is still a nap.
 - **Automatic HRV**: samples overnight while you sleep and during still moments in the day. A check that is recording

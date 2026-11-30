@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.heartline.app.HeartlineController
+import dev.heartline.analytics.Nap
 import dev.heartline.app.MinuteState
 import dev.heartline.app.SleepNightUi
 import dev.heartline.ui.Navigator
@@ -98,23 +99,16 @@ fun SleepScreen(controller: HeartlineController, nav: Navigator) {
                 usualMin = sleepSeries?.points?.dropLast(1)?.mapNotNull { it.value }?.takeIf { it.isNotEmpty() }?.average()?.let { (it * 60).roundToInt() },
                 spo2Points = (day!!.spo2 + (eve?.spo2 ?: emptyList())).filter { it.t >= night.start && it.t <= night.end }.sortedBy { it.t },
                 spo2Aside = (day!!.spo2SetAside + (eve?.spo2SetAside ?: emptyList())).filter { it.t >= night.start && it.t <= night.end },
-                controller = controller, refresh = day!!.minutes.size)
+                controller = controller, refresh = day!!.minutes.size, naps = day!!.naps, nights = trends?.nights.orEmpty().takeLast(14))
 
             day?.naps?.takeIf { it.isNotEmpty() }?.let { naps ->
                 Heading(if (naps.size == 1) "Nap" else "Naps")
-                Card(padding = 14.dp) {
-                    naps.forEachIndexed { i, n ->
-                        if (i > 0) { Gap(10); androidx.compose.material3.HorizontalDivider(color = c.line); Gap(10) }
-                        Row(Modifier.fillMaxWidth()) {
-                            dev.heartline.ui.components.Fact("Time", "${dev.heartline.ui.components.epochClock(n.start.toDouble())}–${dev.heartline.ui.components.epochClock(n.end.toDouble())}", Modifier.weight(1.3f))
-                            dev.heartline.ui.components.Fact("Asleep", hm(n.asleepMin), Modifier.weight(1f))
-                            dev.heartline.ui.components.Fact("Lowest HR", n.lowHr?.let { "$it bpm" } ?: "–", Modifier.weight(1f))
-                        }
-                        if (n.deepMin + n.remMin > 0) { Gap(4); MutedText("${hm(n.lightMin)} light, ${hm(n.deepMin)} deep, ${hm(n.remMin)} REM" + (n.avgHr?.let { ", average $it bpm" } ?: "") + ".") }
-                    }
-                    Gap(8)
-                    MutedText("The watch marks naps as sleep on its own. They add to body battery but are kept out of the night's hours and sleep score, so a late nap doesn't count as the next night.")
+                naps.forEachIndexed { i, nap ->
+                    if (i > 0) Gap(10)
+                    NapCard(nap, day!!.minutes + (eve?.minutes ?: emptyList()), (day!!.spo2 + (eve?.spo2 ?: emptyList())).filter { it.t >= nap.start && it.t <= nap.end })
                 }
+                Gap(6)
+                MutedText("The watch marks naps as sleep on its own. They count in the day's total and add to body battery, but stay out of the night's hours and sleep score, so a late nap doesn't count as the next night.")
             }
 
             if (day != null) OvernightCard(controller, date, night, nav)
@@ -131,8 +125,20 @@ fun SleepScreen(controller: HeartlineController, nav: Navigator) {
                         dev.heartline.ui.components.Fact("Usual bedtime", usual?.let { dev.heartline.ui.components.clockOf(it.first) } ?: "–", Modifier.weight(1f))
                         dev.heartline.ui.components.Fact("Usual wake", usual?.let { dev.heartline.ui.components.clockOf(it.second) } ?: "–", Modifier.weight(1f))
                     }
+                    // Naps on top of the nights: the day's total sleep, and how often and how long you napped.
+                    val napDays = nights.filter { it.naps > 0 }
+                    if (napDays.isNotEmpty()) {
+                        val withNaps = nights.filter { it.asleepMin != null || it.naps > 0 }.map { (it.asleepMin ?: 0) + it.napMin }
+                        Gap(12)
+                        Row(Modifier.fillMaxWidth()) {
+                            dev.heartline.ui.components.Fact("With naps, avg", hm(withNaps.average().roundToInt()), Modifier.weight(1f))
+                            dev.heartline.ui.components.Fact("Naps", "${napDays.sumOf { it.naps }}", Modifier.weight(1f), unit = "on ${napDays.size} day${if (napDays.size == 1) "" else "s"}")
+                            dev.heartline.ui.components.Fact("Nap, avg", hm(napDays.sumOf { it.napMin } / napDays.sumOf { it.naps }), Modifier.weight(1f))
+                        }
+                    }
                     Gap(4)
-                    MutedText("${s.points.count { (it.value ?: 0.0) >= 7 }} of ${s.points.count { it.value != null }} nights reached 7 hours, the least most adults need.")
+                    MutedText("${s.points.count { (it.value ?: 0.0) >= 7 }} of ${s.points.count { it.value != null }} nights reached 7 hours, the least most adults need." +
+                        if (napDays.isNotEmpty()) " With naps, ${nights.count { (it.asleepMin ?: 0) + it.napMin >= 7 * 60 }} days did." else "")
                     Gap(10)
                     if (nights.any { it.start != null }) dev.heartline.ui.components.SleepWindows(nights, c.hue(Area.SLEEP))
                     else DayBars(s.points, c.hue(Area.SLEEP), reference = 7.0, referenceLabel = "7 h, the least most adults need", unit = "h", format = { "%.1f".format(it) }, highlightLast = false)
@@ -171,7 +177,8 @@ fun SleepScreen(controller: HeartlineController, nav: Navigator) {
 
 @Composable
 private fun NightDetail(n: SleepNightUi, minutes: List<dev.heartline.app.MinuteUi>, score: Int?, usualMin: Int?, spo2Points: List<dev.heartline.app.SeriesPoint>,
-                        spo2Aside: List<dev.heartline.app.SeriesPoint> = emptyList(), controller: HeartlineController? = null, refresh: Int = 0) {
+                        spo2Aside: List<dev.heartline.app.SeriesPoint> = emptyList(), controller: HeartlineController? = null, refresh: Int = 0,
+                        naps: List<Nap> = emptyList(), nights: List<dev.heartline.app.NightSpan> = emptyList()) {
     val c = HL.colors
     val spo2 = spo2Points.map { it.v }
     val asleep = n.deepMin + n.lightMin + n.remMin
@@ -184,6 +191,11 @@ private fun NightDetail(n: SleepNightUi, minutes: List<dev.heartline.app.MinuteU
                 SleepLength(asleep, c.hue(Area.SLEEP), size = 44)
                 Text("${timeOf(n.start)} → ${timeOf(n.end)}", style = HL.type.bodyStrong, color = c.ink)
                 Text("${hm(inBed)} in bed · ${if (inBed > 0) 100 * asleep / inBed else 0}% asleep", style = HL.type.small, color = c.inkSoft)
+                if (naps.isNotEmpty()) {
+                    val napMin = naps.sumOf { it.asleepMin }
+                    Text("+ ${if (naps.size == 1) "a nap" else "${naps.size} naps"} of ${hm(napMin)} · ${hm(asleep + napMin)} with the day's naps",
+                        style = HL.type.small, color = c.hue(Area.SLEEP))
+                }
                 if (n.ongoing) { Gap(4); Text("So far. This night updates with the next sync if you're still asleep or doze off again.", style = HL.type.small, color = c.inkSoft) }
                 usualMin?.let { u ->
                     val diff = asleep - u
@@ -235,8 +247,8 @@ private fun NightDetail(n: SleepNightUi, minutes: List<dev.heartline.app.MinuteU
     val hrs = minutes.filter { it.ts in n.start until n.end && it.hr != null && it.state.name.startsWith("SLEEP") }.mapNotNull { it.hr }
     val wakings = minutes.filter { it.ts in n.start until n.end }.sortedBy { it.ts }
         .zipWithNext().count { (a, b) -> a.state.name.startsWith("SLEEP") && (b.state == MinuteState.ACTIVE || b.state == MinuteState.IDLE) }
-    controller?.let { SleepMovementCard(it, n, spo2Points, spo2Aside, refresh) }
-    if (hrs.isNotEmpty() || spo2.isNotEmpty()) {
+    val movement = controller?.let { rememberSleepMovement(it, n, refresh) }
+    if (hrs.isNotEmpty() || spo2.isNotEmpty() || movement != null) {
         Heading("Your body while asleep")
         Card(padding = 14.dp) {
             FactGrid(listOfNotNull(
@@ -246,9 +258,20 @@ private fun NightDetail(n: SleepNightUi, minutes: List<dev.heartline.app.MinuteU
                 spo2.takeIf { it.isNotEmpty() }?.let { FactItem("SpO2 avg", "%.0f".format(it.average()), "%") },
                 spo2.takeIf { it.isNotEmpty() }?.let { FactItem("SpO2 lowest", "%.0f".format(it.min()), "%", color = if (it.min() < 90) HL.colors.pulse else null) },
                 spo2.takeIf { it.isNotEmpty() }?.let { FactItem("Readings", "${it.size}", null) },
+                // Positions need the overnight HRV recordings or Accurate positions to tell which way the watch faced.
+                movement?.let { FactItem("Positions", if (it.measured) "${it.positions.size}" else "–", null) },
+                movement?.let { FactItem("Longest still", hm(it.longestStillMin), null) },
             ))
             Gap(10)
             MutedText("A low, steady heart rate overnight is a sign of good recovery; the lowest point usually comes in the second half of the night.")
+            if (movement != null) {
+                Gap(6)
+                MutedText("Positions counts the different ways your wrist lay in still stretches of 5 minutes or more; longest still is the longest of those stretches. " +
+                    if (movement.measured) "The watch measures your wrist, which usually follows how you lie, but not always."
+                    else "Turn on Accurate positions below, or overnight HRV, to count positions.")
+            }
+            controller?.let { PositionsTrend(it, nights) }
+            controller?.let { Gap(12); AccuratePositionsRow(it) }
             if (spo2Aside.isNotEmpty()) {
                 Gap(6)
                 MutedText("${spo2Aside.size} low SpO2 reading${if (spo2Aside.size == 1) "" else "s"} set aside: they dropped in a step when you settled into a position " +
@@ -257,7 +280,7 @@ private fun NightDetail(n: SleepNightUi, minutes: List<dev.heartline.app.MinuteU
             }
         }
         Gap(10)
-        NightBodyChart(n, minutes, spo2Points)
+        NightBodyChart(n.start, n.end, minutes, spo2Points)
     }
 }
 
@@ -265,9 +288,10 @@ private class Stage(val name: String, val min: Int, val color: Color, val low: F
 
 /** Heart rate and blood oxygen through the night over the sleep stages, touchable and expandable. */
 @Composable
-private fun NightBodyChart(n: SleepNightUi, minutes: List<dev.heartline.app.MinuteUi>, spo2: List<dev.heartline.app.SeriesPoint>) {
+private fun NightBodyChart(start: Long, end: Long, minutes: List<dev.heartline.app.MinuteUi>, spo2: List<dev.heartline.app.SeriesPoint>,
+                           title: String = "Heart rate and blood oxygen overnight", height: androidx.compose.ui.unit.Dp = 190.dp, nap: Boolean = false) {
     val c = HL.colors
-    val inNight = remember(minutes, n) { minutes.filter { it.ts in n.start until n.end }.sortedBy { it.ts } }
+    val inNight = remember(minutes, start, end) { minutes.filter { it.ts in start until end }.sortedBy { it.ts } }
     val hr = remember(inNight) { inNight.mapNotNull { m -> m.hr?.let { dev.heartline.app.SeriesPoint(m.ts.toDouble(), it.toDouble()) } } }
     // The watch's movement score per minute, for a strip under the lines.
     val moves = remember(inNight) { inNight.filter { it.intensity > 0 }.map { dev.heartline.app.SeriesPoint(it.ts.toDouble(), it.intensity.coerceAtMost(60).toDouble()) } }
@@ -280,15 +304,15 @@ private fun NightBodyChart(n: SleepNightUi, minutes: List<dev.heartline.app.Minu
     }
     if (hr.isEmpty() && spo2.isEmpty()) return
     Card(padding = 14.dp) {
-        AreaLabel("Heart rate and blood oxygen overnight", c.pulse, dot = false)
+        AreaLabel(title, c.pulse, dot = false)
         Gap(6)
-        androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.components.LocalChartTitle provides "Heart rate and blood oxygen overnight") {
+        androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.components.LocalChartTitle provides title) {
             dev.heartline.ui.components.InteractiveChart(
                 listOfNotNull(
                     dev.heartline.ui.components.ChartLine(hr, c.pulse, "Heart rate", "bpm", width = 1.6.dp, gap = 600.0),
                     spo2.takeIf { it.isNotEmpty() }?.let { dev.heartline.ui.components.ChartLine(it, c.oxygen, "SpO2", "%", width = 1.6.dp, gap = 1200.0) },
                 ),
-                n.start.toDouble(), n.end.toDouble(), height = 190.dp, spans = spans, minSpan = 900.0,
+                start.toDouble(), end.toDouble(), height = height, spans = spans, minSpan = if (nap) 300.0 else 900.0,
                 idleHint = "Red: heart rate. Blue: blood oxygen. Shading: the sleep stage. Grey bars: the watch moving. Touch for a minute's values.",
                 lanes = listOfNotNull(moves.takeIf { it.isNotEmpty() }?.let { mv ->
                     dev.heartline.ui.components.ChartLane("Moves", 18.dp, bars = mv, barWidth = 60.0, barColor = c.inkSoft.copy(alpha = 0.85f),
@@ -296,6 +320,49 @@ private fun NightBodyChart(n: SleepNightUi, minutes: List<dev.heartline.app.Minu
                 }),
             )
         }
-        if (spo2.isEmpty()) { Gap(6); MutedText("No blood oxygen this night. Turn on \"Blood oxygen during sleep\" in Watch settings, Tracking.") }
+        if (spo2.isEmpty() && !nap) { Gap(6); MutedText("No blood oxygen this night. Turn on \"Blood oxygen during sleep\" in Watch settings, Tracking.") }
+    }
+}
+
+/**
+ * One nap in full, like a small night: when it was, time asleep and in bed, heart rate, its stages through the nap
+ * with each one's share, then heart rate (and any blood oxygen) across it.
+ */
+@Composable
+private fun NapCard(nap: Nap, minutes: List<dev.heartline.app.MinuteUi>, spo2: List<dev.heartline.app.SeriesPoint>) {
+    val c = HL.colors
+    val inBed = ((nap.end - nap.start) / 60).toInt().coerceAtLeast(nap.asleepMin)
+    val awake = (inBed - nap.asleepMin).coerceAtLeast(0)
+    val napMinutes = remember(minutes, nap) { minutes.filter { it.ts in nap.start until nap.end } }
+    Card(padding = 14.dp) {
+        AreaLabel("${timeOf(nap.start)} → ${timeOf(nap.end)}", c.hue(Area.SLEEP), dot = false)
+        Gap(6)
+        FactGrid(listOf(
+            FactItem("Asleep", hm(nap.asleepMin)),
+            FactItem("Lowest HR", nap.lowHr?.toString() ?: "–", "bpm"),
+            FactItem("Average HR", nap.avgHr?.toString() ?: "–", "bpm"),
+        ))
+        Gap(4)
+        MutedText("${hm(inBed)} from start to end, ${if (inBed > 0) 100 * nap.asleepMin / inBed else 0}% of it asleep. " + when {
+            nap.deepMin > 0 -> "It reached ${hm(nap.deepMin)} of deep sleep; waking from deep sleep can leave you groggy for a while, which naps under 30 minutes usually avoid."
+            else -> "No deep sleep, which keeps the groggy spell after waking short."
+        })
+        if (napMinutes.size >= 5) {
+            Gap(12)
+            SleepStagesChart(minutes, nap.start, nap.end, spo2 = spo2, totals = listOf(awake, nap.remMin, nap.lightMin, nap.deepMin))
+            Gap(10)
+            val total = (nap.asleepMin + awake).coerceAtLeast(1)
+            listOf("Awake" to awake, "REM" to nap.remMin, "Light" to nap.lightMin, "Deep" to nap.deepMin).filter { it.second > 0 }.forEach { (name, min) ->
+                Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, style = HL.type.body, color = c.ink, modifier = Modifier.weight(1f))
+                    Text(hm(min), style = HL.type.bodyStrong, color = c.ink)
+                    Text("  ${100 * min / total}%", style = HL.type.small, color = c.inkSoft, modifier = Modifier.width(48.dp))
+                }
+            }
+        }
+    }
+    if (napMinutes.any { it.hr != null }) {
+        Gap(10)
+        NightBodyChart(nap.start, nap.end, minutes, spo2, title = "Heart rate during the nap", height = 150.dp, nap = true)
     }
 }

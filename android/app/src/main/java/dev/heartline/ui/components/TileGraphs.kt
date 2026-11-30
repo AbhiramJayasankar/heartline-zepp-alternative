@@ -102,19 +102,42 @@ fun TileBars(values: List<Double?>, colorOf: (Double) -> Color, modifier: Modifi
 }
 
 /**
- * Readings as dots for a tile (blood oxygen through the night): each reading between [x0] and [x1] on a scale from
- * [yMin] to 100, the low ones in [lowColor] under [lowBelow].
+ * Blood oxygen for a tile: the readings between [x0] and [x1] gathered into short time slots, each drawn as a capsule
+ * from the slot's lowest to its highest reading (a dot when they agree), on a fixed scale from [yMin] to [yMax], with a
+ * faint line at [normal]. A slot that dipped under [lowBelow] has its low end in [lowColor].
+ *
+ * Readings come as whole percentages, often one a minute overnight; drawn one dot each they stacked into flat stripes
+ * that hid the night's shape, and anything under the scale piled up on the bottom edge. Slots keep the shape and the dips.
  */
 @Composable
-fun TileDots(points: List<SeriesPoint>, x0: Double, x1: Double, color: Color, lowColor: Color, modifier: Modifier = Modifier,
-             height: Dp = TILE_GRAPH_HEIGHT, yMin: Double = 88.0, yMax: Double = 100.0, lowBelow: Double = 92.0, description: String = "") {
+fun TileSpo2(points: List<SeriesPoint>, x0: Double, x1: Double, color: Color, lowColor: Color, modifier: Modifier = Modifier,
+             height: Dp = TILE_GRAPH_HEIGHT, yMin: Double = 86.0, yMax: Double = 100.0, lowBelow: Double = 90.0, normal: Double = 95.0,
+             description: String = "") {
+    val c = HL.colors
+    // About 24 slots across the span, at least 15 minutes each, so a night reads as a row of even capsules.
+    val step = max(900.0, (x1 - x0) / 24)
+    val slots = remember(points, x0, x1) {
+        points.filter { it.t in x0..x1 && it.v.isFinite() }.groupBy { ((it.t - x0) / step).toLong() }.toSortedMap()
+            .map { (k, v) -> Triple(x0 + (k + 0.5) * step, v.minOf { it.v }, v.maxOf { it.v }) }
+    }
     Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = description }) {
+        if (slots.isEmpty()) return@Canvas
         val pad = 4.dp.toPx()
-        fun x(t: Double) = pad + ((t - x0) / max(1.0, x1 - x0) * (size.width - 2 * pad)).toFloat()
-        fun y(v: Double) = (pad + (1 - (v.coerceIn(yMin, yMax) - yMin) / (yMax - yMin)) * (size.height - 2 * pad)).toFloat()
-        points.filter { it.t in x0..x1 }.forEach { p ->
-            val col = if (p.v < lowBelow) lowColor else color
-            drawCircle(col.copy(alpha = 0.85f), 1.9.dp.toPx(), Offset(x(p.t), y(p.v)))
+        val n = max(1.0, (x1 - x0) / step)
+        val w = (((size.width - 2 * pad) / n) * 0.6f).toFloat().coerceIn(3.dp.toPx(), 7.dp.toPx())
+        fun x(t: Double) = (pad + w / 2 + (t - x0) / max(1.0, x1 - x0) * (size.width - 2 * pad - w)).toFloat()
+        fun y(v: Double) = (pad + w / 2 + (1 - (v.coerceIn(yMin, yMax) - yMin) / (yMax - yMin)) * (size.height - 2 * pad - w)).toFloat()
+        // The bottom of the usual range, faint, so a dip under it is easy to see.
+        drawLine(c.line, Offset(0f, y(normal)), Offset(size.width, y(normal)), 1.dp.toPx(),
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+        slots.forEach { (t, lo, hi) ->
+            val cx = x(t); val top = y(hi); val bottom = y(lo)
+            val r = CornerRadius(w / 2)
+            drawRoundRect(color, Offset(cx - w / 2, top - w / 2), Size(w, bottom - top + w), r)
+            if (lo < lowBelow) {
+                val from = min(bottom, y(lowBelow))
+                drawRoundRect(lowColor, Offset(cx - w / 2, from - w / 2), Size(w, bottom - from + w), r)
+            }
         }
     }
 }
