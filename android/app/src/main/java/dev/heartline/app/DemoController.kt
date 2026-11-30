@@ -341,19 +341,25 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
         alerts = listOf(AlertUi(false, "Late bedtimes", "Three of the last five nights started after 1 AM, which lowers sleep regularity.")),
         lastNight = SleepNightUi(now() - 8 * 3600, now() - 3600, 84, 248, 92, 18),
         stepsToday = 6412, activeMinutes = 47,
+        napsToday = demoNaps(LocalDate.now(zone)),
     )
 
     private fun demoTrends(): TrendsUi {
         val days = (13 downTo 0).map { LocalDate.now(zone).minusDays(it.toLong()) }
         fun s(key: String, title: String, unit: String, lo: Double, hi: Double, base: Double? = null, bars: Boolean = false, accent: Boolean = false) =
             TrendSeries(key, title, unit, days.map { DayPoint(it, rnd.nextDouble(lo, hi)) }, base, bars, accent)
+        val sleep = days.map { DayPoint(it, rnd.nextDouble(5.6, 7.9)) }
+        val nights = days.map { d ->
+            val st = d.atStartOfDay(zone).toEpochSecond() - rnd.nextLong(0, 5400); val h = sleep.first { it.date == d }.value!!
+            NightSpan(d, st, st + (h * 3600).toLong() + 1200, (h * 60).roundToInt(), napMin = demoNaps(d).sumOf { it.asleepMin }, naps = demoNaps(d).size)
+        }
         return TrendsUi(
             vo2max = 44.6, fitnessAge = 29, sleepRegularity = 78, load7d = 612.0, acwr = 1.18,
             series = listOf(
                 s("readiness", "Readiness", "", 52.0, 86.0),
                 s("rhr", "Resting heart rate", "bpm", 54.0, 61.0, base = 57.0),
                 s("hrv", "HRV", "ms", 38.0, 62.0, base = 48.0),
-                s("sleep", "Sleep", "h", 5.6, 7.9, bars = true),
+                TrendSeries("sleep", "Sleep", "h", sleep, null, bars = true),
                 s("sleep_score", "Sleep score", "", 62.0, 88.0),
                 s("steps", "Steps", "", 3500.0, 12500.0, bars = true),
                 s("strain", "Strain", "", 6.0, 16.0, accent = true),
@@ -363,6 +369,7 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
                 s("pai", "PAI", "", 40.0, 90.0, bars = true),
                 s("temp", "Skin temperature", "°C", 31.0, 33.5),
             ),
+            nights = nights,
         )
     }
 
@@ -397,6 +404,12 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
                     val c = ((h * 60) % 90)
                     MinuteUi(start + m * 60, if (c < 20) MinuteState.SLEEP_LIGHT else if (c < 50) MinuteState.SLEEP_DEEP else if (c < 70) MinuteState.SLEEP_LIGHT else MinuteState.SLEEP_REM, 0, 52 + rnd.nextInt(6))
                 }
+                // An afternoon nap on nap days: drifting off, light, a little deep, REM, then up.
+                hasNap(date) && h >= 14.0 && h < 14.0 + 40 / 60.0 -> {
+                    val n = m - 14 * 60
+                    MinuteUi(start + m * 60, when { n < 4 -> MinuteState.IDLE; n in 18 until 24 -> MinuteState.SLEEP_DEEP; n >= 32 -> MinuteState.SLEEP_REM; else -> MinuteState.SLEEP_LIGHT }, 0,
+                        if (n < 4) 64 + rnd.nextInt(4) else 54 + rnd.nextInt(5))
+                }
                 h in 8.0..8.6 || h in 18.0..19.2 -> MinuteUi(start + m * 60, MinuteState.ACTIVE, 70 + rnd.nextInt(50), 100 + rnd.nextInt(30))
                 h in 22.5..23.2 -> MinuteUi(start + m * 60, MinuteState.NOT_WORN, 0, null)
                 else -> MinuteUi(start + m * 60, MinuteState.IDLE, if (rnd.nextDouble() < 0.08) rnd.nextInt(30) else 0, 62 + rnd.nextInt(12))
@@ -410,7 +423,31 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
             listOf(WorkoutUi(start + 18 * 3600, 2700, "Outdoor run", 148, 172, 412, 5980, 5210, track,
                 (0..180).map { i -> val a = i / 180.0 * 2 * Math.PI; RoutePoint(i * 15, 12.9716 + 0.006 * Math.sin(a) + 0.0015 * Math.sin(3 * a), 77.5946 + 0.009 * Math.cos(a), 900.0 + 6 * Math.sin(2 * a)) },
                 detail = run.detail(track.map { dev.heartline.protocol.TrackPoint((it.ts - start - 18 * 3600).toInt(), it.bpm) }))),
+            naps = demoNaps(date),
         )
+    }
+
+    /** Naps on two days in three, and always today, so the Sleep page and Today show one. */
+    private fun hasNap(date: LocalDate) = date == LocalDate.now(zone) || date.toEpochDay() % 3 != 1L
+    private fun demoNaps(date: LocalDate): List<dev.heartline.analytics.Nap> {
+        if (!hasNap(date)) return emptyList()
+        val t = date.atStartOfDay(zone).toEpochSecond() + 14 * 3600
+        return listOf(dev.heartline.analytics.Nap(t, t + 40 * 60, 36, 6, 24, 6, lowHr = 54, avgHr = 57))
+    }
+
+    /** Movement and positions from the real calculation, over a night of turns every 30 to 80 minutes. */
+    override suspend fun sleepMovement(start: Long, end: Long): dev.heartline.analytics.SleepMovement {
+        val r = Random(start / 3600)
+        val turns = generateSequence(start + r.nextLong(1800, 4800)) { it + r.nextLong(1800, 4800) }.takeWhile { it < end - 600 }.toList()
+        val minutes = (start until end step 60).map { ts ->
+            val i = if (turns.any { ts in it until it + 120 }) 20 + r.nextInt(30) else if (r.nextDouble() < 0.03) 4 else 0
+            dev.heartline.analytics.MinuteSample(ts, 0, i, 0, 55, 1, 0, 0, "sleep_light")
+        }
+        // On the back, either side, the front: each still stretch lies in one of the night's few positions.
+        val facings = listOf(doubleArrayOf(0.0, 0.0, 1.0), doubleArrayOf(0.96, 0.0, 0.28), doubleArrayOf(-0.96, 0.0, 0.28), doubleArrayOf(0.0, 0.2, -0.98))
+        val count = 2 + r.nextInt(3)
+        val poses = (listOf(start) + turns).map { t -> val f = facings[r.nextInt(count)]; dev.heartline.analytics.WristPose(t + 600, f[0], f[1], f[2]) }
+        return dev.heartline.analytics.sleepMovement(minutes, start, end, poses)
     }
 
     /** A full day with the shapes a real one has: sleep dip, morning walk, desk stress, evening run. */
@@ -448,7 +485,7 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
             spo2, spo2.map { it.v }.average(), spo2.minOf { it.v }, bands(spo2.map { it.v }, listOf(Triple("Normal", 95, 100), Triple("Slightly low", 90, 94), Triple("Low", 70, 89)), 10),
             temp, temp.map { SeriesPoint(it.t, it.v - 2.1) }, temp.map { it.v }.average(), temp.minOf { it.v }, temp.maxOf { it.v },
             steps, day.steps, hours(steps, sum = true), 6420, 2140, day.activeMinutes, day.wornMinutes,
-            8.4, 63.0, day.minutes, day.sleep, day.workouts)
+            8.4, 63.0, day.minutes, day.sleep, day.workouts).copy(naps = day.naps)
     }
 
     private fun demoGps() = GpsUi(
