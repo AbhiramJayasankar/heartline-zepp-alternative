@@ -8,7 +8,7 @@ shoot() { adb exec-out screencap -p > "shots/$1.png"; }
 scroll() { adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 800; sleep 2; }
 tap() {
   adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null
-  b=$(adb shell cat /data/local/tmp/ui.xml | tr '>' '\n' | grep -E "(text|content-desc)=\"$1" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  b=$(adb shell cat /data/local/tmp/ui.xml | tr '>' '\n' | grep -E "(text|content-desc)=\"$1" | tail -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
   set -- $b
   [ -n "$4" ] && adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
   sleep 3
@@ -23,6 +23,6 @@ for theme in dark light; do
   adb shell am start -n dev.heartline/.MainActivity --ez demo true
   sleep 10
   tap "Sleep"
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do shoot sleep-$theme-$i; scroll; done
+  for i in $(seq 1 14); do shoot sleep-$theme-$i; scroll; done
 done
 ls -la shots
