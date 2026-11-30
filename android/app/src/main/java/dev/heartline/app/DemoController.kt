@@ -370,6 +370,10 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
                 s("temp", "Skin temperature", "°C", 31.0, 33.5),
             ),
             nights = nights,
+            // A 34-year-old a little fitter than typical, sleeping irregularly: a few years younger, with room in the rhythm.
+            healthAge = dev.heartline.analytics.healthAge(dev.heartline.analytics.HealthAgeInput(34, "male", 44.6, dev.heartline.analytics.Vo2Source.MEASURED, 4,
+                57.0, 0.16, 8400.0, 6.9, 58.0, 50.0, 26)),
+            healthAgeWeeks = (7 downTo 0).map { w -> HealthAgeWeek(LocalDate.now(zone).with(java.time.DayOfWeek.MONDAY).minusWeeks(w.toLong()), 33.9 - (7 - w) * 0.35 + rnd.nextDouble(-0.3, 0.3)) },
         )
     }
 

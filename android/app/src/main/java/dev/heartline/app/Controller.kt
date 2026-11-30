@@ -459,6 +459,9 @@ data class TrendsUi(
     val vo2Used: List<dev.heartline.analytics.WorkoutVo2> = emptyList(), val vo2Skipped: List<String> = emptyList(),
     /** Resting heart rate the daily figures use (profile, else awake resting); workout calories and load use it too. */
     val hrRest: Double? = null,
+    /** Health age from the last 28 days (null without an age in the profile or a week of data), and one value a week so far. */
+    val healthAge: dev.heartline.analytics.HealthAge? = null,
+    val healthAgeWeeks: List<HealthAgeWeek> = emptyList(),
 )
 data class NightSpan(val date: java.time.LocalDate, val start: Long?, val end: Long?, val asleepMin: Int?, val ongoing: Boolean = false,
                      /** Minutes asleep in naps that started this day, kept apart from the night. */

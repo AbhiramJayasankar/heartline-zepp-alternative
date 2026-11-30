@@ -2,6 +2,18 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.15.0 (2026-12-01)
+
+### Added
+
+- **Health age.** A new card at the top of Today shows the age whose long-term risk matches yours, worked out from the last 4 weeks of watch data, with how far it is from your real age. It is drawn as a heartbeat on ECG paper: the spike lands on your health age, a dashed line marks your real age, and a shaded band shows how sure it is (± 2.5 years with VO2max from 3 or more runs, walks or treadmill sets, wider with less). The card also names the one change that would win back the most years.
+- **The health age page** splits the years into three systems, each with a bar towards younger or older and each measure's own years:
+  - Fitness: VO2max against the FRIEND registry's median for your age and sex (each 3.5 ml/kg/min is about 1.6 years), and strength training time from the watch's strength workouts and the gym log (30 to 60 minutes a week is linked with the lowest risk).
+  - Heart: sleeping heart rate, counting half when VO2max is measured, and how far heart rate falls at night (under 10% is a warning sign).
+  - Daily rhythm: steps against 7,000 a day, sleep regularity, and hours asleep, which only count below 5.5 or above 9 hours measured.
+  It lists the changes that would win years back (raise VO2max to the typical value for your age, keep bedtime and wake time within half an hour, walk 8,000 steps a day, and so on) with the years each is worth, keeps one value a week for a weekly line, shows your fitness age from VO2max, and says what it can't see (blood pressure, cholesterol, blood sugar, smoking, medicines that lower heart rate). Each measure's published all-cause risk becomes years with the rate at which risk rises with age (it doubles about every 8 years). Each system is capped and the total is 85% of their sum, as the studies didn't account for each other.
+- **The AI can read your health age**: the trends lookup gives the number and a new health age lookup gives the breakdown, the levers and the weekly values.
+
 ## 0.14.0 (2026-11-30)
 
 ### Added

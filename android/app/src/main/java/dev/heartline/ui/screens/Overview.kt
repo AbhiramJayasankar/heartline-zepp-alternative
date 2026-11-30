@@ -144,6 +144,9 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
 
         Column(Modifier.padding(horizontal = Gutter)) {
             Gap(18)
+            // ---- Health age ----
+            HealthAgeCard(controller, nav)
+            Gap(10)
             // ---- AI headline ----
             val report = insights.report
             Card(onClick = { nav.push(Route.Insights) }, onClickLabel = "Open AI insights", tint = c.surface) {

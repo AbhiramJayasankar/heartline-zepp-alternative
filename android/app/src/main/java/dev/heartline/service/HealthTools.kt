@@ -67,6 +67,7 @@ class HealthTools(
             "spo2_temperature" -> spo2AndTemperature(day)
             "readiness" -> readiness()
             "trends" -> trends(args.optInt("days", 14).coerceIn(7, 28))
+            "health_age" -> healthAge()
             "hrv" -> hrv(day)
             "notes" -> controller.notes.value.trim().let { if (it.isEmpty()) "The quick notes are empty." else "Quick notes:\n$it" }
             "ai_insights" -> insights()
@@ -86,6 +87,7 @@ class HealthTools(
             "activity" to "a day's steps, distance, calories, active minutes, PAI and the watch's workouts",
             "spo2_temperature" to "a day's blood oxygen readings and skin temperature",
             "trends" to "daily values over recent days with the usual level, VO2max and training load",
+            "health_age" to "health age: the age whose long-term risk matches theirs, by system (fitness, heart, daily rhythm), each measure's years and what would win years back",
             "workouts" to "the newest workout captures recorded with Heartline (sets, reps, heart rate)",
             "ai_insights" to "the latest AI insights report about their health",
             "notes" to "the quick notes they keep in the Heartline app",
@@ -220,9 +222,24 @@ class HealthTools(
         return lines.joinToString("\n")
     }
 
+    private fun healthAge(): String {
+        val h = controller.trends.value?.healthAge ?: return "No health age yet: it needs an age in the profile and a week of wearing the watch."
+        val lines = arrayListOf("Health age ${r(h.healthAge, 1)} against a calendar age of ${h.age} (${if (h.offset >= 0) "+" else "−"}${r(kotlin.math.abs(h.offset), 1)} years, ± ${r(h.band, 1)})." +
+            (h.fitnessAge?.let { " Fitness age from VO2max: ${r(it)}." } ?: ""))
+        h.systems.forEach { s ->
+            lines += "${s.name}: ${if (s.years >= 0) "+" else "−"}${r(kotlin.math.abs(s.years), 1)} years (cap ${r(s.cap, 1)}). " +
+                s.factors.joinToString("; ") { f -> "${f.name} ${r(f.value, if ((f.value ?: 0.0) >= 100) 0 else 1)} ${f.unit}: ${if (f.years >= 0) "+" else "−"}${r(kotlin.math.abs(f.years), 1)} years" }
+        }
+        h.levers.forEach { lines += "Would win back ${r(it.gain, 1)} years: ${it.targetText}" }
+        h.missing.forEach { lines += "Not counted: $it" }
+        controller.trends.value?.healthAgeWeeks?.takeIf { it.size > 1 }?.let { w -> lines += "Week by week: " + w.joinToString(", ") { "${it.week.format(dayName)} ${r(it.age, 1)}" } }
+        return lines.joinToString("\n")
+    }
+
     private fun trends(days: Int): String {
         val t = controller.trends.value ?: return "Trends aren't computed yet."
         val lines = ArrayList<String>()
+        t.healthAge?.let { lines += "Health age ${r(it.healthAge, 1)} (calendar age ${it.age}); the health_age topic has the breakdown" }
         listOfNotNull(t.vo2max?.let { "VO2max ${r(it, 1)}" }, t.fitnessAge?.let { "fitness age $it" }, t.sleepRegularity?.let { "sleep regularity $it out of 100" },
             t.load7d?.let { "7-day training load ${r(it)}" }, t.acwr?.let { "acute to chronic load ratio ${r(it, 2)}" })
             .takeIf { it.isNotEmpty() }?.let { lines += it.joinToString(", ") }

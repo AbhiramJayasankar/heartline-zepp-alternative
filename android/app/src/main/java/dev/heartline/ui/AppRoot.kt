@@ -94,6 +94,7 @@ sealed interface Route {
     data class Day(val metric: String, val epochDay: Long) : Route
     data class Trend(val key: String) : Route
     data object Trends : Route
+    data object HealthAge : Route
     data object Insights : Route
     /** Heartline's AI providers, keys, models and each feature's fallbacks. */
     data object AiModels : Route
@@ -215,6 +216,7 @@ fun AppRoot(controller: HeartlineController) {
                         Tab.HEART -> HeartScreen(controller, nav)
                         Tab.ACTIVITY -> ActivityScreen(controller, nav)
                         Route.Trends -> TrendsScreen(controller, nav) { nav.pop() }
+                        Route.HealthAge -> dev.heartline.ui.screens.HealthAgeScreen(controller, nav)
                         Route.Insights -> dev.heartline.ui.screens.InsightsScreen(controller, nav)
                         Route.AiModels -> dev.heartline.ui.screens.AiModelsScreen(controller, nav)
                         is Route.AiPage -> dev.heartline.ui.screens.AiPageScreen(controller, target.page, nav)
