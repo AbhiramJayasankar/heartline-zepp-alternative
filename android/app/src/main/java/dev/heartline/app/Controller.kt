@@ -460,7 +460,9 @@ data class TrendsUi(
     /** Resting heart rate the daily figures use (profile, else awake resting); workout calories and load use it too. */
     val hrRest: Double? = null,
 )
-data class NightSpan(val date: java.time.LocalDate, val start: Long?, val end: Long?, val asleepMin: Int?, val ongoing: Boolean = false)
+data class NightSpan(val date: java.time.LocalDate, val start: Long?, val end: Long?, val asleepMin: Int?, val ongoing: Boolean = false,
+                     /** Minutes asleep in naps that started this day, kept apart from the night. */
+                     val napMin: Int = 0, val naps: Int = 0)
 
 enum class MinuteState { NOT_WORN, SLEEP_LIGHT, SLEEP_DEEP, SLEEP_REM, ACTIVE, IDLE, CHARGING, UNKNOWN }
 data class MinuteUi(val ts: Long, val state: MinuteState, val steps: Int, val hr: Int?, /** The watch's movement score for the minute. */ val intensity: Int = 0)

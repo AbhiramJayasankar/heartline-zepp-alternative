@@ -2,6 +2,23 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.14.0 (2026-11-30)
+
+### Added
+
+- **Each nap has its own page section, like a small night.** A nap now shows its time asleep, lowest and average heart rate, its sleep stages on the same chart as the night with each stage's share, and its heart rate minute by minute. It also says whether the nap reached deep sleep, which can leave you groggy after waking.
+- **Positions night by night.** Under the night's body facts, a chart shows how many positions you slept in on each of the last 14 nights that had positions measured, with the average.
+
+### Changed
+
+- **Naps count in your sleep totals.** The night's headline adds the day's naps ("+ a nap of 0h 40m · 7h 55m with the day's naps"), and the last two weeks show the average with naps, how many naps on how many days, the average nap, and how many days reached 7 hours with naps. Naps still stay out of the night's hours and sleep score. The AI's sleep lookup now includes naps too.
+- **Positions are part of "Your body while asleep".** The separate movement and positions card is gone: the body card now shows the number of positions and the longest still stretch next to heart rate and blood oxygen, with the Accurate positions switch below. Moves through the night are still on the heart rate chart.
+- **The AI takeaway on Today uses the display face**, the same as at the top of the AI insights page, at 24 sp.
+
+### Fixed
+
+- **The blood oxygen graph on Today is readable.** Readings come in whole percentages, often one a minute overnight, so the old dots stacked into flat stripes and anything under 88% piled up on the bottom edge. The graph is now a smooth line like the heart and temperature tiles beside it, through short slots (about 24 across the span, at least 15 minutes each), on a fixed 86–100% scale so a 1% wobble stays small. Dips under 90% get a red dot at their lowest reading, and a faint line marks 95%.
+
 ## 0.13.0 (2026-11-28)
 
 ### Changed

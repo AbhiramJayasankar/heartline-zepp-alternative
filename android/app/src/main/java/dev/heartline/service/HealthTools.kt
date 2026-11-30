@@ -132,7 +132,10 @@ class HealthTools(
 
     private suspend fun sleep(d: LocalDate): String {
         val day = activityDay(d) ?: return "Sleep for the night before ${label(d)} isn't available."
-        val n = day.sleep ?: return "No sleep recorded for the night before ${label(d)}."
+        // Naps are kept out of the night and its score, but they are sleep: say so, with the day's total.
+        val naps = day.naps.joinToString("\n") { p -> "Nap ${at(p.start)} to ${at(p.end)}: ${hm(p.asleepMin)} asleep (deep ${hm(p.deepMin)}, light ${hm(p.lightMin)}, REM ${hm(p.remMin)})" +
+            listOfNotNull(p.lowHr?.let { "lowest heart rate $it bpm" }, p.avgHr?.let { "average $it bpm" }).takeIf { it.isNotEmpty() }?.joinToString(", ", ", ").orEmpty() }
+        val n = day.sleep ?: return "No sleep recorded for the night before ${label(d)}." + if (naps.isNotEmpty()) "\n$naps" else ""
         val asleep = n.deepMin + n.lightMin + n.remMin
         val lines = arrayListOf("Sleep ending ${label(d)}: in bed ${at(n.start)} to ${at(n.end)}, ${hm(asleep)} asleep" +
             " (deep ${hm(n.deepMin)}, light ${hm(n.lightMin)}, REM ${hm(n.remMin)}, awake ${hm(n.awakeMin)})")
@@ -144,6 +147,10 @@ class HealthTools(
         if (segments.isNotEmpty()) {
             lines += "Timeline:"
             segments.filter { (it.third - it.first) >= 3 * 60 }.forEach { (from, stage, to) -> lines += "${at(from)}-${at(to)} $stage" }
+        }
+        if (naps.isNotEmpty()) {
+            lines += naps
+            lines += "Asleep including naps on ${label(d)}: ${hm(asleep + day.naps.sumOf { it.asleepMin })} (naps are not part of the night's hours or sleep score)"
         }
         return lines.joinToString("\n")
     }

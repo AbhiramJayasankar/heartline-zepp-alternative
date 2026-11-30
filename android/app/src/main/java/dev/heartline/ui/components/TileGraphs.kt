@@ -102,19 +102,53 @@ fun TileBars(values: List<Double?>, colorOf: (Double) -> Color, modifier: Modifi
 }
 
 /**
- * Readings as dots for a tile (blood oxygen through the night): each reading between [x0] and [x1] on a scale from
- * [yMin] to 100, the low ones in [lowColor] under [lowBelow].
+ * Blood oxygen for a tile: the readings between [x0] and [x1] as a smooth line through short time slots (about 24
+ * across, at least 15 minutes each), like the heart and temperature tiles beside it, but on a fixed scale from [yMin] to
+ * [yMax] so a 1% wobble stays small. A faint line marks [normal], and a slot that dipped under [lowBelow] gets a dot in
+ * [lowColor] at its lowest reading. Slots more than [gap] seconds apart aren't joined.
+ *
+ * Readings come as whole percentages, often one a minute overnight; drawn one dot each they stacked into flat stripes
+ * that hid the night's shape, and anything under the scale piled up on the bottom edge.
  */
 @Composable
-fun TileDots(points: List<SeriesPoint>, x0: Double, x1: Double, color: Color, lowColor: Color, modifier: Modifier = Modifier,
-             height: Dp = TILE_GRAPH_HEIGHT, yMin: Double = 88.0, yMax: Double = 100.0, lowBelow: Double = 92.0, description: String = "") {
+fun TileSpo2(points: List<SeriesPoint>, x0: Double, x1: Double, color: Color, lowColor: Color, modifier: Modifier = Modifier,
+             height: Dp = TILE_GRAPH_HEIGHT, yMin: Double = 86.0, yMax: Double = 100.0, lowBelow: Double = 90.0, normal: Double = 95.0,
+             gap: Double = 3600.0, description: String = "") {
+    val c = HL.colors
+    val step = max(900.0, (x1 - x0) / 24)
+    // (slot middle, mean, lowest) per slot that has readings.
+    val slots = remember(points, x0, x1) {
+        points.filter { it.t in x0..x1 && it.v.isFinite() }.groupBy { ((it.t - x0) / step).toLong() }.toSortedMap()
+            .map { (k, v) -> Triple(x0 + (k + 0.5) * step, v.sumOf { it.v } / v.size, v.minOf { it.v }) }
+    }
     Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = description }) {
+        if (slots.isEmpty()) return@Canvas
         val pad = 4.dp.toPx()
-        fun x(t: Double) = pad + ((t - x0) / max(1.0, x1 - x0) * (size.width - 2 * pad)).toFloat()
+        val lo = x0 + step / 2; val hi = max(lo + 1, x1 - step / 2)
+        fun x(t: Double) = (pad + (t - lo) / (hi - lo) * (size.width - 2 * pad)).toFloat()
         fun y(v: Double) = (pad + (1 - (v.coerceIn(yMin, yMax) - yMin) / (yMax - yMin)) * (size.height - 2 * pad)).toFloat()
-        points.filter { it.t in x0..x1 }.forEach { p ->
-            val col = if (p.v < lowBelow) lowColor else color
-            drawCircle(col.copy(alpha = 0.85f), 1.9.dp.toPx(), Offset(x(p.t), y(p.v)))
+        // The bottom of the usual range, faint, so a dip under it is easy to see.
+        drawLine(c.line, Offset(0f, y(normal)), Offset(size.width, y(normal)), 1.dp.toPx(),
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+        val runs = ArrayList<MutableList<Triple<Double, Double, Double>>>()
+        slots.forEach { s -> if (runs.isEmpty() || s.first - runs.last().last().first > gap) runs.add(mutableListOf(s)) else runs.last().add(s) }
+        runs.forEach { r ->
+            if (r.size == 1) { drawCircle(color, 2.5.dp.toPx(), Offset(x(r[0].first), y(r[0].second))); return@forEach }
+            val line = Path().apply {
+                moveTo(x(r[0].first), y(r[0].second))
+                for (i in 1 until r.size) {
+                    val px = x(r[i - 1].first); val py = y(r[i - 1].second); val cx = x(r[i].first); val cy = y(r[i].second)
+                    quadraticTo(px, py, (px + cx) / 2, (py + cy) / 2)
+                }
+                lineTo(x(r.last().first), y(r.last().second))
+            }
+            val area = Path().apply { addPath(line); lineTo(x(r.last().first), size.height); lineTo(x(r[0].first), size.height); close() }
+            drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.28f), color.copy(alpha = 0f)), 0f, size.height))
+            drawPath(line, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        slots.filter { it.third < lowBelow }.forEach { s ->
+            drawCircle(c.surface, 3.8.dp.toPx(), Offset(x(s.first), y(s.third)))
+            drawCircle(lowColor, 2.6.dp.toPx(), Offset(x(s.first), y(s.third)))
         }
     }
 }

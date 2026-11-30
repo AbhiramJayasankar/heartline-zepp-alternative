@@ -152,13 +152,16 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
                     if (report != null) Text(agoOf(report.at), style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
                 }
                 Gap(6)
+                // The takeaway in the display face, as at the top of the AI insights page, so the two read as one.
                 Text(
                     when {
                         insights.running -> "Reading your data…"
                         report != null -> report.headline.ifEmpty { report.insights.first().title }
                         else -> "Get a read on your last two weeks: patterns across sleep, heart, stress and activity, in plain words."
                     },
-                    style = HL.type.bodyStrong.copy(fontSize = 17.sp, lineHeight = 24.sp), color = c.ink,
+                    style = if (report != null || insights.running) HL.type.section.copy(fontSize = 24.sp, lineHeight = 28.sp)
+                        else HL.type.bodyStrong.copy(fontSize = 17.sp, lineHeight = 24.sp),
+                    color = c.ink,
                 )
                 if (report != null) {
                     Gap(4)
@@ -235,7 +238,7 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
                     Text(if (spo2 == null) "No readings yet" else "Average" + (spo2.second.takeIf { it != date }?.let { ", ${shortDate(it)}" } ?: ""), style = HL.type.small, color = c.inkSoft)
                     // The readings behind the average: today's, else yesterday's, as the number above.
                     val oxy = remember(day, yday) { val now = System.currentTimeMillis() / 1000.0; (yday?.spo2.orEmpty() + day?.spo2.orEmpty()).filter { it.t >= now - 86_400 } }
-                    if (oxy.size >= 2) { Gap(10); dev.heartline.ui.components.TileDots(oxy, oxy.minOf { it.t }, oxy.maxOf { it.t }, c.hue(Area.BODY), c.pulse, description = "Blood oxygen readings") }
+                    if (oxy.size >= 2) { Gap(10); dev.heartline.ui.components.TileSpo2(oxy, oxy.minOf { it.t }, oxy.maxOf { it.t }, c.hue(Area.BODY), c.pulse, description = "Blood oxygen readings from ${timeOf(oxy.minOf { it.t }.toLong())} to ${timeOf(oxy.maxOf { it.t }.toLong())}, lowest ${"%.0f".format(oxy.minOf { it.v })}%") }
                     (day?.spo2Min ?: yday?.spo2Min)?.let { Gap(6); MutedText("Lowest ${"%.0f".format(it)}%") }
                 }
                 val temp = day?.tempAvg?.let { it to date } ?: yday?.tempAvg?.let { it to date.minusDays(1) } ?: trends.latestOf("temp")
