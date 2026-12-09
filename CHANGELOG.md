@@ -2,6 +2,17 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.17.0 (2026-12-09)
+
+### Changed
+
+- **The Vortex faces are redrawn after the Pixel Watch's flowing-dash faces.** Bigger rounded dashes now flow in rows round a soft swirl right to the edge of the screen, shading from the face's colour at the upper left to a warmer one at the lower right, with light and shade across them.
+- **The digits faces** show the time in bold, leaning digits with a soft glow: hours up and to the right, minutes down and to the left, with a dark halo so they stand clear of the dashes.
+
+### Added
+
+- **Live heart rate and steps on every Vortex face**, each in a dark disc with a glowing ring and its own icon. The hands faces keep the day of the month in a matching disc at 6 o'clock; the digits faces show the battery level at the lower left.
+
 ## 0.16.0 (2026-12-09)
 
 ### Added

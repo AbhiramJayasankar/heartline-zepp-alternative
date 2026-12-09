@@ -72,12 +72,12 @@ class WatchFaceSender(private val context: Context, private val db: HeartlineDat
 
     companion object {
         val BUILT_IN = listOf(
-            BuiltInFace("vortex-rose", "Vortex rose", "Swirling pink strokes, outline hands, date"),
-            BuiltInFace("vortex-fern", "Vortex fern", "Swirling green strokes, outline hands, date"),
-            BuiltInFace("vortex-iris", "Vortex iris", "Swirling violet strokes, outline hands, date"),
-            BuiltInFace("vortex-tide", "Vortex tide", "Swirling blue strokes, outline hands, date"),
-            BuiltInFace("vortex-rose-digital", "Vortex rose digits", "Big stacked hours and minutes over pink strokes"),
-            BuiltInFace("vortex-ember-digital", "Vortex ember digits", "Big stacked hours and minutes over amber strokes"),
+            BuiltInFace("vortex-rose", "Vortex rose", "Flowing pink dashes, outline hands, pulse, steps and date"),
+            BuiltInFace("vortex-fern", "Vortex fern", "Flowing green dashes, outline hands, pulse, steps and date"),
+            BuiltInFace("vortex-iris", "Vortex iris", "Flowing violet dashes, outline hands, pulse, steps and date"),
+            BuiltInFace("vortex-tide", "Vortex tide", "Flowing blue dashes, outline hands, pulse, steps and date"),
+            BuiltInFace("vortex-rose-digital", "Vortex rose digits", "Big leaning digits on pink dashes, pulse, steps, battery"),
+            BuiltInFace("vortex-ember-digital", "Vortex ember digits", "Big leaning digits on amber dashes, pulse, steps, battery"),
         )
     }
 }

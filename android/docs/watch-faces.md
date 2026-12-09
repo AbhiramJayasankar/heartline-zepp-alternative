@@ -47,6 +47,10 @@ Python one was checked against the reference QuickLZ decoder in both directions.
 - Hands rotate about the pointer's X, Y (227, 227) with the image's own pivot; image digits (a 10-image range) step
   correctly for hours and minutes.
 
+- **Live data fields** (`5: System {3: Data [...]}`, each `{1: type, 5: {2: 1, 3: Text}}`): type 1 battery, 2 steps
+  and 4 heart rate show the live value in the watch's font (0.17.0, photo of the watch).
+- **Negative spacing between digit images** (-16) is honoured, so leaning digits with a glow can sit close.
+
 ## Sources
 
 - Gadgetbridge `AmazfitGTR2eFirmwareInfo` (a UIHH file with byte 4 = 1 or 2 is a watch face) and

@@ -1,24 +1,31 @@
-"""The art for the "Vortex" faces: a field of short dashes swirling around the centre, outline hands, a round
-date chip, and big stacked digits for the digital variant. Everything is drawn here from code (no fonts, no
-outside images) at 4x and scaled down, for the GTR 2e's 454 x 454 round screen.
+"""The art for the "Vortex" faces: rows of rounded dashes flowing round a soft swirl, shading from one hue to a
+warmer one, with outline hands or big leaning digits, and dark complication discs with a glowing ring. Everything is
+drawn here from code (no fonts, no outside images) at 4x and scaled down, for the GTR 2e's 454 x 454 round screen.
 """
 
 import math
-import random
 
+import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from skimage.measure import find_contours
 
 SIZE = 454
 C = SIZE / 2
 SS = 4  # supersampling factor
 
-# Accent colours: (name, dash colour, light tint used for the minute hand and highlights)
+# accent: the dashes at the upper left; warm: where they shade to at the lower right; light: highlights;
+# digits: the time; ring: the glow round the complication circles
 PALETTES = {
-    "rose": ((255, 92, 160), (255, 196, 222)),
-    "fern": ((150, 214, 72), (214, 240, 170)),
-    "iris": ((150, 112, 255), (212, 200, 255)),
-    "tide": ((64, 180, 255), (186, 228, 255)),
-    "ember": ((255, 140, 56), (255, 212, 170)),
+    "rose": dict(accent=(255, 46, 190), warm=(255, 140, 118), light=(255, 205, 240), digits=(255, 84, 216),
+                 ring=(176, 84, 255)),
+    "fern": dict(accent=(96, 210, 72), warm=(226, 228, 84), light=(214, 250, 190), digits=(150, 240, 96),
+                 ring=(60, 200, 160)),
+    "iris": dict(accent=(132, 88, 255), warm=(236, 104, 220), light=(222, 206, 255), digits=(172, 132, 255),
+                 ring=(96, 140, 255)),
+    "tide": dict(accent=(36, 160, 255), warm=(70, 226, 200), light=(200, 236, 255), digits=(80, 196, 255),
+                 ring=(60, 120, 255)),
+    "ember": dict(accent=(255, 92, 40), warm=(255, 196, 72), light=(255, 226, 188), digits=(255, 140, 60),
+                  ring=(255, 80, 96)),
 }
 
 CHIP = (C, 352, 36)  # centre x, centre y, radius of the date chip
@@ -44,71 +51,82 @@ def downsample(img):
     return img.resize((img.width // SS, img.height // SS), Image.LANCZOS)
 
 
-# ---- the swirl --------------------------------------------------------------------------------------------------
+# ---- the flow field ------------------------------------------------------------------------------------------
+#
+# Rows of rounded dashes follow the level lines of a "flow": straight rows turned by a twist that is strongest in
+# the middle (a smooth bump, so the centre has no kink) and rippled by a slow wave. Where the rows spread apart,
+# extra rows are slipped in between so the field stays even to the rim. Dashes grow a little toward the top and
+# where rows are wider apart, which reads as depth. Light comes from a few soft spots (a crest at the top, a warm glow
+# low on the right), and the colour runs from the accent at the upper left to a second, warmer hue at the lower right.
 
-def twist(r):
-    """How far (radians) a point at radius r is turned: strong near the middle, fading out to the rim."""
-    return 1.7 * math.exp(-r / 110.0) + 0.25 * math.exp(-((r - 160.0) / 70.0) ** 2)
+def flow_field(A=1.1, R=160.0, base=0.35, wave=14.0, wl=70.0, centre=(C, 222.0)):
+    ys, xs = np.mgrid[0:SIZE + 1, 0:SIZE + 1].astype(float)
+    x, y = xs - centre[0], ys - centre[1]
+    r = np.hypot(x, y)
+    a = A * np.exp(-(r / R) ** 2) + base
+    ca, sa = np.cos(a), np.sin(a)
+    xr, yr = x * ca - y * sa, x * sa + y * ca
+    return yr + wave * np.sin(xr / wl + 0.6) * np.exp(-(r / 320.0) ** 2)
 
 
-def warp(x, y):
-    r = math.hypot(x, y)
-    a = twist(r)
-    ca, sa = math.cos(a), math.sin(a)
-    return x * ca - y * sa, x * sa + y * ca
+def smoothstep(e0, e1, v):
+    t = min(1.0, max(0.0, (v - e0) / (e1 - e0)))
+    return t * t * (3 - 2 * t)
 
 
-def background(accent, light, seed=7, chip=True):
-    """The dash field: a square grid of dashes, each turned by twist(radius), so the rows bend into a vortex.
+def light_at(x, y, lev):
+    def blob(cx, cy, sx, sy):
+        return math.exp(-(((x - cx) / sx) ** 2 + ((y - cy) / sy) ** 2))
+    b = 0.74 + 0.42 * blob(250, 40, 170, 110) + 0.42 * blob(330, 400, 140, 110) + 0.18 * blob(60, 260, 110, 150)
+    b *= 0.88 + 0.12 * math.sin(lev / 48.0 + 1.3)
+    r = math.hypot(x - C, y - C) / C
+    return b * (1 - 0.25 * smoothstep(0.78, 1.0, r))
 
-    Brightness rises toward the middle and along one diagonal (a soft sheen that suggests light catching the
-    strokes), and dashes shrink and dim toward the rim so the field melts into the black bezel.
-    """
-    rnd = random.Random(seed)
+
+def background(palette, shade=None, dim=1.0, row=14.5, period=26.0, dash=21.0, width=5.8):
+    """The dash field for a palette, as an RGB image. `shade(x, y)` (0 to 1) darkens parts of it, such as the
+    soft shadow behind the digits; `dim` scales it all."""
+    accent, warm, light = palette["accent"], palette["warm"], palette["light"]
+    psi = flow_field()
+    gy, gx = np.gradient(psi)
+    spacing = 1.0 / np.maximum(np.hypot(gx, gy), 1e-3)
     big = Image.new("RGB", (SIZE * SS, SIZE * SS), (0, 0, 0))
     d = ImageDraw.Draw(big)
-    step, across = 17.0, 11.0  # spacing along a row and between rows
-    n = int(C * 1.7 / across)
-    for i in range(-n, n + 1):
-        for j in range(-n, n + 1):
-            gx, gy = i * step + (step / 2 if j % 2 else 0), j * across
-            x, y = warp(gx, gy)
-            r = math.hypot(x, y)
-            if r > C - 9:
-                continue
-            # dash direction: where the grid row through this point goes after the warp
-            x2, y2 = warp(gx + 0.5, gy)
-            dx, dy = x2 - x, y2 - y
-            k = math.hypot(dx, dy) or 1.0
-            dx, dy = dx / k, dy / k
-            rim = min(1.0, (C - 9 - r) / 70.0)                     # fade out over the last 70 px
-            core = 0.55 + 0.45 * math.exp(-((r - 95.0) / 85.0) ** 2)  # brightest in a ring around the middle
-            ang = math.atan2(y, x)
-            sheen = 0.5 + 0.5 * math.cos(ang + math.pi / 4)         # light from the upper right
-            b = rim * core * (0.6 + 0.4 * sheen) * (0.9 + 0.2 * rnd.random())
-            if chip:
-                cx, cy, cr = CHIP
-                gap = math.hypot(x + C - cx, y + C - cy) - (cr + 10)
-                if gap < 0:
-                    continue
-                b *= min(1.0, 0.35 + gap / 30.0)
-            if b < 0.06:
-                continue
-            length = step * (0.28 + 0.22 * core) * (0.6 + 0.4 * rim)
-            width = 2.8 + 0.8 * core
-            col = mix(scale(accent, min(1.0, 0.25 + 0.95 * b)), light, max(0.0, b - 0.72) * 1.6)
-            px, py = (x + C) * SS, (y + C) * SS
-            hx, hy = dx * length / 2 * SS, dy * length / 2 * SS
-            capsule(d, px - hx, py - hy, px + hx, py + hy, width * SS, col)
-    if chip:
-        cx, cy, cr = CHIP
-        ring = scale(accent, 0.55)
-        d.ellipse(((cx - cr) * SS, (cy - cr) * SS, (cx + cr) * SS, (cy + cr) * SS), fill=(22, 22, 26))
-        w = 2.5 * SS
-        d.ellipse(((cx - cr) * SS + w, (cy - cr) * SS + w, (cx + cr) * SS - w, (cy + cr) * SS - w), outline=ring,
-                  width=int(w))
-    img = downsample(big)
-    return circle_mask(img)
+    lo, hi = psi.min(), psi.max()
+    for frac, need in ((0.0, 0.0), (0.5, 1.55), (0.25, 3.1), (0.75, 3.1)):
+        for li, lev in enumerate(np.arange(lo + frac * row, hi, row)):
+            for cont in find_contours(psi, lev):
+                pts = cont[:, ::-1]
+                s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
+                t = ((li + frac * 2) * 0.5 % 1) * period
+                while t < s[-1] - 2:
+                    px, py = np.interp(t, s, pts[:, 0]), np.interp(t, s, pts[:, 1])
+                    g = float(spacing[int(np.clip(py, 0, SIZE)), int(np.clip(px, 0, SIZE))])
+                    persp = (1.0 + 0.18 * (C - py) / C) * float(np.clip(g, 0.8, 1.45)) ** 0.6
+                    step, L = period * persp, dash * persp
+                    if need and g < need:
+                        t += step
+                        continue
+                    qx, qy = np.interp(t + L, s, pts[:, 0]), np.interp(t + L, s, pts[:, 1])
+                    t += step
+                    mx, my = (px + qx) / 2, (py + qy) / 2
+                    if math.hypot(mx - C, my - C) > C * 0.99:
+                        continue
+                    b = light_at(mx, my, lev) * dim * (1 - shade(mx, my) if shade else 1)
+                    if b < 0.04:
+                        continue
+                    k = (((mx - C) * 0.55 + (my - C) * 0.85) / C + 1) / 2
+                    col = mix(accent, warm, smoothstep(0.3, 0.95, k))
+                    col = mix((0, 0, 0), col, min(1.0, b))
+                    col = mix(col, light, max(0.0, b - 0.9) * 2.2)
+                    vx, vy = qx - px, qy - py
+                    n = math.hypot(vx, vy) or 1.0
+                    vx, vy = vx / n, vy / n
+                    w = width * persp ** 0.8
+                    h = (L - w) / 2
+                    capsule(d, (mx - vx * h) * SS, (my - vy * h) * SS, (mx + vx * h) * SS, (my + vy * h) * SS,
+                            w * SS, col)
+    return circle_mask(downsample(big))
 
 
 def circle_mask(img):
@@ -154,18 +172,6 @@ def seconds_hand(length, tail, colour):
     return downsample(big), int(round(px)), int(round(py))
 
 
-def cap(colour, ring=None):
-    s = 26
-    big = Image.new("RGBA", (s * SS, s * SS), (0, 0, 0, 0))
-    d = ImageDraw.Draw(big)
-    m = s * SS / 2
-    if ring:
-        d.ellipse((m - 9 * SS, m - 9 * SS, m + 9 * SS, m + 9 * SS), fill=(0, 0, 0, 255))
-        d.ellipse((m - 7 * SS, m - 7 * SS, m + 7 * SS, m + 7 * SS), outline=ring, width=int(2.2 * SS))
-    d.ellipse((m - 4 * SS, m - 4 * SS, m + 4 * SS, m + 4 * SS), fill=colour)
-    return downsample(big), s // 2, s // 2
-
-
 # ---- digits ------------------------------------------------------------------------------------------------------
 
 # Each digit as strokes on a 60 x 100 box: ("l", x0, y0, x1, y1) lines and ("a", cx, cy, rx, ry, start, end) arcs
@@ -207,37 +213,94 @@ def digit_mask(ch, height, stroke):
     return big
 
 
-def digit(ch, height, stroke, colour, fill=True, outline=3):
-    """A digit image: solid, or (fill=False) a hollow outline `outline` px wide, for the always-on screen."""
-    mask = digit_mask(ch, height, stroke)
-    if not fill:
-        inner = mask.filter(ImageFilter.MinFilter(2 * outline * SS + 1))
-        mask = ImageChops.subtract(mask, inner)
-    alpha = downsample(mask)
-    out = Image.new("RGBA", alpha.size, colour[:3] + (0,))
-    out.putalpha(alpha)
-    return out
+SLANT = 0.17  # how far the digits lean: x moves this much per px of height (about 10 degrees)
 
 
-def dashed_digit(ch, height, stroke, accent, light, seed):
-    """A digit filled with short slanted dashes (the swirl's strokes, laid straight) inside a light rim."""
+def slant(img, k=SLANT):
+    """Leans an image to the right by k px per px of height, widening it to fit."""
+    w, h = img.size
+    extra = int(math.ceil(k * h))
+    return img.transform((w + extra, h), Image.AFFINE, (1, k, -k * h, 0, 1, 0), resample=Image.BICUBIC)
+
+
+def bold_digit(ch, height, stroke, colour, light, glow=5):
+    """A solid, leaning digit with a lighter top and a soft glow of its own colour (the glow fits in `glow` px)."""
     mask = digit_mask(ch, height, stroke)
+    pad = glow * SS
     w, h = mask.size
-    tex = Image.new("RGB", (w, h), scale(accent, 0.42))
-    d = ImageDraw.Draw(tex)
-    rnd = random.Random(seed)
-    gx, gy = 10 * SS, 7 * SS
-    for y in range(-2, h // gy + 3):
-        for x in range(-2, w // gx + 3):
-            px, py = x * gx + (gx // 2 if y % 2 else 0), y * gy
-            col = mix(scale(accent, 0.8 + 0.2 * rnd.random()), light, 0.3 * rnd.random())
-            capsule(d, px - 3.2 * SS, py + 1.6 * SS, px + 3.2 * SS, py - 1.6 * SS, 2.8 * SS, col)
-    inner = mask.filter(ImageFilter.MinFilter(2 * 3 * SS + 1))
-    rim = ImageChops.subtract(mask, inner)
-    tex.paste(light, (0, 0, w, h), rim)
-    out = downsample(tex).convert("RGBA")
-    out.putalpha(downsample(mask))
-    return out
+    m = Image.new("L", (w + 2 * pad, h + 2 * pad), 0)
+    m.paste(mask, (pad, pad))
+    m = slant(m)
+    halo = m.filter(ImageFilter.GaussianBlur(glow * SS / 2.2)).point(lambda v: int(v * 0.5))
+    shade = Image.linear_gradient("L").resize(m.size)  # 0 at the top, 255 at the bottom
+    fill = Image.composite(Image.new("RGB", m.size, colour), Image.new("RGB", m.size, mix(colour, light, 0.45)), shade)
+    out = Image.new("RGBA", m.size, colour + (0,))
+    out.putalpha(halo)
+    body = fill.convert("RGBA")
+    body.putalpha(m)
+    out.alpha_composite(body)
+    return downsample(out)
+
+
+def hollow_digit(ch, height, stroke, colour, outline=3, glow=5):
+    """The always-on screen's digit: just the outline, leaning like the bold one and on the same canvas size."""
+    mask = digit_mask(ch, height, stroke)
+    inner = mask.filter(ImageFilter.MinFilter(2 * outline * SS + 1))
+    mask = ImageChops.subtract(mask, inner)
+    pad = glow * SS
+    m = Image.new("L", (mask.width + 2 * pad, mask.height + 2 * pad), 0)
+    m.paste(mask, (pad, pad))
+    m = slant(m)
+    out = Image.new("RGBA", m.size, colour + (0,))
+    out.putalpha(m)
+    return downsample(out)
+
+
+# ---- complications: dark discs with a glowing ring, an icon on top, a number from the watch's font below ------
+
+def disc(img, cx, cy, r, ring, fill=(14, 2, 18)):
+    """Draws a complication disc on an RGB image: dark inside, a thin ring with a soft glow around it."""
+    big = img.convert("RGBA").resize((SIZE * SS, SIZE * SS), Image.LANCZOS)
+    glow = Image.new("L", big.size, 0)
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse(((cx - r - 3) * SS, (cy - r - 3) * SS, (cx + r + 3) * SS, (cy + r + 3) * SS), outline=255,
+               width=int(5 * SS))
+    glow = glow.filter(ImageFilter.GaussianBlur(5 * SS)).point(lambda v: int(min(255, v * 1.6)))
+    layer = Image.new("RGBA", big.size, ring + (0,))
+    layer.putalpha(glow)
+    big.alpha_composite(layer)
+    d = ImageDraw.Draw(big)
+    d.ellipse(((cx - r) * SS, (cy - r) * SS, (cx + r) * SS, (cy + r) * SS), fill=fill + (255,))
+    d.ellipse(((cx - r) * SS, (cy - r) * SS, (cx + r) * SS, (cy + r) * SS), outline=mix(ring, (255, 255, 255), 0.25)
+              + (255,), width=int(2.4 * SS))
+    return downsample(big).convert("RGB")
+
+
+def icon(img, kind, cx, cy, size, colour):
+    """Small line icons drawn onto an RGB image: heart (pulse), steps (two footprints), battery."""
+    big = img.convert("RGB").resize((SIZE * SS, SIZE * SS), Image.LANCZOS)
+    d = ImageDraw.Draw(big)
+    s = size * SS
+    x, y = cx * SS, cy * SS
+    if kind == "heart":
+        r = s * 0.27
+        d.ellipse((x - 2 * r, y - r * 1.4, x, y + r * 0.6), fill=colour)
+        d.ellipse((x, y - r * 1.4, x + 2 * r, y + r * 0.6), fill=colour)
+        d.polygon([(x - 1.93 * r, y - 0.1 * r), (x + 1.93 * r, y - 0.1 * r), (x, y + 2.0 * r)], fill=colour)
+    elif kind == "steps":
+        for dx, dy, k in ((-0.2, 0.12, 1), (0.2, -0.12, 1)):
+            fx, fy = x + dx * s, y + dy * s
+            d.ellipse((fx - 0.13 * s, fy - 0.32 * s, fx + 0.13 * s, fy + 0.12 * s), fill=colour)
+            d.ellipse((fx - 0.09 * s, fy + 0.18 * s, fx + 0.09 * s, fy + 0.36 * s), fill=colour)
+    elif kind == "battery":
+        w, h = s * 0.62, s * 0.34
+        d.rounded_rectangle((x - w / 2, y - h / 2, x + w / 2, y + h / 2), radius=h * 0.3, outline=colour,
+                            width=int(1.6 * SS))
+        d.rounded_rectangle((x + w / 2 + 0.6 * SS, y - h * 0.22, x + w / 2 + 2.2 * SS, y + h * 0.22), radius=SS,
+                            fill=colour)
+        d.rounded_rectangle((x - w / 2 + 2.6 * SS, y - h / 2 + 2.6 * SS, x + w * 0.12, y + h / 2 - 2.6 * SS),
+                            radius=SS, fill=colour)
+    return downsample(big)
 
 
 # ---- previews ----------------------------------------------------------------------------------------------------
@@ -251,6 +314,3 @@ def place_hand(canvas, hand, angle_deg):
     sq = sq.rotate(-angle_deg, resample=Image.BICUBIC)
     canvas.alpha_composite(sq, (int(C - r), int(C - r)))
 
-
-def text_size(px):
-    return px
