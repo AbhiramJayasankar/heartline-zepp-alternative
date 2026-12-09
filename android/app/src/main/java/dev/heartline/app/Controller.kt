@@ -81,6 +81,12 @@ interface HeartlineController {
     /** Downloads the week's A-GPS data and sends it to the watch now. */
     fun updateAgps()
     fun setAgpsAuto(on: Boolean)
+    /** Watch faces: one being sent and how the last one went. */
+    val watchFace: StateFlow<dev.heartline.service.WatchFaceStatus>
+    /** Sends one of [dev.heartline.service.WatchFaceSender.BUILT_IN] (by file name) to the watch. */
+    fun sendWatchFace(file: String)
+    /** Sends a GTR 2 / GTR 2e watch face file the person picked. */
+    fun sendWatchFaceFile(uri: Uri)
     /** Fetches only temperature, stress and SpO2: quick enough to call every minute while a page shows them. */
     fun refreshTemperature()
     fun setWatchClock()

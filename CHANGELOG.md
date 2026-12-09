@@ -2,6 +2,14 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.16.0 (2026-12-09)
+
+### Added
+
+- **Watch faces.** A new Watch faces page (Hub, next to GPS assist) sends faces to the watch without the Zepp app. Six come with Heartline, all drawn for the GTR 2e's round 454 × 454 screen: Vortex rose, fern, iris and tide (a field of short strokes swirling around the centre in one colour, outline hour and minute hands, a thin seconds hand and the day of the month) and Vortex rose digits and ember digits (big stacked hours and minutes over the same strokes). Each has a dimmer version for the always-on screen. A face takes about 20 seconds to send; the watch shows it as soon as it has saved it.
+- **Your own face files.** "Choose a face file" sends any `.bin` face made for the GTR 2 or GTR 2e, such as one from a watch face editor. Heartline compresses it first if it isn't already, as the watch refuses uncompressed faces, which also makes it about a quarter of the size. Files for other watches are refused before anything is sent.
+- To switch back to another face, press and hold the face on the watch and swipe through its list. Sending a face again replaces the copy on the watch.
+
 ## 0.15.0 (2026-12-01)
 
 ### Added

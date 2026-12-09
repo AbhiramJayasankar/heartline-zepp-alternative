@@ -27,6 +27,9 @@ class WatchService : Service() {
     /** A-GPS data for the watch's GPS, from Zepp ([AgpsUpdater]). */
     lateinit var agps: AgpsUpdater
         private set
+    /** Watch faces sent from the app ([WatchFaceSender]). */
+    lateinit var faces: WatchFaceSender
+        private set
     private lateinit var calls: CallForwarder
     private lateinit var agenda: WatchAgendaSync
     inner class LocalBinder : Binder() { val service get() = this@WatchService }
@@ -41,6 +44,7 @@ class WatchService : Service() {
             PhoneTrackRecorder(this, scope)) { on -> usingLocation = on; startForeground(ID, notification(status), foregroundTypes()) }
         agps = AgpsUpdater(this, app.db, watch, scope)
         scope.launch { runCatching { agps.load() } }
+        faces = WatchFaceSender(this, app.db, watch)
         app.settings.watch.value.mac?.let { CompanionLink.observe(this, it) }
         phoneFeatures = PhoneFeatures(this, scope, app.db, watch, app.settings)
         watch.onSuccessfulSync = { dev.heartline.app.HealthConnectExporter.get(this).afterSync() }

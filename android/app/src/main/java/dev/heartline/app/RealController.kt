@@ -328,6 +328,11 @@ class RealController(
     override fun zeppSignOut() = launchAction { ensureService().agps.signOut() }
     override fun updateAgps() = launchAction { ensureService().agps.update() }
     override fun setAgpsAuto(on: Boolean) = launchAction { ensureService().agps.setAuto(on) }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val watchFace: StateFlow<dev.heartline.service.WatchFaceStatus> = service.flatMapLatest { it?.faces?.status ?: flowOf(dev.heartline.service.WatchFaceStatus()) }
+        .stateIn(scope, SharingStarted.Eagerly, dev.heartline.service.WatchFaceStatus())
+    override fun sendWatchFace(file: String) = launchAction { ensureService().faces.sendBuiltIn(file) }
+    override fun sendWatchFaceFile(uri: Uri) = launchAction { ensureService().faces.sendFile(uri) }
 
     override suspend fun checkDetail(id: String): SessionUi? = withContext(Dispatchers.IO) {
         val c = db.checks.list().firstOrNull { it.start.toString() == id } ?: return@withContext null

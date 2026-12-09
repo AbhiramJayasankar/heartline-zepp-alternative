@@ -125,6 +125,12 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
     override fun zeppSignOut() { agps.update { it.copy(signedInAs = null) } }
     override fun updateAgps() { agps.update { it.copy(lastUpdate = now(), message = null, failed = false) } }
     override fun setAgpsAuto(on: Boolean) { agps.update { it.copy(auto = on) } }
+    override val watchFace = MutableStateFlow(dev.heartline.service.WatchFaceStatus())
+    override fun sendWatchFace(file: String) {
+        val name = dev.heartline.service.WatchFaceSender.BUILT_IN.first { it.file == file }.name
+        watchFace.value = dev.heartline.service.WatchFaceStatus(message = "$name is on the watch")
+    }
+    override fun sendWatchFaceFile(uri: Uri) { watchFace.value = dev.heartline.service.WatchFaceStatus(message = "Your watch face is on the watch") }
     override val friends = MutableStateFlow(Friends())
     override fun setFriend(kind: FriendMark.Kind, ref: String, from: Long, to: Long, friend: Boolean) {
         friends.update { it.with(FriendMark(kind, ref, from, to), friend) }

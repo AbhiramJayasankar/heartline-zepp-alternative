@@ -184,6 +184,10 @@ microphone, and answers on the watch's own Alexa screens: text, cards, tables, a
 - **GPS assist (A-GPS)**: sends the week's satellite almanacs and orbit predictions to the watch, so its GPS gets a
   fix in seconds. Needs a Zepp sign-in (the data is only served to Zepp accounts), done in your phone's browser, so Google
   and Apple accounts work in a tap; updates every 3 days.
+- **Watch faces**: six Vortex faces come with the app (a field of short strokes swirling around the centre in rose,
+  fern, iris, tide or ember, with outline hands and the date, or big stacked digits). Heartline sends one to the watch
+  itself, or any GTR 2 / GTR 2e `.bin` face file you pick. The faces are drawn from code in
+  [`watchfaces/`](watchfaces/README.md).
 - **Gym workout capture**: streams raw accelerometer, gyroscope and pulse during a session and finds your
   **sets, reps, rest times, heart-rate recovery, zones, load and calories**, tuned on real logged gym sessions.
 - **Gym log import** (CSV or JSON, [format](docs/GYM_LOG_FORMAT.md)): sets, loads, reps in reserve and treadmill

@@ -159,6 +159,7 @@ fun WatchHubScreen(controller: HeartlineController, nav: Navigator) {
             )
 
             val agps by controller.agps.collectAsStateWithLifecycle()
+            val watchFace by controller.watchFace.collectAsStateWithLifecycle()
             // ---- On the watch ----
             Heading("On your wrist")
             TileRow(
@@ -180,7 +181,7 @@ fun WatchHubScreen(controller: HeartlineController, nav: Navigator) {
                     agps.validUntil?.let { t -> t > System.currentTimeMillis() / 1000 } == true -> "Current, updated ${agoOf(agps.lastUpdate!!)}"
                     else -> "Out of date"
                 }, c.oxygen, it) { nav.push(Route.Agps) } },
-                null,
+                { HubTile(Icons.palette, "Watch faces", watchFace.message?.takeIf { !watchFace.failed } ?: "Vortex faces, or a file of your own", c.pulse, it) { nav.push(Route.WatchFaces) } },
             )
 
             // ---- Phone ----

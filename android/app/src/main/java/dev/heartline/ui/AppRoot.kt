@@ -60,6 +60,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
 sealed interface Route {
     /** A-GPS for the watch's GPS. */
     data object Agps : Route
+    data object WatchFaces : Route
     data object CheckRun : Route
     data class CheckResult(val id: String) : Route
     data class Workout(val start: Long, val epochDay: Long) : Route
@@ -229,6 +230,7 @@ fun AppRoot(controller: HeartlineController) {
                         is Route.GymLogAt -> dev.heartline.ui.screens.GymLogScreen(controller, nav, target.session)
                         Route.Sensors -> SensorsScreen(controller, nav)
                         Route.Agps -> dev.heartline.ui.screens.AgpsScreen(controller, nav)
+                        Route.WatchFaces -> dev.heartline.ui.screens.WatchFacesScreen(controller, nav)
                         Route.WatchSettings -> WatchSettingsScreen(controller, nav)
                         Route.Notes -> dev.heartline.ui.screens.NotesScreen(controller, nav)
                         is Route.Readiness -> dev.heartline.ui.screens.ReadinessScreen(controller, target.focus, nav)

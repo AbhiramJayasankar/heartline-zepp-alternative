@@ -534,49 +534,88 @@ class WatchConnection(
         answer
     }
     /**
-     * Sends an A-GPS bundle ([Agps.bundle]) over the firmware-transfer service, as Gadgetbridge's
-     * UpdateFirmwareOperation2020 does: ask the chunk size, describe the file (type FC, size, CRC-32), start, send each
-     * chunk and wait for the watch to ask for the next offset, then complete and finalize. The watch takes about 40 s
-     * to unpack it before it answers the last step. Nothing here reboots the watch or touches its firmware.
+     * Sends an A-GPS bundle ([Agps.bundle]) over the firmware-transfer service ([sendFile], type FC). The watch takes
+     * about 40 s to unpack it before it answers the last step. Nothing here reboots the watch or touches its firmware.
      * [progress] gets 0 to 100 as the data goes.
      */
     suspend fun uploadAgps(bundle: ByteArray, progress: (Int) -> Unit = {}) = actions.withLock {
         require(bundle.size > 32 && String(bundle, 0, 4, Charsets.US_ASCII) == "UIHH" && bundle[4] == 4.toByte()) { "Not an A-GPS bundle" }
+        sendFile(FirmwareTransfer.TYPE_AGPS_UIHH, bundle, "A-GPS", progress)
+        log("info", "Sent A-GPS data to the watch (${bundle.size / 1024} KB)")
+    }
+
+    /**
+     * Installs a watch face file ([WatchFaceFile]) as Gadgetbridge and Zepp do for the GTR 2 family: after the watch says
+     * how much it takes at a time, tell it the face's size and id (`39 00 size32 id32` on CONFIG), then send the file as
+     * type 08. The watch saves it, adds it to its faces and shows it. Nothing here touches the firmware.
+     */
+    suspend fun installWatchFace(face: ByteArray, progress: (Int) -> Unit = {}) = actions.withLock {
+        WatchFaceFile.problem(face)?.let { error(it) }
+        sendFile(WatchFaceFile.TYPE, face, "Watch face", progress) { c, channel ->
+            c.write(Uuids.CONFIG, WatchFaceFile.sizeCommand(face))
+            // The watch answers 10 39 01 on CONFIG; other CONFIG traffic can come first.
+            val answer = withTimeoutOrNull(5000) {
+                var a: ByteArray
+                do { a = reply(c, channel, 6000).let { if (it.uuid == Uuids.CONFIG) it.value else ByteArray(0) } }
+                while (!(a.size >= 3 && a[0] == 0x10.toByte() && a[1] == 0x39.toByte()))
+                a
+            }
+            log("info", "Watch face size and id sent: " + (answer?.joinToString("") { "%02x".format(it) } ?: "no answer"))
+            check(answer == null || answer[2] == 1.toByte()) { "The watch refused the watch face (" + answer!!.joinToString("") { "%02x".format(it) } + ")" }
+        }
+        log("info", "Installed a watch face, id ${WatchFaceFile.faceId(face)} (${face.size / 1024} KB)")
+    }
+
+    /**
+     * One file over the firmware-transfer service, as Gadgetbridge's UpdateFirmwareOperation2020 sends it: ask the chunk
+     * size, [beforeInfo] (the watch-face size command), describe the file (type, size, CRC-32), start, send each chunk
+     * and wait for the watch to ask for the next offset, then complete and finalize.
+     */
+    private suspend fun sendFile(
+        type: Int, data: ByteArray, what: String, progress: (Int) -> Unit,
+        beforeInfo: (suspend (GattClient, Channel<GattNotification>) -> Unit)? = null,
+    ) {
         check(recording == null) { "Stop the raw sensor recording first" }
         val c = requireClient()
         val ctl = FirmwareTransfer.CONTROL
-        fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
-        route(setOf(ctl)) { channel ->
+        route(if (beforeInfo != null) setOf(ctl, Uuids.CONFIG) else setOf(ctl)) { channel ->
             c.enableNotification(ctl)
+            if (beforeInfo != null) c.enableNotification(Uuids.CONFIG)
             try {
-                suspend fun command(cmd: ByteArray, what: String, timeoutMs: Long = 15_000): ByteArray {
+                suspend fun answer(timeoutMs: Long): ByteArray {
+                    while (true) { val n = reply(c, channel, timeoutMs); if (n.uuid == ctl) return n.value }
+                }
+                suspend fun command(cmd: ByteArray, step: String, timeoutMs: Long = 15_000): ByteArray {
                     c.write(ctl, cmd, true)
-                    val answer = reply(c, channel, timeoutMs).value
-                    check(FirmwareTransfer.ok(answer, cmd[0].toInt() and 0xFF)) { "A-GPS $what failed: " + FirmwareTransfer.refusal(answer) }
+                    val answer = answer(timeoutMs)
+                    check(FirmwareTransfer.ok(answer, cmd[0].toInt() and 0xFF)) { "$what $step failed: " + FirmwareTransfer.refusal(answer) }
                     return answer
                 }
                 val chunk = FirmwareTransfer.chunkLength(command(byteArrayOf(FirmwareTransfer.REQUEST_PARAMETERS.toByte()), "start"))
                     ?.takeIf { it > 0 } ?: error("The watch didn't say how much it takes at a time")
-                command(FirmwareTransfer.info(FirmwareTransfer.TYPE_AGPS_UIHH, bundle.size, Agps.crc32(bundle), chunk), "description")
+                beforeInfo?.invoke(c, channel)
+                command(FirmwareTransfer.info(type, data.size, Agps.crc32(data), chunk), "description")
                 command(byteArrayOf(FirmwareTransfer.START.toByte(), 1), "transfer")
                 val packet = (c.mtu - 3).coerceIn(20, 512)
                 var offset = 0
                 var rounds = 0
-                val maxRounds = bundle.size / chunk * 3 + 10
-                while (offset < bundle.size) {
+                val maxRounds = data.size / chunk * 3 + 10
+                while (offset < data.size) {
                     check(++rounds <= maxRounds) { "The watch kept asking for the same data" }
-                    val end = minOf(offset + chunk, bundle.size)
+                    val end = minOf(offset + chunk, data.size)
                     var at = offset
-                    while (at < end) { val n = minOf(packet, end - at); c.write(FirmwareTransfer.DATA, bundle.copyOfRange(at, at + n)); at += n }
-                    progress(end * 100 / bundle.size)
-                    val ack = reply(c, channel, 30_000).value
-                    offset = FirmwareTransfer.progress(ack)?.toInt() ?: error("A-GPS transfer failed: " + FirmwareTransfer.refusal(ack))
+                    while (at < end) { val n = minOf(packet, end - at); c.write(FirmwareTransfer.DATA, data.copyOfRange(at, at + n)); at += n }
+                    progress(end * 100 / data.size)
+                    val ack = answer(30_000)
+                    offset = FirmwareTransfer.progress(ack)?.toInt() ?: error("$what transfer failed: " + FirmwareTransfer.refusal(ack))
                 }
                 command(byteArrayOf(FirmwareTransfer.COMPLETE.toByte()), "completion")
                 command(byteArrayOf(FirmwareTransfer.FINALIZE.toByte()), "unpacking", timeoutMs = 120_000)
-            } finally { runCatching { c.enableNotification(ctl, false) } }
+            } finally {
+                runCatching { c.enableNotification(ctl, false) }
+                if (beforeInfo != null) runCatching { c.enableNotification(Uuids.CONFIG, false) }
+            }
         }
-        log("info", "Sent A-GPS data to the watch (${bundle.size / 1024} KB)")
     }
     /** Height, weight, age and sex for the watch's own calorie, distance and heart-rate zone estimates ([userInfoCommand]). */
     suspend fun writeUserInfo(command: ByteArray) = actions.withLock {
