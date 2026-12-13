@@ -37,10 +37,14 @@ From `android/`:
 ./gradlew :app:compileDebugKotlin   # quick compile check while working
 ./gradlew :core:analytics:test --tests 'dev.heartline.analytics.LapsTest'   # one test class
 ./gradlew :app:installDebug         # install on the connected phone (ANDROID_SERIAL=<serial> to pick one)
+./gradlew -Pscreenshots :app:testDebugUnitTest   # pictures of every tab in each theme, in app/build/screenshots
 ```
 
 `verify` is what CI runs. Note that `testDebugUnitTest` alone skips the pure Kotlin modules (`core/analytics`,
 `core/protocol`): they only have `test`. Python reference tests run with `pytest` from the repository root.
+Screenshots are drawn by Robolectric over the demo data, with no emulator, and are left out of `verify` so it stays
+fast. The Screenshots workflow runs them on demand (the `screenshots` label on a pull request, or the Actions tab) and
+offers the pictures and a debug APK as downloads.
 
 ## Wiring checklist: things that have been missed before
 

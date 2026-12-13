@@ -1,0 +1,91 @@
+package dev.heartline.screenshots
+
+import android.app.Application
+import android.provider.Settings
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.heartline.app.DemoController
+import dev.heartline.service.FaceStyle
+import dev.heartline.ui.AppRoot
+import dev.heartline.ui.Navigator
+import dev.heartline.ui.Tab
+import dev.heartline.ui.screens.WatchFaceEditScreen
+import dev.heartline.ui.theme.HeartlineTheme
+import dev.heartline.ui.theme.ThemeMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.update
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Pictures of each tab, and the always-on editor, in every theme, over the demo data. Not a check: they only run with
+ * -Pscreenshots (the on-demand Screenshots workflow) and land in app/build/screenshots/<theme>/. Scenes are held still, as
+ * with the phone's animations turned off, so every run draws the same frame.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = Application::class, sdk = [35], qualifiers = "w412dp-h915dp-xhdpi")
+class PageScreenshots(private val theme: ThemeMode) {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun themes(): List<Array<Any>> = ThemeMode.entries.filter { it != ThemeMode.SYSTEM }.map { arrayOf(it) }
+    }
+
+    @get:Rule val rule = createComposeRule()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Before fun holdScenesStill() {
+        val resolver = ApplicationProvider.getApplicationContext<Application>().contentResolver
+        Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+    }
+
+    @After fun stop() = scope.cancel()
+
+    private fun demo() = DemoController(scope).apply { prefs.update { it.copy(theme = theme) } }
+
+    private fun shot(name: String) {
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.onRoot().captureRoboImage("build/screenshots/${theme.name.lowercase()}/$name.png")
+    }
+
+    @Test fun tabs() {
+        val demo = demo()
+        rule.mainClock.autoAdvance = false
+        rule.setContent { HeartlineTheme(theme) { AppRoot(demo) } }
+        Tab.entries.forEachIndexed { i, tab ->
+            if (i > 0) rule.onNodeWithTag("tab-${tab.name}").performClick()
+            shot("${i + 1}-${tab.name.lowercase()}")
+        }
+    }
+
+    @Test fun alwaysOnEditor() {
+        val demo = demo()
+        // Complications shown on the always-on screen, in one colour, so the new picker is open.
+        demo.faceDesigns.update { all -> all.mapValues { (_, d) -> d.copy(aod = d.aod.copy(complications = true, complicationColour = 0x7FD1FF)) } }
+        rule.mainClock.autoAdvance = false
+        rule.setContent { HeartlineTheme(theme) { WatchFaceEditScreen(demo, Navigator(), FaceStyle.entries.first().key) } }
+        rule.onAllNodesWithText("Always-on").onFirst().performClick()
+        rule.mainClock.advanceTimeBy(500)
+        shot("6-always-on")
+        // Down to the new picker.
+        rule.onAllNodesWithText("One colour").onFirst().performScrollTo()
+        shot("7-always-on-colour")
+    }
+}

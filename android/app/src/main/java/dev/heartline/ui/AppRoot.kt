@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -195,6 +196,7 @@ fun AppRoot(controller: HeartlineController) {
                             onClick = { nav.forgetReturn(); tab = t },
                             icon = { Icon(t.icon, contentDescription = null, modifier = Modifier.size(24.dp)) },
                             alwaysShowLabel = true,
+                            modifier = Modifier.testTag("tab-${t.name}"),
                             label = { Text(t.label, style = HL.type.label) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = hue, selectedTextColor = c.ink, indicatorColor = hue.copy(alpha = if (c.isDark) 0.18f else 0.14f),
