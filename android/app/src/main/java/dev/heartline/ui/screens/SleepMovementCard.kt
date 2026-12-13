@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -76,6 +75,6 @@ internal fun AccuratePositionsRow(controller: HeartlineController) {
         }
         Spacer(Modifier.width(10.dp))
         Switch(ov.positions, { controller.setAccuratePositions(it) },
-            colors = SwitchDefaults.colors(checkedTrackColor = c.ok, checkedThumbColor = c.surface, uncheckedTrackColor = c.gridMajor, uncheckedThumbColor = c.surface, uncheckedBorderColor = c.gridMajor))
+            colors = dev.heartline.ui.components.switchColors())
     }
 }

@@ -33,7 +33,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -340,7 +339,7 @@ private fun SettingRow(s: WatchSettingUi, enabled: Boolean, onChange: (Any) -> U
         when (s.type) {
             "bool" -> Switch(
                 checked = s.value == true, onCheckedChange = null, enabled = enabled,
-                colors = SwitchDefaults.colors(checkedTrackColor = c.ok, checkedThumbColor = c.surface, uncheckedTrackColor = c.gridMajor, uncheckedThumbColor = c.surface, uncheckedBorderColor = c.gridMajor),
+                colors = dev.heartline.ui.components.switchColors(),
             )
             "enum" -> {
                 var open by remember { mutableStateOf(false) }

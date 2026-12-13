@@ -181,7 +181,35 @@ data class HeartlineType(
     val label: TextStyle = TextStyle(fontFamily = Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp),
     val small: TextStyle = TextStyle(fontFamily = Text, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
     val button: TextStyle = TextStyle(fontFamily = Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
+    /** The first lines under a heading that explain a page or a card: a step down from [body]. */
+    val lead: TextStyle = TextStyle(fontFamily = Text, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+    /** Body text inside a card or row, where 16 sp would crowd it. */
+    val bodySmall: TextStyle = TextStyle(fontFamily = Text, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
+    /** A row's or a note's own title. */
+    val rowTitle: TextStyle = TextStyle(fontFamily = Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
+    /** Notes under a figure, legends and timestamps. */
+    val caption: TextStyle = TextStyle(fontFamily = Text, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
+    /** Chips, deltas and small labels. */
+    val tag: TextStyle = TextStyle(fontFamily = Text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp),
+    /** The ends of a scale or an axis. */
+    val micro: TextStyle = TextStyle(fontFamily = Text, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp),
 )
+
+/** One spacing scale for the whole app (a 4 dp grid), and the corner radii that go with it. */
+object Space {
+    val xs = 4.dp; val s = 8.dp; val m = 12.dp; val l = 16.dp; val xl = 24.dp; val xxl = 32.dp
+    /** Space between a section's heading and the page's edge. */
+    val gutter = 20.dp
+}
+
+object Radius {
+    /** Cards, grouped rows and header panels. */
+    val card = 18.dp
+    /** Boxes inside a card or a page: notes, wells, tiles inside tiles. */
+    val inner = 12.dp
+    /** Small marks: swatches, bars. */
+    val small = 6.dp
+}
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
 val LocalType = staticCompositionLocalOf { HeartlineType() }

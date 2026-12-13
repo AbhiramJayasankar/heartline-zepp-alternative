@@ -101,7 +101,7 @@ fun ActivityScreen(controller: HeartlineController, nav: Navigator) {
                     Ring(steps / goal.toFloat(), move, size = 132.dp, stroke = 12.dp, description = "$steps steps, ${steps * 100 / goal} percent of the $goal step goal") {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(fmtInt(steps), style = HL.type.stat.copy(fontSize = 30.sp), color = c.ink)
-                            Text("of ${fmtInt(goal)}", style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+                            Text("of ${fmtInt(goal)}", style = HL.type.caption, color = c.inkSoft)
                         }
                     }
                     Spacer(Modifier.width(18.dp))
@@ -159,7 +159,7 @@ fun ActivityScreen(controller: HeartlineController, nav: Navigator) {
                             "Still" to MinuteState.IDLE, "Charging" to MinuteState.CHARGING).forEach { (l, s) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(stateColor(s, c) ?: Color.Transparent))
-                                Spacer(Modifier.width(5.dp)); Text(l, style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+                                Spacer(Modifier.width(5.dp)); Text(l, style = HL.type.caption, color = c.inkSoft)
                             }
                         }
                     }

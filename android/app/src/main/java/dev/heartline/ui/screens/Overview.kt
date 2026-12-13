@@ -154,7 +154,7 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
             Card(onClick = { nav.push(Route.Insights) }, onClickLabel = "Open AI insights", tint = c.surface) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AreaLabel("AI insights", c.pulse, Modifier.weight(1f))
-                    if (report != null) Text(agoOf(report.at), style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+                    if (report != null) Text(agoOf(report.at), style = HL.type.caption, color = c.inkSoft)
                 }
                 Gap(6)
                 // The takeaway in the display face, as at the top of the AI insights page, so the two read as one.
@@ -269,7 +269,7 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
                         listOf("Asleep" to MinuteState.SLEEP_LIGHT, "Active" to MinuteState.ACTIVE, "Still" to MinuteState.IDLE, "Charging" to MinuteState.CHARGING).forEach { (l, s) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(stateColor(s, c) ?: Color.Transparent))
-                                Spacer(Modifier.width(5.dp)); Text(l, style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+                                Spacer(Modifier.width(5.dp)); Text(l, style = HL.type.caption, color = c.inkSoft)
                             }
                         }
                     }
@@ -296,7 +296,7 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text((if (f.points >= 0) "+" else "−") + "%.1f".format(kotlin.math.abs(f.points)), style = HL.type.bodyStrong, color = color)
-                                Text("points ›", style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft)
+                                Text("points ›", style = HL.type.micro, color = c.inkSoft)
                             }
                         }
                     }
@@ -352,7 +352,7 @@ private fun Driver(label: String, value: String, unit: String, fraction: Double,
         BigValue(value, unit, size = 26)
         Gap(6)
         Meter(fraction.toFloat(), color, height = 6.dp)
-        if (from != null || note != null) Text(note ?: shortDate(from!!), style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft, modifier = Modifier.padding(top = 3.dp))
+        if (from != null || note != null) Text(note ?: shortDate(from!!), style = HL.type.micro, color = c.inkSoft, modifier = Modifier.padding(top = 3.dp))
     }
 }
 

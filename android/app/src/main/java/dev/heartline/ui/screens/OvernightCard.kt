@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,7 +65,7 @@ fun OvernightCard(controller: HeartlineController, date: LocalDate, night: Sleep
                 Text(if (o.enabled) o.status.takeIf { it != "Off" } ?: "Starting…" else "Off", style = HL.type.small, color = c.inkSoft)
             }
             Switch(o.enabled, { controller.setOvernight(it) },
-                colors = SwitchDefaults.colors(checkedTrackColor = c.ok, checkedThumbColor = c.surface, uncheckedTrackColor = c.gridMajor, uncheckedThumbColor = c.surface, uncheckedBorderColor = c.gridMajor))
+                colors = dev.heartline.ui.components.switchColors())
         }
         if (o.enabled) Schedule(o.nightEvery, o.nightLen, OvernightSettings.NIGHT_EVERY) { e, l -> controller.setHrvSchedule(true, e, l) }
         if (samples.isEmpty()) {
@@ -114,7 +113,7 @@ fun OvernightCard(controller: HeartlineController, date: LocalDate, night: Sleep
         }
         Gap(8)
         Text("HRV asleep runs higher than in a daytime check, so it is only compared with other nights. It's usually highest in deep sleep, early in the night.",
-            style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+            style = HL.type.caption, color = c.inkSoft)
     }
 }
 
@@ -139,7 +138,7 @@ fun DayHrvCard(controller: HeartlineController, date: LocalDate) {
                 Text(if (o.allDay) o.dayStatus.takeIf { it != "Off" } ?: "Starting…" else "Off", style = HL.type.small, color = c.inkSoft)
             }
             Switch(o.allDay, { controller.setAllDayHrv(it) },
-                colors = SwitchDefaults.colors(checkedTrackColor = c.ok, checkedThumbColor = c.surface, uncheckedTrackColor = c.gridMajor, uncheckedThumbColor = c.surface, uncheckedBorderColor = c.gridMajor))
+                colors = dev.heartline.ui.components.switchColors())
         }
         if (o.allDay) RunningCheck(controller)
         if (o.allDay) Schedule(o.dayEvery, o.dayLen, OvernightSettings.DAY_EVERY, day = true) { e, l -> controller.setHrvSchedule(false, e, l) }
@@ -181,7 +180,7 @@ fun DayHrvCard(controller: HeartlineController, date: LocalDate) {
         }
         Gap(8)
         Text("Compare times of day with each other, not with overnight or morning checks: HRV is usually lowest in the afternoon and after meals or coffee.",
-            style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+            style = HL.type.caption, color = c.inkSoft)
     }
 }
 
@@ -200,7 +199,7 @@ private fun Schedule(every: Int, length: Int, everyOptions: List<Int>, day: Bool
     Gap(4)
     Text(if (day) "Checks of $length minutes run until one is clean, then wait $every minutes. After 3 in a row that aren't clean, or one you stop, they wait an hour. Longer checks give steadier HRV but are harder to get clean." else
         "Recording ${length} of every ${every} minutes (${(100.0 * length / every).roundToInt()}% of the time). Longer samples give steadier HRV; more often costs more battery.",
-        style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+        style = HL.type.caption, color = c.inkSoft)
 }
 
 /** Seconds left and the share done of a running heart check, ticking each second. */

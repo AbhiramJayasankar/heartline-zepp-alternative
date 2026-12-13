@@ -274,7 +274,7 @@ private fun QuickAction(icon: ImageVector, label: String, enabled: Boolean, modi
     ) {
         Icon(icon, null, tint = if (enabled) c.ink else c.line, modifier = Modifier.size(22.dp))
         Gap(6)
-        Text(label, style = HL.type.label.copy(fontSize = 12.sp), color = if (enabled) c.ink else c.inkSoft, maxLines = 1)
+        Text(label, style = HL.type.tag, color = if (enabled) c.ink else c.inkSoft, maxLines = 1)
     }
 }
 
@@ -473,7 +473,7 @@ fun ThemeGallery(selected: ThemeMode, onPick: (ThemeMode) -> Unit) {
                     } else ThemePreview(paletteFor(info.mode, false), Modifier.fillMaxWidth().aspectRatio(1.35f).clip(RoundedCornerShape(10.dp)))
                     Gap(8)
                     Text(info.name, style = HL.type.bodyStrong, color = c.ink)
-                    Text(info.about, style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft, minLines = 2, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(info.about, style = HL.type.caption, color = c.inkSoft, minLines = 2, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
             if (row.size == 1) Spacer(Modifier.weight(1f))

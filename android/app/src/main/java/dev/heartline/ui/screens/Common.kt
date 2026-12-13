@@ -130,24 +130,25 @@ fun Screen(
                 else Spacer(Modifier.weight(1f))
                 trailing?.invoke()
             }
-            if (icon != null) {
+            // Every inner page states what it's for the same way: on a panel lit in the page's colour, with the page's
+            // badge where it has one.
+            if (subtitle != null || icon != null) {
                 val c = HL.colors; val t = accent
-                val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+                val shape = androidx.compose.foundation.shape.RoundedCornerShape(dev.heartline.ui.theme.Radius.card)
                 Row(Modifier.padding(horizontal = Gutter, vertical = 10.dp).fillMaxWidth().clip(shape)
-                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(t.copy(alpha = 0.18f), c.surface.copy(alpha = 0.72f))))
+                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(t.copy(alpha = 0.16f), c.surface.copy(alpha = 0.72f))))
                     .sheen(shape)
-                    .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(t.copy(alpha = 0.38f), t.copy(alpha = 0.12f)))), contentAlignment = Alignment.Center) {
-                        Icon(icon, null, tint = t, modifier = Modifier.size(26.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (icon != null) {
+                        Box(Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(t.copy(alpha = 0.38f), t.copy(alpha = 0.12f)))), contentAlignment = Alignment.Center) {
+                            Icon(icon, null, tint = t, modifier = Modifier.size(22.dp))
+                        }
+                        if (subtitle != null) Spacer(Modifier.width(14.dp))
                     }
-                    if (subtitle != null) {
-                        Spacer(Modifier.width(14.dp))
-                        Text(subtitle, style = HL.type.small.copy(fontSize = 14.sp, lineHeight = 20.sp), color = c.ink, modifier = Modifier.weight(1f))
-                    }
+                    if (subtitle != null) Text(subtitle, style = HL.type.bodySmall, color = c.ink, modifier = Modifier.weight(1f).widthIn(max = 560.dp))
                 }
-            } else if (subtitle != null) Text(subtitle, style = HL.type.small.copy(fontSize = 14.sp, lineHeight = 20.sp), color = HL.colors.inkSoft,
-                modifier = Modifier.padding(horizontal = Gutter, vertical = 4.dp).widthIn(max = 560.dp))
+            }
             Spacer(Modifier.height(18.dp))
         }
         }
@@ -176,7 +177,7 @@ fun NavRow(title: String, detail: String? = null, onClick: () -> Unit) {
 /** Rows grouped on one rounded card; the last row's divider is tucked away under the card's edge. */
 @Composable
 fun NavGroup(content: @Composable ColumnScope.() -> Unit) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(dev.heartline.ui.theme.Radius.card)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape).background(HL.colors.surface).sheen(shape)
         .padding(horizontal = 16.dp)
         .layout { m, c -> val p = m.measure(c); layout(p.width, (p.height - 1.dp.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) } }

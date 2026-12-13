@@ -68,7 +68,7 @@ fun TrendDetailScreen(controller: HeartlineController, key: String, nav: Navigat
         trendAbout(key)?.let { a ->
             Gap(24); SectionTitle("About ${s.title.lowercase().replaceFirstChar { it.uppercase() }}"); Gap(8)
             dev.heartline.ui.components.Card(padding = 16.dp) {
-                Text(a.what, style = HL.type.body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = c.ink)
+                Text(a.what, style = HL.type.lead, color = c.ink)
                 Gap(8); Text("How it's worked out", style = HL.type.label, color = c.ink); MutedText(a.how)
                 Gap(8); Text("Typical", style = HL.type.label, color = c.ink); MutedText(a.typical)
                 if (a.readiness != null) {
@@ -163,7 +163,7 @@ fun TrendExtras(s: dev.heartline.app.TrendSeries, showAbout: Boolean = true) {
     if (open) s.points.reversed().forEach { p ->
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             Text(p.date.format(longDay), style = HL.type.small, color = c.ink, modifier = Modifier.weight(1f))
-            Text(p.value?.let { fmt(it) + if (s.unit.isNotEmpty()) " ${s.unit}" else "" } ?: "no reading", style = HL.type.bodyStrong.copy(fontSize = 14.sp), color = if (p.value == null) c.inkSoft else c.ink)
+            Text(p.value?.let { fmt(it) + if (s.unit.isNotEmpty()) " ${s.unit}" else "" } ?: "no reading", style = HL.type.rowTitle, color = if (p.value == null) c.inkSoft else c.ink)
             s.baseline?.let { b -> p.value?.let { v -> Spacer(Modifier.padding(start = 10.dp)); Text("%+.0f%%".format((v - b) / b * 100), style = HL.type.small, color = c.inkSoft) } }
         }
         HorizontalDivider(color = c.line)

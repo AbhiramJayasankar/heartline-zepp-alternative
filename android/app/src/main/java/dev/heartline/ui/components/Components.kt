@@ -139,22 +139,37 @@ fun Stat(label: String, value: String, modifier: Modifier = Modifier, unit: Stri
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Composable RowScope.() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    // The same gap under it as under [Heading], so a section's first row sits the same distance below its title on every page.
+    Row(modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(text, style = HL.type.section, color = HL.colors.ink, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
         if (trailing != null) Row(verticalAlignment = Alignment.CenterVertically, content = trailing)
     }
 }
 
 @Composable
-fun Panel(modifier: Modifier = Modifier, wash: Boolean = false, padding: PaddingValues = PaddingValues(18.dp), content: @Composable ColumnScope.() -> Unit) {
+fun Panel(modifier: Modifier = Modifier, wash: Boolean = false, padding: PaddingValues = PaddingValues(16.dp), content: @Composable ColumnScope.() -> Unit) {
     val c = HL.colors
+    // The same face as [dev.heartline.ui.components.Card], so older pages and newer ones match.
+    val shape = RoundedCornerShape(dev.heartline.ui.theme.Radius.card)
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(shape)
             .background(if (wash) c.raised else c.surface)
+            .then(if (wash) Modifier else Modifier.sheen(shape))
             .padding(padding),
         content = content,
+    )
+}
+
+/** One look for every switch: on in the "good" green, off a neutral grey that doesn't read as a warning in the warm themes. */
+@Composable
+fun switchColors(): androidx.compose.material3.SwitchColors {
+    val c = HL.colors
+    val off = c.inkSoft.copy(alpha = if (c.isDark) 0.32f else 0.24f)
+    return androidx.compose.material3.SwitchDefaults.colors(
+        checkedTrackColor = c.ok, checkedThumbColor = c.surface, checkedBorderColor = c.ok,
+        uncheckedTrackColor = off, uncheckedThumbColor = c.surface, uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
     )
 }
 

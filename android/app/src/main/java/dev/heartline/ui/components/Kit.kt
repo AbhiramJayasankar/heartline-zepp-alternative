@@ -82,7 +82,7 @@ import kotlin.math.min
 fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onClickLabel: String? = null, tint: Color? = null,
          padding: Dp = 16.dp, glow: Color? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = HL.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(dev.heartline.ui.theme.Radius.card)
     // [glow]: a soft light of that colour in the upper corner, so a tile carries its part of health's colour.
     val glowAlpha = if (c.isDark) 0.20f else 0.12f
     Column(
@@ -156,7 +156,7 @@ fun Delta(text: String, good: Boolean?, modifier: Modifier = Modifier) {
     val c = HL.colors
     val color = when (good) { true -> c.ok; false -> c.pulse; null -> c.inkSoft }
     Box(modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.13f)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-        Text(text, style = HL.type.label.copy(fontSize = 12.sp), color = color, maxLines = 1)
+        Text(text, style = HL.type.tag, color = color, maxLines = 1)
     }
 }
 
@@ -200,7 +200,7 @@ fun Fact(label: String, value: String, modifier: Modifier = Modifier, unit: Stri
     Column(modifier.semantics(mergeDescendants = true) {}) {
         Text(label, style = HL.type.label, color = HL.colors.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         BigValue(value, unit, size = 24, color = color)
-        if (note != null) Text(note, style = HL.type.small.copy(fontSize = 12.sp), color = HL.colors.inkSoft, maxLines = 2)
+        if (note != null) Text(note, style = HL.type.caption, color = HL.colors.inkSoft, maxLines = 2)
     }
 }
 
@@ -221,9 +221,9 @@ data class FactItem(val label: String, val value: String, val unit: String? = nu
 @Composable
 fun Note(text: String, modifier: Modifier = Modifier, color: Color = HL.colors.inkSoft, title: String? = null) {
     val c = HL.colors
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (color == c.inkSoft) c.raised else color.copy(alpha = 0.10f))
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(dev.heartline.ui.theme.Radius.inner)).background(if (color == c.inkSoft) c.raised else color.copy(alpha = 0.10f))
         .semantics(mergeDescendants = true) {}.padding(horizontal = 14.dp, vertical = 12.dp)) {
-        if (title != null) Text(title, style = HL.type.bodyStrong.copy(fontSize = 14.sp), color = if (color == c.inkSoft) c.ink else color)
+        if (title != null) Text(title, style = HL.type.rowTitle, color = if (color == c.inkSoft) c.ink else color)
         Text(text, style = HL.type.small, color = c.inkSoft)
     }
 }
@@ -241,7 +241,7 @@ fun DateStepper(title: String, subtitle: String?, onPrev: () -> Unit, onNext: ()
         }
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, style = HL.type.bodyStrong, color = c.ink, maxLines = 1)
-            if (subtitle != null) Text(subtitle, style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft, maxLines = 1)
+            if (subtitle != null) Text(subtitle, style = HL.type.caption, color = c.inkSoft, maxLines = 1)
         }
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = nextEnabled, onClickLabel = "Later", role = Role.Button, onClick = onNext)
             .semantics { contentDescription = "Later" }, contentAlignment = Alignment.Center) {
@@ -273,7 +273,7 @@ fun DayBars(points: List<DayPoint>, color: Color, modifier: Modifier = Modifier,
                 Spacer(Modifier.width(8.dp))
                 Text(sel.value?.let { format(it) + if (unit.isNotEmpty()) " $unit" else "" } ?: "no data", style = HL.type.bodyStrong, color = c.ink)
             } else if (referenceLabel != null && reference != null) {
-                Text("- - $referenceLabel", style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+                Text("- - $referenceLabel", style = HL.type.caption, color = c.inkSoft)
             }
         }
         Canvas(Modifier.fillMaxWidth().height(height).semantics { contentDescription = spoken }
@@ -330,14 +330,14 @@ fun DayBars(points: List<DayPoint>, color: Color, modifier: Modifier = Modifier,
             }
         }
         if (points.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(end = 30.dp)) {
-            Text(points.first().date.format(dayShort), style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft, modifier = Modifier.weight(1f))
-            Text(points.last().date.format(dayShort), style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft)
+            Text(points.first().date.format(dayShort), style = HL.type.micro, color = c.inkSoft, modifier = Modifier.weight(1f))
+            Text(points.last().date.format(dayShort), style = HL.type.micro, color = c.inkSoft)
         }
         val missing = points.drop(1).dropLast(1).count { it.value == null }
         if (line && missing > 0 && valid.size >= 2) {
             Spacer(Modifier.height(4.dp))
             Text("Dashed: $missing day${if (missing > 1) "s" else ""} with no reading (hollow dots). The line only joins the days either side.",
-                style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+                style = HL.type.caption, color = c.inkSoft)
         }
     }
 }

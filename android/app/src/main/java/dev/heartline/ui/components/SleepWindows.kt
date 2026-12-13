@@ -129,12 +129,12 @@ fun SleepWindows(nights: List<NightSpan>, color: Color, modifier: Modifier = Mod
             }
         }
         Row(Modifier.fillMaxWidth().padding(end = 44.dp)) {
-            Text(nights.first().date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)), style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft, modifier = Modifier.weight(1f))
-            Text(nights.last().date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)), style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft)
+            Text(nights.first().date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)), style = HL.type.micro, color = c.inkSoft, modifier = Modifier.weight(1f))
+            Text(nights.last().date.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)), style = HL.type.micro, color = c.inkSoft)
         }
         val missing = spans.drop(1).dropLast(1).count { it == null }
-        if (missing > 0) Text("Hollow dots: $missing night${if (missing > 1) "s" else ""} with no sleep recorded.", style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
-        if (nights.any { it.ongoing }) Text("Faded: last night may still be going on.", style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+        if (missing > 0) Text("Hollow dots: $missing night${if (missing > 1) "s" else ""} with no sleep recorded.", style = HL.type.caption, color = c.inkSoft)
+        if (nights.any { it.ongoing }) Text("Faded: last night may still be going on.", style = HL.type.caption, color = c.inkSoft)
     }
 }
 

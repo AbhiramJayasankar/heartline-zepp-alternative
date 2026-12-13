@@ -225,7 +225,7 @@ private fun NightDetail(n: SleepNightUi, minutes: List<dev.heartline.app.MinuteU
                 Ring(s / 100f, c.hue(Area.SLEEP), size = 104.dp, stroke = 10.dp, description = "Sleep score $s out of 100") {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("$s", style = HL.type.stat.copy(fontSize = 32.sp), color = c.ink)
-                        Text("score", style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft)
+                        Text("score", style = HL.type.micro, color = c.inkSoft)
                     }
                 }
             }
@@ -257,7 +257,7 @@ private fun NightDetail(n: SleepNightUi, minutes: List<dev.heartline.app.MinuteU
                 RangeBar(share, s.low, s.high, s.color)
                 val word = dev.heartline.ui.components.rangeWord(share, s.low, s.high)
                 Text("${word.replaceFirstChar { it.uppercase() }} (${(s.low * 100).roundToInt()}–${(s.high * 100).roundToInt()}% for adults, the tinted stretch). ${s.about}",
-                    style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft, modifier = Modifier.padding(top = 3.dp))
+                    style = HL.type.caption, color = c.inkSoft, modifier = Modifier.padding(top = 3.dp))
             }
         }
     }
