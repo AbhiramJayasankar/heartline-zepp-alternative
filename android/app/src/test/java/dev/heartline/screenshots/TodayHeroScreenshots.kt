@@ -23,6 +23,7 @@ import dev.heartline.ui.components.LocalDaySky
 import dev.heartline.ui.components.LocalSceneHour
 import dev.heartline.ui.screens.LocalReadinessDial
 import dev.heartline.ui.screens.OverviewScreen
+import dev.heartline.ui.screens.PreferencesScreen
 import dev.heartline.ui.theme.HL
 import dev.heartline.ui.theme.HeartlineTheme
 import dev.heartline.ui.theme.ThemeMode
@@ -41,7 +42,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The top of Today, hills and dial, at seven hours of the day. Runs only with -Pscreenshots. */
+/** The top of Today, hills and dial, at seven hours of the day, and the Look and units page that chooses them. Runs only with -Pscreenshots. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [35], qualifiers = "w412dp-h760dp-xhdpi")
@@ -72,14 +73,15 @@ class TodayHeroScreenshots(private val theme: ThemeMode) {
         var which by mutableIntStateOf(0)
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            val hour = hours[which].second
             HeartlineTheme(theme) {
-                CompositionLocalProvider(LocalDaySky provides DaySky.HORIZON, LocalReadinessDial provides true, LocalSceneHour provides hour) {
+                if (which == hours.size) {
+                    Box(Modifier.fillMaxSize().background(HL.colors.paper)) { PreferencesScreen(demo, Navigator()) }
+                } else CompositionLocalProvider(LocalDaySky provides DaySky.HORIZON, LocalReadinessDial provides true, LocalSceneHour provides hours[which].second) {
                     Box(Modifier.fillMaxSize().background(HL.colors.paper)) { OverviewScreen(demo, Navigator()) {} }
                 }
             }
         }
-        hours.forEachIndexed { i, (name, _) ->
+        (hours.map { it.first } + "8-look-and-units").forEachIndexed { i, name ->
             rule.runOnIdle { which = i }
             Snapshot.sendApplyNotifications()
             rule.waitForIdle()

@@ -167,7 +167,7 @@ private fun ridge(w: Float, base: Float, amp: Float, seed: Float, drift: Float, 
 internal fun DrawScope.drawHorizonSky(c: Palette, hour: Float, t: Float) {
     val s = skySetAt(hour)
     val dark = c.isDark
-    val strength = if (dark) 0.88f else 0.62f
+    val strength = if (dark) 0.8f else 0.62f
     // A light theme keeps its page light at night: the dark sky shows as a soft wash, so text stays readable.
     val nightEase = if (dark) 1f else 1f - 0.45f * s.stars
     fun mixc(col: Color, k: Float = 1f) = lerp(c.paper, col, (strength * k * nightEase).coerceAtMost(1f))
@@ -219,7 +219,7 @@ internal fun DrawScope.drawHorizonSky(c: Palette, hour: Float, t: Float) {
     val bases = listOf(0.45f, 0.52f, 0.6f, 0.7f)
     val amps = listOf(0.042f, 0.048f, 0.055f, 0.06f)
     val haze = listOf(0.4f, 0.24f, 0.1f, 0f)
-    val layerK = if (dark) listOf(0.9f, 0.95f, 1.02f, 1.08f) else listOf(0.42f, 0.54f, 0.66f, 0.76f)
+    val layerK = if (dark) listOf(0.95f, 1f, 1.08f, 1.15f) else listOf(0.5f, 0.62f, 0.74f, 0.84f)
     val rimColour = lerp(glow, Color.White, 0.3f)
     for (i in 0 until 4) {
         val base = h * bases[i]; val amp = h * amps[i]
@@ -247,8 +247,8 @@ internal fun DrawScope.drawHorizonSky(c: Palette, hour: Float, t: Float) {
             }
         }
     }
-    // Into the page.
-    drawRect(Brush.verticalGradient(0.7f to Color.Transparent, 1f to c.paper))
+    // A light veil under the status bar and date so they read at any hour, and the fade into the page.
+    drawRect(Brush.verticalGradient(0f to c.paper.copy(alpha = if (dark) 0.45f else 0.35f), 0.14f to Color.Transparent, 0.7f to Color.Transparent, 1f to c.paper))
 }
 
 internal fun DrawScope.drawRadiantSky(c: Palette, hour: Float, t: Float) {
