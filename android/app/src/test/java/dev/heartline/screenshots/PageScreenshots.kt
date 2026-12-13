@@ -8,8 +8,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.heartline.app.DemoController
@@ -78,18 +78,21 @@ class PageScreenshots(private val theme: ThemeMode) {
         rule.mainClock.autoAdvance = false
         rule.setContent { HeartlineTheme(theme) { AppRoot(demo) } }
         Tab.entries.forEachIndexed { i, tab ->
-            if (i > 0) rule.onNodeWithTag("tab-${tab.name}").performClick()
+            // The tab's own click action, not a tap: a tap here only showed the press and left the old tab up.
+            if (i > 0) rule.onNodeWithTag("tab-${tab.name}").performSemanticsAction(SemanticsActions.OnClick)
             shot("${i + 1}-${tab.name.lowercase()}")
         }
     }
 
+    // A tall window, so the whole always-on panel, down to the new colour picker, is in one picture.
+    @Config(qualifiers = "w412dp-h1500dp-xhdpi")
     @Test fun alwaysOnEditor() {
         val demo = demo()
         // Complications shown on the always-on screen, in one colour, so the new picker is open.
         demo.faceDesigns.update { all -> all.mapValues { (_, d) -> d.copy(aod = d.aod.copy(complications = true, complicationColour = 0x7FD1FF)) } }
         rule.mainClock.autoAdvance = false
         rule.setContent { HeartlineTheme(theme) { WatchFaceEditScreen(demo, Navigator(), FaceStyle.entries.first().key) } }
-        rule.onAllNodesWithText("Always-on").onFirst().performClick()
+        rule.onAllNodesWithText("Always-on").onFirst().performSemanticsAction(SemanticsActions.OnClick)
         // The face preview is drawn off the main thread, in real time: give it a few seconds.
         repeat(20) {
             Thread.sleep(150)
@@ -97,8 +100,5 @@ class PageScreenshots(private val theme: ThemeMode) {
             rule.mainClock.advanceTimeBy(100)
         }
         shot("6-always-on")
-        // Down to the new picker.
-        rule.onAllNodesWithText("One colour").onFirst().performScrollTo()
-        shot("7-always-on-colour")
     }
 }
