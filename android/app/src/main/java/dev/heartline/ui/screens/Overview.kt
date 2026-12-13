@@ -359,7 +359,7 @@ private fun Driver(label: String, value: String, unit: String, fraction: Double,
 /** A tappable tile for one area of health. */
 @Composable
 private fun Tile(title: String, color: Color, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Card(modifier, onClick = onClick, onClickLabel = "Open $title", padding = 14.dp) {
+    Card(modifier, onClick = onClick, onClickLabel = "Open $title", padding = 14.dp, glow = color) {
         AreaLabel(title, color)
         Gap(6)
         content()

@@ -215,7 +215,8 @@ fun AppRoot(controller: HeartlineController) {
             dev.heartline.ui.screens.FindPhoneBanner(controller)
             if (top != Route.Capture) dev.heartline.ui.screens.CaptureBanner(controller) { nav.push(Route.Capture) }
             dev.heartline.ui.screens.HrvCheckBanner(controller) { night -> nav.stack.clear(); tab = if (night) Tab.SLEEP else Tab.HEART }
-            androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.screens.LocalStatusBarCovered provides covered) {
+            androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.screens.LocalStatusBarCovered provides covered,
+                dev.heartline.ui.components.LocalPageAccent provides tab.hue()) {
             // No size animation: the area shrinks when the tab bar comes back, and while it animated, the page (taller than
             // its space) was centred in it, so going back started it half the bar's height too high and slid it down.
             AnimatedContent(targetState = top ?: tab, transitionSpec = { (fadeIn() togetherWith fadeOut()) using null }, label = "screen") { target ->

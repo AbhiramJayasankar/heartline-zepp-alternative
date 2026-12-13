@@ -71,6 +71,9 @@ enum class Scene {
     GLOW,
 }
 
+/** The colour of the tab a page was opened from, so a page's glow matches where it belongs; null outside the tabs. */
+val LocalPageAccent = androidx.compose.runtime.compositionLocalOf<Color?> { null }
+
 /** The page's scroll position, set by the scrolling page, so a scene stops moving once it has scrolled away. */
 val LocalPageScroll = staticCompositionLocalOf<ScrollState?> { null }
 

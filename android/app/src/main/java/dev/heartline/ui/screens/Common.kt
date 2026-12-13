@@ -117,7 +117,7 @@ fun Screen(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ScrollPage(scroll ?: LocalTabScroll.current ?: rememberScrollState()) {
-        val accent = tint ?: HL.colors.pulse
+        val accent = tint ?: dev.heartline.ui.components.LocalPageAccent.current ?: HL.colors.pulse
         // The page's top block, status bar included, over a soft glow in the page's colour.
         Column(Modifier.fillMaxWidth().scenery(Scene.GLOW, accent)) {
         if (!LocalStatusBarCovered.current) Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
@@ -131,7 +131,7 @@ fun Screen(
                 trailing?.invoke()
             }
             if (icon != null) {
-                val c = HL.colors; val t = tint ?: c.pulse
+                val c = HL.colors; val t = accent
                 val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
                 Row(Modifier.padding(horizontal = Gutter, vertical = 10.dp).fillMaxWidth().clip(shape)
                     .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(t.copy(alpha = 0.18f), c.surface.copy(alpha = 0.72f))))

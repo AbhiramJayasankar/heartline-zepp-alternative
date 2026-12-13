@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -77,11 +78,18 @@ import kotlin.math.min
 /** Rounded surface for a block of content; tappable cards read as one button with [onClickLabel] to screen readers. */
 @Composable
 fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onClickLabel: String? = null, tint: Color? = null,
-         padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
+         padding: Dp = 16.dp, glow: Color? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = HL.colors
     val shape = RoundedCornerShape(18.dp)
+    // [glow]: a soft light of that colour in the upper corner, so a tile carries its part of health's colour.
+    val glowAlpha = if (c.isDark) 0.20f else 0.12f
     Column(
-        modifier.fillMaxWidth().clip(shape).background(tint ?: c.surface).sheen(shape)
+        modifier.fillMaxWidth().clip(shape).background(tint ?: c.surface)
+            .then(if (glow != null) Modifier.drawBehind {
+                val at = Offset(size.width, 0f); val r = maxOf(size.width, size.height) * 0.9f
+                drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.copy(alpha = glowAlpha), Color.Transparent), at, r), r, at)
+            } else Modifier)
+            .sheen(shape)
             .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick) else Modifier)
             .semantics(mergeDescendants = onClick != null) {}
             .padding(padding),
@@ -157,7 +165,7 @@ fun Meter(fraction: Float, color: Color, modifier: Modifier = Modifier, height: 
     Box(
         modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50)).background(track)
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f); if (description != null) contentDescription = description },
-    ) { Box(Modifier.fillMaxWidth(f).height(height).clip(RoundedCornerShape(50)).background(color)) }
+    ) { Box(Modifier.fillMaxWidth(f).height(height).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(color.copy(alpha = 0.55f), color)))) }
 }
 
 /** A ring gauge, filled clockwise from the top, with content in the middle. */
@@ -173,7 +181,12 @@ fun Ring(fraction: Float, color: Color, modifier: Modifier = Modifier, size: Dp 
             val s = stroke.toPx(); val inset = s / 2
             val arc = Size(this.size.width - s, this.size.height - s)
             drawArc(c.line, -90f, 360f, false, Offset(inset, inset), arc, style = Stroke(s, cap = StrokeCap.Round))
-            if (f > 0f) drawArc(color, -90f, 360f * f, false, Offset(inset, inset), arc, style = Stroke(s, cap = StrokeCap.Round))
+            // The filled part brightens toward its end, a sweep from the top round to where it stops.
+            if (f > 0f) androidx.compose.ui.graphics.drawscope.rotate(-90f) {
+                val end = f.coerceIn(0.01f, 0.999f)
+                val sweep = androidx.compose.ui.graphics.Brush.sweepGradient(0f to color.copy(alpha = 0.5f), end to color, 1f to color.copy(alpha = 0.5f), center = center)
+                drawArc(sweep, 0f, 360f * f, false, Offset(inset, inset), arc, style = Stroke(s, cap = StrokeCap.Round))
+            }
         }
         content()
     }
