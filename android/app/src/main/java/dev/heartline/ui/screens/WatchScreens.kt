@@ -517,29 +517,34 @@ fun PreferencesScreen(controller: HeartlineController, nav: Navigator) {
         Gap(6)
         Segmented(listOf(true to "Metric", false to "Imperial"), prefs.metric, controller::setMetric)
         Gap(24)
-        // How the top of Today looks; kept on the phone, apart from the watch settings.
-        val context = LocalContext.current
-        val look = dev.heartline.ui.components.rememberTodayLook()
-        Text("Today's sky", style = HL.type.label, color = HL.colors.inkSoft)
-        Gap(6)
-        Segmented(
-            listOf(DaySky.HORIZON to "Hills", DaySky.RADIANT to "Sun rays", DaySky.CLOUDS to "Clouds", DaySky.CLASSIC to "Plain"),
-            look.sky,
-            { look.setSky(context, it) },
-        )
-        Gap(8)
-        val dial = look.dial
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .toggleable(dial, role = androidx.compose.ui.semantics.Role.Switch) { look.setDial(context, it) }
-            .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Readiness dial", style = HL.type.body, color = HL.colors.ink)
-                Text("Show the score on a dial; off shows the plain number.", style = HL.type.caption, color = HL.colors.inkSoft)
-            }
-            Switch(checked = dial, onCheckedChange = null, colors = dev.heartline.ui.components.switchColors())
-        }
+        TodayLookOptions()
         Gap(24)
         MutedText("Heartline ${androidx.compose.ui.platform.LocalContext.current.let { it.packageManager.getPackageInfo(it.packageName, 0).versionName }}. Talks to the watch directly over Bluetooth; no account, no cloud.")
+    }
+}
+
+/** How the top of Today looks: its sky and whether readiness shows on the dial. Kept on the phone, apart from the watch settings. */
+@Composable
+internal fun TodayLookOptions() {
+    val context = LocalContext.current
+    val look = dev.heartline.ui.components.rememberTodayLook()
+    Text("Today's sky", style = HL.type.label, color = HL.colors.inkSoft)
+    Gap(6)
+    Segmented(
+        listOf(DaySky.HORIZON to "Hills", DaySky.RADIANT to "Sun rays", DaySky.CLOUDS to "Clouds", DaySky.CLASSIC to "Plain"),
+        look.sky,
+        { look.setSky(context, it) },
+    )
+    Gap(8)
+    val dial = look.dial
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        .toggleable(dial, role = androidx.compose.ui.semantics.Role.Switch) { look.setDial(context, it) }
+        .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Readiness dial", style = HL.type.body, color = HL.colors.ink)
+            Text("Show the score on a dial; off shows the plain number.", style = HL.type.caption, color = HL.colors.inkSoft)
+        }
+        Switch(checked = dial, onCheckedChange = null, colors = dev.heartline.ui.components.switchColors())
     }
 }
 

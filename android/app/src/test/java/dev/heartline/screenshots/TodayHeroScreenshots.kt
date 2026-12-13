@@ -5,6 +5,9 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -13,9 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.heartline.app.DemoController
@@ -25,7 +26,7 @@ import dev.heartline.ui.components.LocalDaySky
 import dev.heartline.ui.components.LocalSceneHour
 import dev.heartline.ui.screens.LocalReadinessDial
 import dev.heartline.ui.screens.OverviewScreen
-import dev.heartline.ui.screens.PreferencesScreen
+import dev.heartline.ui.screens.TodayLookOptions
 import dev.heartline.ui.theme.HL
 import dev.heartline.ui.theme.HeartlineTheme
 import dev.heartline.ui.theme.ThemeMode
@@ -44,7 +45,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The top of Today, hills and dial, at seven hours of the day, and the Look and units page that chooses them. Runs only with -Pscreenshots. */
+/** The top of Today, hills and dial, at seven hours of the day, and the Look and units rows that choose them. Runs only with -Pscreenshots. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [35], qualifiers = "w412dp-h760dp-xhdpi")
@@ -77,7 +78,7 @@ class TodayHeroScreenshots(private val theme: ThemeMode) {
         rule.setContent {
             HeartlineTheme(theme) {
                 if (which == hours.size) {
-                    Box(Modifier.fillMaxSize().background(HL.colors.paper)) { PreferencesScreen(demo, Navigator()) }
+                    Box(Modifier.fillMaxSize().background(HL.colors.paper)) { Column(Modifier.padding(20.dp)) { TodayLookOptions() } }
                 } else CompositionLocalProvider(LocalDaySky provides DaySky.HORIZON, LocalReadinessDial provides true, LocalSceneHour provides hours[which].second) {
                     Box(Modifier.fillMaxSize().background(HL.colors.paper)) { OverviewScreen(demo, Navigator()) {} }
                 }
@@ -90,11 +91,6 @@ class TodayHeroScreenshots(private val theme: ThemeMode) {
             rule.mainClock.advanceTimeBy(1_500)
             repeat(3) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
-                rule.waitForIdle()
-            }
-            if (i == hours.size) {
-                rule.onNodeWithText("Readiness dial", substring = true, useUnmergedTree = true).performScrollTo()
-                rule.mainClock.advanceTimeBy(1_000)
                 rule.waitForIdle()
             }
             rule.onRoot().captureRoboImage("build/screenshots/today-hero/${theme.name.lowercase()}-$name.png")
