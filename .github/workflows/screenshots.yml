@@ -25,32 +25,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Draw the pages and build the debug APK
         run: ./gradlew --no-daemon -Pscreenshots :app:testDebugUnitTest :app:assembleDebug
-      # TEMPORARY, for remote review: small contact sheets in the log (removed again before the work is done).
-      - name: Contact sheets in the log
-        if: always()
-        working-directory: android/app/build/screenshots
-        run: |
-          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q pillow
-          /tmp/v/bin/python - <<'PY'
-          import base64, glob, io, os
-          from PIL import Image
-          for folder in sorted(os.listdir('.')):
-              files = sorted(glob.glob(f'{folder}/*.png'))
-              if not files: continue
-              w = 330
-              ims = [Image.open(f).convert('RGB') for f in files]
-              ims = [i.resize((w, int(i.height * w / i.width)), Image.LANCZOS) for i in ims]
-              per = 6; rows = [ims[k:k + per] for k in range(0, len(ims), per)]
-              rh = [max(i.height for i in r) for r in rows]
-              sheet = Image.new('RGB', (per * w + 8 * (per - 1), sum(rh) + 8 * (len(rows) - 1)), (60, 60, 60))
-              y = 0
-              for r, h in zip(rows, rh):
-                  x = 0
-                  for i in r: sheet.paste(i, (x, y)); x += w + 8
-                  y += h + 8
-              b = io.BytesIO(); sheet.save(b, 'JPEG', quality=80)
-              print(f'SHEET {folder} ' + base64.b64encode(b.getvalue()).decode())
-          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
