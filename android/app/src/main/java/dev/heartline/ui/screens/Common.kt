@@ -47,6 +47,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import dev.heartline.ui.Icons
+import dev.heartline.ui.components.Scene
+import dev.heartline.ui.components.scenery
+import dev.heartline.ui.components.sheen
+import androidx.compose.foundation.layout.widthIn
 import dev.heartline.ui.theme.HL
 import java.time.Instant
 import java.time.LocalDate
@@ -87,9 +91,11 @@ fun ScrollPage(state: ScrollState = LocalTabScroll.current ?: rememberScrollStat
     val alpha by animateFloatAsState(if (scrolled) 0.96f else 0f, label = "scrim")
     val refresh = LocalPageRefresh.current
     Box(Modifier.fillMaxSize()) {
-        if (refresh == null) Column(Modifier.fillMaxSize().verticalScroll(state), content = content)
-        else androidx.compose.material3.pulltorefresh.PullToRefreshBox(refresh.refreshing, refresh.onRefresh, Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().verticalScroll(state), content = content)
+        androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.components.LocalPageScroll provides state) {
+            if (refresh == null) Column(Modifier.fillMaxSize().verticalScroll(state), content = content)
+            else androidx.compose.material3.pulltorefresh.PullToRefreshBox(refresh.refreshing, refresh.onRefresh, Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().verticalScroll(state), content = content)
+            }
         }
         if (!LocalStatusBarCovered.current) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(HL.colors.paper.copy(alpha = alpha)))
     }
@@ -111,6 +117,9 @@ fun Screen(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ScrollPage(scroll ?: LocalTabScroll.current ?: rememberScrollState()) {
+        val accent = tint ?: HL.colors.pulse
+        // The page's top block, status bar included, over a soft glow in the page's colour.
+        Column(Modifier.fillMaxWidth().scenery(Scene.GLOW, accent)) {
         if (!LocalStatusBarCovered.current) Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
         if (title != null || onBack != null) {
             Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 6.dp else Gutter, end = Gutter, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -125,9 +134,11 @@ fun Screen(
                 val c = HL.colors; val t = tint ?: c.pulse
                 val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
                 Row(Modifier.padding(horizontal = Gutter, vertical = 10.dp).fillMaxWidth().clip(shape)
-                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(t.copy(alpha = 0.16f), c.surface)))
+                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(t.copy(alpha = 0.18f), c.surface.copy(alpha = 0.72f))))
+                    .sheen(shape)
                     .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(t.copy(alpha = 0.20f)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(t.copy(alpha = 0.38f), t.copy(alpha = 0.12f)))), contentAlignment = Alignment.Center) {
                         Icon(icon, null, tint = t, modifier = Modifier.size(26.dp))
                     }
                     if (subtitle != null) {
@@ -135,8 +146,10 @@ fun Screen(
                         Text(subtitle, style = HL.type.small.copy(fontSize = 14.sp, lineHeight = 20.sp), color = c.ink, modifier = Modifier.weight(1f))
                     }
                 }
-            } else if (subtitle != null) Text(subtitle, style = HL.type.small, color = HL.colors.inkSoft, modifier = Modifier.padding(horizontal = Gutter, vertical = 4.dp))
-            Spacer(Modifier.height(12.dp))
+            } else if (subtitle != null) Text(subtitle, style = HL.type.small.copy(fontSize = 14.sp, lineHeight = 20.sp), color = HL.colors.inkSoft,
+                modifier = Modifier.padding(horizontal = Gutter, vertical = 4.dp).widthIn(max = 560.dp))
+            Spacer(Modifier.height(18.dp))
+        }
         }
         Column(Modifier.padding(contentPadding), verticalArrangement = Arrangement.spacedBy(0.dp), content = content)
         Spacer(Modifier.height(32.dp))
@@ -164,7 +177,7 @@ fun NavRow(title: String, detail: String? = null, onClick: () -> Unit) {
 @Composable
 fun NavGroup(content: @Composable ColumnScope.() -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape).background(HL.colors.surface)
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape).background(HL.colors.surface).sheen(shape)
         .padding(horizontal = 16.dp)
         .layout { m, c -> val p = m.measure(c); layout(p.width, (p.height - 1.dp.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) } }
         .clipToBounds(), content = content)

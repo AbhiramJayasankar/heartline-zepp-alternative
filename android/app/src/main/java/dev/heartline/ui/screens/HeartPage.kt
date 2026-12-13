@@ -1,5 +1,7 @@
 package dev.heartline.ui.screens
 
+import dev.heartline.ui.components.Scene
+import dev.heartline.ui.components.scenery
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,8 +81,8 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
 
     ScrollPage {
         // ---- Live ----
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp, bottom = 18.dp)) {
-            Text("Heart", style = HL.type.title, color = c.ink)
+        Column(Modifier.fillMaxWidth().scenery(Scene.PULSE, bpm = hr.bpm.takeIf { hr.streaming }).statusBarsPadding().padding(horizontal = Gutter).padding(top = 22.dp, bottom = 18.dp)) {
+            Text("Heart", style = HL.type.title.copy(fontSize = 42.sp, lineHeight = 44.sp), color = c.ink, modifier = Modifier.semantics { heading() })
             Gap(6)
             val todayDay by remember { controller.healthDay(LocalDate.now()) }.collectAsState(initial = null)
             val synced = todayDay?.hr?.lastOrNull()

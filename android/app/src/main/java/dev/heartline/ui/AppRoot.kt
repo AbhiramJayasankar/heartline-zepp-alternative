@@ -1,6 +1,5 @@
 package dev.heartline.ui
 
-import dev.heartline.ui.theme.raised
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -50,6 +49,18 @@ import dev.heartline.ui.screens.WatchMenuScreen
 import dev.heartline.ui.screens.VibrationScreen
 import dev.heartline.ui.screens.WorkoutScreen
 import dev.heartline.ui.theme.HL
+import dev.heartline.ui.theme.hue
+import dev.heartline.ui.components.paperGrain
+import androidx.compose.ui.draw.drawBehind
+
+/** The colour each tab is marked in on the bar: its part of health's hue. */
+@Composable
+private fun Tab.hue(): androidx.compose.ui.graphics.Color = HL.colors.let { c ->
+    when (this) {
+        Tab.TODAY -> c.warn; Tab.SLEEP -> c.hue(dev.heartline.ui.theme.Area.SLEEP); Tab.HEART -> c.pulse
+        Tab.ACTIVITY -> c.ok; Tab.WATCH -> c.oxygen
+    }
+}
 
 enum class Tab(val label: String, val icon: ImageVector) {
     TODAY("Today", Icons.today), SLEEP("Sleep", Icons.sleep), HEART("Heart", Icons.heart), ACTIVITY("Activity", Icons.activity),
@@ -173,8 +184,12 @@ fun AppRoot(controller: HeartlineController) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (top == null) {
-                NavigationBar(containerColor = c.paper, tonalElevation = 0.dp) {
+                // A hairline over the bar, and each tab marked in its own colour.
+                val edge = c.line
+                NavigationBar(Modifier.drawBehind { drawLine(edge, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1f) },
+                    containerColor = c.paper, tonalElevation = 0.dp) {
                     Tab.entries.forEach { t ->
+                        val hue = t.hue()
                         NavigationBarItem(
                             selected = tab == t,
                             onClick = { nav.forgetReturn(); tab = t },
@@ -182,7 +197,7 @@ fun AppRoot(controller: HeartlineController) {
                             alwaysShowLabel = true,
                             label = { Text(t.label, style = HL.type.label) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = c.pulse, selectedTextColor = c.ink, indicatorColor = c.raised,
+                                selectedIconColor = hue, selectedTextColor = c.ink, indicatorColor = hue.copy(alpha = if (c.isDark) 0.18f else 0.14f),
                                 unselectedIconColor = c.inkSoft, unselectedTextColor = c.inkSoft,
                             ),
                         )
@@ -191,7 +206,7 @@ fun AppRoot(controller: HeartlineController) {
             }
         },
     ) { inner ->
-        Box(Modifier.fillMaxSize().background(c.paper).padding(inner).then(if (top != null) Modifier.navigationBarsPadding() else Modifier)) {
+        Box(Modifier.fillMaxSize().paperGrain().padding(inner).then(if (top != null) Modifier.navigationBarsPadding() else Modifier)) {
             Column(Modifier.fillMaxSize()) {
             val ringing by controller.phoneLink.collectAsStateWithLifecycle()
             val capturing by controller.captureRun.collectAsStateWithLifecycle()

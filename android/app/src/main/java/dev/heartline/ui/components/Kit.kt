@@ -81,12 +81,24 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onClickLa
     val c = HL.colors
     val shape = RoundedCornerShape(18.dp)
     Column(
-        modifier.fillMaxWidth().clip(shape).background(tint ?: c.surface)
+        modifier.fillMaxWidth().clip(shape).background(tint ?: c.surface).sheen(shape)
             .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick) else Modifier)
             .semantics(mergeDescendants = onClick != null) {}
             .padding(padding),
         content = content,
     )
+}
+
+/**
+ * A hairline round a raised block, lit from above: brightest along the top edge and gone by the bottom, so cards read
+ * as lifted off the page without a drop shadow (cheaper to draw, and calmer on a long page).
+ */
+@Composable
+fun Modifier.sheen(shape: androidx.compose.ui.graphics.Shape): Modifier {
+    val c = HL.colors
+    val edge = if (c.isDark) Color.White.copy(alpha = 0.085f) else c.line
+    val brush = remember(edge) { androidx.compose.ui.graphics.Brush.verticalGradient(listOf(edge, edge.copy(alpha = 0f))) }
+    return this.border(1.dp, brush, shape)
 }
 
 /** Section heading (a screen-reader heading) with an optional text action on the right. */
@@ -205,7 +217,8 @@ fun Note(text: String, modifier: Modifier = Modifier, color: Color = HL.colors.i
 @Composable
 fun DateStepper(title: String, subtitle: String?, onPrev: () -> Unit, onNext: () -> Unit, nextEnabled: Boolean, modifier: Modifier = Modifier) {
     val c = HL.colors
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(c.surface),
+    // A little see-through, so the page's scene shows faintly behind it.
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(c.surface.copy(alpha = 0.82f)).sheen(RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Earlier", role = Role.Button, onClick = onPrev)
             .semantics { contentDescription = "Earlier" }, contentAlignment = Alignment.Center) {

@@ -1,5 +1,7 @@
 package dev.heartline.ui.screens
 
+import dev.heartline.ui.components.Scene
+import dev.heartline.ui.components.scenery
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +111,7 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
 
     ScrollPage {
         // ---- Readiness hero ----
-        Column(Modifier.fillMaxWidth().background(c.wash).statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp, bottom = 22.dp)) {
+        Column(Modifier.fillMaxWidth().scenery(Scene.DAY).statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp, bottom = 22.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 ConnectionChip(conn, Modifier.weight(1f))
                 battery?.let { BatteryGlyph(it.level, it.charging) }
