@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
@@ -64,6 +65,10 @@ class PageScreenshots(private val theme: ThemeMode) {
     private fun demo() = DemoController(scope).apply { prefs.update { it.copy(theme = theme) } }
 
     private fun shot(name: String) {
+        // Hand the last change (a tab switched) to Compose before moving the clock; otherwise the frames run with
+        // nothing to redraw and the picture shows the page before.
+        Snapshot.sendApplyNotifications()
+        rule.waitForIdle()
         rule.mainClock.advanceTimeBy(1_500)
         // Let the window draw the new frame too (Robolectric's main looper is paused), or the picture is the one before.
         repeat(3) {
