@@ -583,9 +583,10 @@ fun TodayPoster(controller: HeartlineController) {
                 )
                 Text(
                     d.readiness?.let { readinessWord(it) } ?: "Not yet",
-                    style = serif.copy(fontSize = 34.sp, lineHeight = 38.sp),
+                    style = serif.copy(fontSize = 30.sp, lineHeight = 34.sp),
                     color = c.scoreColour((d.readiness ?: 50) / 100f),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = Gutter, bottom = 18.dp),
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = Gutter).width(124.dp),
                 )
             }
         }
