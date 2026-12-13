@@ -94,7 +94,7 @@ private fun ReadinessArc(ready: Int?, label: String, modifier: Modifier) {
     val c = HL.colors
     val f = ((ready ?: 0) / 100f).coerceIn(0f, 1f)
     val tone = when { ready == null -> c.inkSoft; ready >= 70 -> c.ok; ready < 45 -> c.pulse; else -> c.warn }
-    Box(modifier.size(width = 264.dp, height = 214.dp), contentAlignment = Alignment.TopCenter) {
+    Box(modifier.size(width = 264.dp, height = 236.dp), contentAlignment = Alignment.TopCenter) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val cx = size.width / 2f; val cy = size.width / 2f
             val start = 150f; val sweep = 240f
@@ -130,7 +130,7 @@ private fun ReadinessArc(ready: Int?, label: String, modifier: Modifier) {
         Column(Modifier.padding(top = 58.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(ready?.toString() ?: "–", style = HL.type.hero.copy(fontSize = 104.sp, lineHeight = 92.sp), color = c.ink)
             Text(if (ready == null) "Readiness" else readinessWord(ready), style = HL.type.section, color = tone)
-            Gap(14)
+            Gap(4)
             Text("$label · of 100 ›", style = HL.type.caption, color = c.inkSoft)
         }
     }
@@ -178,8 +178,7 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
                     Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 4.dp).clip(RoundedCornerShape(24.dp))
                         .clickable(onClickLabel = "How readiness is worked out", role = androidx.compose.ui.semantics.Role.Button) { nav.push(Route.Readiness()) }
                         .semantics(mergeDescendants = true) { contentDescription = readyDescription })
-            } else
-            Row(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "How readiness is worked out", role = androidx.compose.ui.semantics.Role.Button) { nav.push(Route.Readiness()) }
+            } else Row(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "How readiness is worked out", role = androidx.compose.ui.semantics.Role.Button) { nav.push(Route.Readiness()) }
                 .semantics(mergeDescendants = true) { contentDescription = readyDescription },
                 verticalAlignment = Alignment.Bottom) {
                 Text(ready?.toString() ?: "–", style = HL.type.hero, color = readyColor)
