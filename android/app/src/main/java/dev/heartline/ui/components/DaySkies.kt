@@ -248,7 +248,7 @@ internal fun DrawScope.drawHorizonSky(c: Palette, hour: Float, t: Float) {
         }
     }
     // A light veil under the status bar and date so they read at any hour, and the fade into the page.
-    drawRect(Brush.verticalGradient(0f to c.paper.copy(alpha = if (dark) 0.45f else 0.35f), 0.14f to Color.Transparent, 0.7f to Color.Transparent, 1f to c.paper))
+    drawRect(Brush.verticalGradient(0f to c.paper.copy(alpha = if (dark) 0.55f else 0.35f), 0.16f to Color.Transparent, 0.7f to Color.Transparent, 1f to c.paper))
 }
 
 internal fun DrawScope.drawRadiantSky(c: Palette, hour: Float, t: Float) {

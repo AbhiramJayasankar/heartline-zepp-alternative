@@ -13,7 +13,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.heartline.app.DemoController
@@ -85,6 +87,7 @@ class TodayHeroScreenshots(private val theme: ThemeMode) {
             rule.runOnIdle { which = i }
             Snapshot.sendApplyNotifications()
             rule.waitForIdle()
+            if (i == hours.size) rule.onNodeWithText("Readiness dial").performScrollTo()
             rule.mainClock.advanceTimeBy(1_500)
             repeat(3) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
