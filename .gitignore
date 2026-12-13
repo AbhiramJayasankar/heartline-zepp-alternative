@@ -17,3 +17,15 @@ keystore.properties
 
 # Local agent pointer (the guide itself is AGENTS.md)
 CLAUDE.md
+
+# Amazfit's product render of the GTR 2e, cut out for the Watch page: kept on this machine only
+android/app/src/main/assets/watch/
+
+# Reference pictures for tools/swirl.html (other makers' faces), and the swirl arrangement fitted to them with the
+# faces built from it: kept on this machine only
+tools/*.local.*
+watchfaces/*.local.*
+
+# Heartline's recolourable Ripple faces, built by watchfaces/rebuild_swirl.local.py from the Pixel-fitted swirl:
+# kept on this machine only, in debug builds for the owner's phone
+android/app/src/main/assets/faces/custom/

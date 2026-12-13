@@ -533,6 +533,9 @@ class WatchConnection(
         log("info", "Asked ${cmd.joinToString("") { "%02x".format(it) }}: ${answer?.joinToString("") { "%02x".format(it) } ?: "no answer"}")
         answer
     }
+    /** The id of the face the watch shows now ([WatchFaceFile.CURRENT_QUERY]), or null when it doesn't say. */
+    suspend fun currentWatchFace(): Long? = WatchFaceFile.parseCurrent(queryConfig(WatchFaceFile.CURRENT_QUERY))
+
     /**
      * Sends an A-GPS bundle ([Agps.bundle]) over the firmware-transfer service ([sendFile], type FC). The watch takes
      * about 40 s to unpack it before it answers the last step. Nothing here reboots the watch or touches its firmware.
@@ -561,6 +564,7 @@ class WatchConnection(
                 a
             }
             log("info", "Watch face size and id sent: " + (answer?.joinToString("") { "%02x".format(it) } ?: "no answer"))
+            if (dev.heartline.protocol.WatchFaceList.isFullAnswer(answer)) throw dev.heartline.protocol.WatchFaceListFull()
             check(answer == null || answer[2] == 1.toByte()) { "The watch refused the watch face (" + answer!!.joinToString("") { "%02x".format(it) } + ")" }
         }
         log("info", "Installed a watch face, id ${WatchFaceFile.faceId(face)} (${face.size / 1024} KB)")

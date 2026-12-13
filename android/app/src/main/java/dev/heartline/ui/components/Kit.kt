@@ -81,7 +81,7 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onClickLa
     val c = HL.colors
     val shape = RoundedCornerShape(18.dp)
     Column(
-        modifier.fillMaxWidth().clip(shape).background(tint ?: c.surface).border(1.dp, c.line, shape)
+        modifier.fillMaxWidth().clip(shape).background(tint ?: c.surface)
             .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick) else Modifier)
             .semantics(mergeDescendants = onClick != null) {}
             .padding(padding),
@@ -205,7 +205,7 @@ fun Note(text: String, modifier: Modifier = Modifier, color: Color = HL.colors.i
 @Composable
 fun DateStepper(title: String, subtitle: String?, onPrev: () -> Unit, onNext: () -> Unit, nextEnabled: Boolean, modifier: Modifier = Modifier) {
     val c = HL.colors
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(c.surface).border(1.dp, c.line, RoundedCornerShape(50)),
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(c.surface),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Earlier", role = Role.Button, onClick = onPrev)
             .semantics { contentDescription = "Earlier" }, contentAlignment = Alignment.Center) {

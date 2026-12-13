@@ -205,7 +205,7 @@ fun InteractiveChart(
         if (title != null && !fullscreen) Box(Modifier.padding(start = 4.dp).offset(x = 7.dp, y = (-7).dp).size(48.dp)
             .clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open full screen", role = Role.Button) { expanded = true }
             .semantics { contentDescription = "Open $title full screen" }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.raised).border(1.dp, c.line, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.raised), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(14.dp)) {
                 val w = size.width; val k = w * 0.38f; val st = Stroke(1.8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 listOf(Offset(0f, 0f) to Offset(1f, 1f), Offset(w, 0f) to Offset(-1f, 1f), Offset(0f, w) to Offset(1f, -1f), Offset(w, w) to Offset(-1f, -1f)).forEach { (o, d) ->

@@ -105,10 +105,11 @@ fun SleepScreen(controller: HeartlineController, nav: Navigator) {
                 Heading(if (naps.size == 1) "Nap" else "Naps")
                 naps.forEachIndexed { i, nap ->
                     if (i > 0) Gap(10)
-                    NapCard(nap, day!!.minutes + (eve?.minutes ?: emptyList()), (day!!.spo2 + (eve?.spo2 ?: emptyList())).filter { it.t >= nap.start && it.t <= nap.end })
+                    NapCard(nap, day!!.minutes + (eve?.minutes ?: emptyList()), (day!!.spo2 + (eve?.spo2 ?: emptyList())).filter { it.t >= nap.start && it.t <= nap.end },
+                        usualBed = dev.heartline.ui.components.usualWindow(trends?.nights.orEmpty().takeLast(14))?.first)
                 }
                 Gap(6)
-                MutedText("The watch marks naps as sleep on its own. They count in the day's total and add to body battery, but stay out of the night's hours and sleep score, so a late nap doesn't count as the next night.")
+                MutedText("The watch marks naps as sleep on its own. They count in the day's total, the two-week averages, the 7-day balance and body battery. The night's hours, sleep score and stages stay the night's own, so a late nap doesn't count as the next night.")
             }
 
             if (day != null) OvernightCard(controller, date, night, nav)
@@ -125,23 +126,37 @@ fun SleepScreen(controller: HeartlineController, nav: Navigator) {
                         dev.heartline.ui.components.Fact("Usual bedtime", usual?.let { dev.heartline.ui.components.clockOf(it.first) } ?: "–", Modifier.weight(1f))
                         dev.heartline.ui.components.Fact("Usual wake", usual?.let { dev.heartline.ui.components.clockOf(it.second) } ?: "–", Modifier.weight(1f))
                     }
-                    // Naps on top of the nights: the day's total sleep, and how often and how long you napped.
+                    // The day's sleep with naps counted: the average per day, how often you napped, and the 7-day balance.
                     val napDays = nights.filter { it.naps > 0 }
+                    val perDay = nights.mapNotNull { dev.heartline.app.SleepTotals.dayMin(it) }
                     if (napDays.isNotEmpty()) {
-                        val withNaps = nights.filter { it.asleepMin != null || it.naps > 0 }.map { (it.asleepMin ?: 0) + it.napMin }
                         Gap(12)
                         Row(Modifier.fillMaxWidth()) {
-                            dev.heartline.ui.components.Fact("With naps, avg", hm(withNaps.average().roundToInt()), Modifier.weight(1f))
+                            dev.heartline.ui.components.Fact("With naps, avg", hm(perDay.average().roundToInt()), Modifier.weight(1f))
                             dev.heartline.ui.components.Fact("Naps", "${napDays.sumOf { it.naps }}", Modifier.weight(1f), unit = "on ${napDays.size} day${if (napDays.size == 1) "" else "s"}")
                             dev.heartline.ui.components.Fact("Nap, avg", hm(napDays.sumOf { it.napMin } / napDays.sumOf { it.naps }), Modifier.weight(1f))
                         }
                     }
+                    dev.heartline.app.SleepTotals.balance(nights)?.let { b ->
+                        Gap(12)
+                        val short = b.minutes < 0
+                        Text((if (abs(b.minutes) < 30) "About 7 hours a day" else "${hm(abs(b.minutes))} ${if (short) "short of" else "over"} 7 hours a day") +
+                            " over the last ${b.days} days", style = HL.type.bodyStrong, color = if (short && b.minutes <= -120) c.pulse else c.ink)
+                        MutedText("Naps included" + (if (b.napMin > 0) ", which made up ${hm(b.napMin)} of it." else ", though there were none.") +
+                            " Days without sleep recorded are left out.")
+                    }
                     Gap(4)
-                    MutedText("${s.points.count { (it.value ?: 0.0) >= 7 }} of ${s.points.count { it.value != null }} nights reached 7 hours, the least most adults need." +
-                        if (napDays.isNotEmpty()) " With naps, ${nights.count { (it.asleepMin ?: 0) + it.napMin >= 7 * 60 }} days did." else "")
+                    val reached = nights.count { (dev.heartline.app.SleepTotals.dayMin(it) ?: 0) >= 7 * 60 }
+                    val nightsReached = s.points.count { (it.value ?: 0.0) >= 7 }
+                    MutedText(if (napDays.isNotEmpty()) "$reached of ${perDay.size} days reached 7 hours with naps counted, the least most adults need ($nightsReached on the night alone)."
+                        else "$nightsReached of ${s.points.count { it.value != null }} nights reached 7 hours, the least most adults need.")
                     Gap(10)
                     if (nights.any { it.start != null }) dev.heartline.ui.components.SleepWindows(nights, c.hue(Area.SLEEP))
                     else DayBars(s.points, c.hue(Area.SLEEP), reference = 7.0, referenceLabel = "7 h, the least most adults need", unit = "h", format = { "%.1f".format(it) }, highlightLast = false)
+                    if (napDays.isNotEmpty()) {
+                        Gap(12)
+                        dev.heartline.ui.components.SleepPerDay(nights, c.hue(Area.SLEEP))
+                    }
                     TrendExtras(s)
                 }
             }
@@ -329,7 +344,7 @@ private fun NightBodyChart(start: Long, end: Long, minutes: List<dev.heartline.a
  * with each one's share, then heart rate (and any blood oxygen) across it.
  */
 @Composable
-private fun NapCard(nap: Nap, minutes: List<dev.heartline.app.MinuteUi>, spo2: List<dev.heartline.app.SeriesPoint>) {
+private fun NapCard(nap: Nap, minutes: List<dev.heartline.app.MinuteUi>, spo2: List<dev.heartline.app.SeriesPoint>, usualBed: Double? = null) {
     val c = HL.colors
     val inBed = ((nap.end - nap.start) / 60).toInt().coerceAtLeast(nap.asleepMin)
     val awake = (inBed - nap.asleepMin).coerceAtLeast(0)
@@ -347,6 +362,10 @@ private fun NapCard(nap: Nap, minutes: List<dev.heartline.app.MinuteUi>, spo2: L
             nap.deepMin > 0 -> "It reached ${hm(nap.deepMin)} of deep sleep; waking from deep sleep can leave you groggy for a while, which naps under 30 minutes usually avoid."
             else -> "No deep sleep, which keeps the groggy spell after waking short."
         })
+        dev.heartline.app.SleepTotals.napNote(nap, usualBed)?.let { note ->
+            Gap(6)
+            Text(note, style = HL.type.small, color = c.ink)
+        }
         if (napMinutes.size >= 5) {
             Gap(12)
             SleepStagesChart(minutes, nap.start, nap.end, spo2 = spo2, totals = listOf(awake, nap.remMin, nap.lightMin, nap.deepMin))

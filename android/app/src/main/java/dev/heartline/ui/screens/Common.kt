@@ -126,7 +126,7 @@ fun Screen(
                 val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
                 Row(Modifier.padding(horizontal = Gutter, vertical = 10.dp).fillMaxWidth().clip(shape)
                     .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(t.copy(alpha = 0.16f), c.surface)))
-                    .border(1.dp, c.line, shape).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(t.copy(alpha = 0.20f)), contentAlignment = Alignment.Center) {
                         Icon(icon, null, tint = t, modifier = Modifier.size(26.dp))
                     }
@@ -165,7 +165,7 @@ fun NavRow(title: String, detail: String? = null, onClick: () -> Unit) {
 fun NavGroup(content: @Composable ColumnScope.() -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape).background(HL.colors.surface)
-        .border(1.dp, HL.colors.line, shape).padding(horizontal = 16.dp)
+        .padding(horizontal = 16.dp)
         .layout { m, c -> val p = m.measure(c); layout(p.width, (p.height - 1.dp.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) } }
         .clipToBounds(), content = content)
 }

@@ -104,7 +104,12 @@ fun ActivityScreen(controller: HeartlineController, nav: Navigator) {
                     Spacer(Modifier.width(18.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Fact("Distance", (if (date == today) live?.distanceM else null)?.let { "%.2f".format(it / 1000.0) } ?: d?.distanceM?.let { "%.2f".format(it / 1000.0) } ?: "–", unit = "km")
-                        Fact("Calories", fmtInt(d?.caloriesKcal?.takeIf { it > 0 } ?: (if (date == today) live?.calories?.takeIf { it > 0 } else null)), unit = "kcal")
+                        // Heartline's estimate (heart rate minute by minute) leads; today the watch's own count, mostly
+                        // from steps, sits under it, since the two often differ and the watch face shows the watch's.
+                        val watchKcal = if (date == today) live?.calories?.takeIf { it > 0 } else null
+                        val ownKcal = d?.caloriesKcal?.takeIf { it > 0 }
+                        Fact("Calories", fmtInt(ownKcal ?: watchKcal), unit = "kcal",
+                            note = if (ownKcal != null && watchKcal != null) "Watch says $watchKcal" else null)
                         Fact("Active", hm(d?.activeMinutes))
                     }
                 }

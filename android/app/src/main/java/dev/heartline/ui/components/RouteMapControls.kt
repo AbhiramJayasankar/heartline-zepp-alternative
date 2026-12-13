@@ -259,6 +259,6 @@ private fun PlayButton(playing: Boolean, onClick: () -> Unit) {
 private fun ChoiceChip(text: String, on: Boolean, onClick: () -> Unit) {
     val c = HL.colors
     Text(text, style = HL.type.label, color = if (on) c.paper else c.ink, modifier = Modifier.clip(RoundedCornerShape(16.dp))
-        .background(if (on) c.ink else c.surface).border(1.dp, if (on) c.ink else c.line, RoundedCornerShape(16.dp))
+        .background(if (on) c.ink else c.surface).border(1.dp, if (on) c.ink else Color.Transparent, RoundedCornerShape(16.dp))
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp))
 }

@@ -35,10 +35,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -46,6 +49,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.heartline.app.HeartlineController
 import dev.heartline.app.LinkState
@@ -54,6 +61,8 @@ import dev.heartline.ui.Navigator
 import dev.heartline.ui.Route
 import dev.heartline.ui.components.ButtonStyle
 import dev.heartline.ui.components.Card
+import dev.heartline.ui.components.drawFaceLayers
+import dev.heartline.ui.components.drawPhoneFace
 import dev.heartline.ui.components.ConnectionChip
 import dev.heartline.ui.components.Heading
 import dev.heartline.ui.components.MutedText
@@ -92,25 +101,26 @@ fun WatchHubScreen(controller: HeartlineController, nav: Navigator) {
     val busy = conn.state in setOf(LinkState.SCANNING, LinkState.CONNECTING, LinkState.AUTHENTICATING)
 
     ScrollPage {
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp)) {
-            Text("Watch", style = HL.type.title, color = c.ink)
-            Gap(10)
-            KeepRunningBanner(controller) { nav.push(Route.KeepRunning) }
+        WatchHeader("Watch")
+        Column(Modifier.fillMaxWidth().padding(horizontal = Gutter)) {
             // ---- The watch ----
+            // The watch itself at its real size, wearing the face it shows now, where the faces pages show it.
+            WatchFace(controller, battery?.level, connected, Modifier.fillMaxWidth()) { nav.push(Route.WatchFaces) }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(device?.model ?: "Amazfit GTR 2e", style = HL.type.section, color = c.ink, maxLines = 1)
+                Gap(4)
+                ConnectionChip(conn)
+            }
+            Gap(14)
+            KeepRunningBanner(controller) { nav.push(Route.KeepRunning) }
             Card(padding = 18.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    WatchFace(battery?.level, connected, Modifier.size(118.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(device?.model ?: "Amazfit GTR 2e", style = HL.type.section, color = c.ink, maxLines = 2)
-                        Gap(4)
-                        ConnectionChip(conn)
-                        Gap(8)
-                        Text(battery?.let { "${it.level}% battery" + if (it.charging) ", charging" else "" } ?: "Battery unknown", style = HL.type.bodyStrong, color = c.ink)
-                        battery?.lastCharged?.let { Text("Charged $it", style = HL.type.small, color = c.inkSoft) }
-                        device?.firmware?.let { Text("Firmware $it", style = HL.type.small, color = c.inkSoft) }
-                    }
+                val faceId by controller.currentWatchFace.collectAsStateWithLifecycle()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    WatchStat(battery?.let { "${it.level}%" } ?: "–", if (battery?.charging == true) "Charging" else "Battery", Modifier.weight(1f))
+                    WatchStat(dev.heartline.service.FaceStyle.byId(faceId)?.title ?: dev.heartline.service.WatchFaceSender.builtIn(faceId)?.name ?: "Watch's own", "Face", Modifier.weight(1.4f))
+                    WatchStat(device?.firmware ?: "–", "Firmware", Modifier.weight(1f))
                 }
+                battery?.lastCharged?.let { Gap(8); Text("Charged $it", style = HL.type.small, color = c.inkSoft) }
                 conn.error?.let { Gap(10); Text(it, style = HL.type.small, color = c.pulse) }
                 Gap(14)
                 val pausedUntil by controller.linkPausedUntil.collectAsStateWithLifecycle()
@@ -181,7 +191,7 @@ fun WatchHubScreen(controller: HeartlineController, nav: Navigator) {
                     agps.validUntil?.let { t -> t > System.currentTimeMillis() / 1000 } == true -> "Current, updated ${agoOf(agps.lastUpdate!!)}"
                     else -> "Out of date"
                 }, c.oxygen, it) { nav.push(Route.Agps) } },
-                { HubTile(Icons.palette, "Watch faces", watchFace.message?.takeIf { !watchFace.failed } ?: "Vortex faces, or a file of your own", c.pulse, it) { nav.push(Route.WatchFaces) } },
+                { HubTile(Icons.palette, "Watch faces", watchFace.message?.takeIf { !watchFace.failed } ?: "Weave, Weave analogue and Cyber", c.pulse, it) { nav.push(Route.WatchFaces) } },
             )
 
             // ---- Phone ----
@@ -258,7 +268,7 @@ private fun IconBadge(icon: ImageVector, tint: Color) {
 private fun QuickAction(icon: ImageVector, label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = HL.colors
     Column(
-        modifier.clip(RoundedCornerShape(16.dp)).background(c.surface).border(1.dp, c.line, RoundedCornerShape(16.dp))
+        modifier.clip(RoundedCornerShape(16.dp)).background(c.surface)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick).heightIn(min = 72.dp).padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
@@ -268,20 +278,134 @@ private fun QuickAction(icon: ImageVector, label: String, enabled: Boolean, modi
     }
 }
 
-/** The GTR 2e's round face showing the phone's time, with the battery as a ring around the bezel. */
+/**
+ * The GTR 2e wearing the face it shows now, with the phone's time. One of the three faces is drawn from the design last
+ * sent to it (what the watch really has), so the picture keeps up with the faces page. Tapping it opens the faces.
+ */
 @Composable
-private fun WatchFace(level: Int?, connected: Boolean, modifier: Modifier) {
+private fun WatchFace(controller: HeartlineController, level: Int?, connected: Boolean, modifier: Modifier, onOpen: () -> Unit) {
     val c = HL.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
-    val battColor = when { level == null -> c.line; level <= 20 -> c.pulse; level <= 40 -> c.warn; else -> c.ok }
-    Canvas(modifier.semantics { contentDescription = "Watch, battery ${level ?: "unknown"} percent, ${if (connected) "connected" else "not connected"}" }) {
+    // The face can be changed on the watch (hold the face), so ask again every minute while this page is open.
+    LaunchedEffect(connected) { while (connected) { controller.refreshWatchFace(); delay(60_000) } }
+    val faceId by controller.currentWatchFace.collectAsStateWithLifecycle()
+    val style = dev.heartline.service.FaceStyle.byId(faceId)
+    val sentDesigns by controller.sentFaceDesigns.collectAsStateWithLifecycle()
+    val designs by controller.faceDesigns.collectAsStateWithLifecycle()
+    val design = style?.let { sentDesigns[it] ?: designs[it] }
+    val phoneFace = design?.let { dev.heartline.ui.components.rememberPhoneFace(it) }
+    val faceValues = dev.heartline.ui.components.rememberFaceValues(controller)
+    val builtIn = if (style != null) null else dev.heartline.service.WatchFaceSender.builtIn(faceId)
+    val layers by androidx.compose.runtime.produceState<dev.heartline.ui.components.FaceLayers?>(null, builtIn?.file) {
+        value = builtIn?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.heartline.ui.components.loadFaceLayers(context, it.file) } }
+    }
+    val liveHr by controller.liveHr.collectAsStateWithLifecycle()
+    val steps by controller.steps.collectAsStateWithLifecycle()
+    val lastHr by controller.lastHeartRate.collectAsStateWithLifecycle()
+    val use24h = android.text.format.DateFormat.is24HourFormat(context)
+    // Amazfit's product render of the GTR 2e, cut out with its screen cleared (kept on this phone only, not in the
+    // repository); without it the watch is drawn below.
+    val body = rememberWatchBody()
+    val what = (style?.title ?: builtIn?.name)?.let { ", showing $it" } ?: ""
+    val designAccent = design?.let { d ->
+        if (d.style == dev.heartline.service.FaceStyle.CYBER) dev.heartline.service.FaceDesigns.CYBER_PALETTES.firstOrNull { it.key == d.palette }?.accent ?: d.colours.digits
+        else d.colours.digits
+    }?.let { Color(it) }
+    val bodyW = realWatchWidth()
+    val bodyH = body?.let { bodyW * it.height.toFloat() / it.width } ?: bodyW
+    Box(modifier, contentAlignment = Alignment.Center) {
+    Canvas(Modifier.size(bodyW, bodyH)
+        .clickable(onClickLabel = "Open watch faces", role = Role.Button, onClick = onOpen)
+        .semantics { contentDescription = "Watch, battery ${level ?: "unknown"} percent, ${if (connected) "connected" else "not connected"}$what" }) {
         val t = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
-        val r = size.minDimension / 2; val center = Offset(size.width / 2, size.height / 2)
-        val ring = 7.dp.toPx()
-        drawArc(c.line, -90f, 360f, false, Offset(ring / 2, ring / 2), Size(size.width - ring, size.height - ring), style = Stroke(ring, cap = StrokeCap.Round))
-        if (level != null) drawArc(battColor, -90f, 360f * level / 100f, false, Offset(ring / 2, ring / 2), Size(size.width - ring, size.height - ring), style = Stroke(ring, cap = StrokeCap.Round))
-        val face = r - ring - 5.dp.toPx()
+        // The picture fills the canvas: its case where the faces pages put it (see OnWatch).
+        val center = if (body != null) Offset(BODY_CX * size.width, BODY_CY * size.height) else Offset(size.width / 2, size.height / 2)
+        val caseR = BODY_CASE_R * size.width
+        val accent = designAccent ?: layers?.accent ?: c.pulse
+        // A soft glow in the face's colour behind the watch, as on the faces pages.
+        val glow = size.width / 2
+        drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.32f), accent.copy(alpha = 0.07f), Color.Transparent), center, glow), glow, center)
+        if (body != null) {
+            // Placed so its case circle sits where the drawn one would, at its exact fractional position: rounding it to
+            // whole pixels moved the bezel up to 3/4 px off the face's centre, a visible step against the ticks.
+            drawWatchBody(body, center, caseR)
+        }
+        val metal = Brush.linearGradient(listOf(Color(0xFF5E6168), Color(0xFF2C2E33), Color(0xFF121316)),
+            Offset(center.x - caseR, center.y - caseR), Offset(center.x + caseR, center.y + caseR))
+        val bezel = caseR * (if (body != null) 0.92f else 0.93f)
+        if (body == null) {
+        // Strap, fading out at the top and bottom of the page.
+        val sw = caseR * 0.8f
+        val strap = Color(0xFF1B1C20)
+        drawRoundRect(Brush.verticalGradient(listOf(Color.Transparent, strap), 0f, center.y - caseR), Offset(center.x - sw / 2, 0f), Size(sw, center.y), CornerRadius(10.dp.toPx()))
+        drawRoundRect(Brush.verticalGradient(listOf(strap, Color.Transparent), center.y + caseR, size.height), Offset(center.x - sw / 2, center.y), Size(sw, size.height - center.y), CornerRadius(10.dp.toPx()))
+        // Lugs.
+        // Only their rounded ends show past the case: corners stay inside the circle.
+        val lw = caseR * 0.9f; val lh = caseR * 0.5f
+        drawRoundRect(metal, Offset(center.x - lw / 2, center.y - caseR * 1.1f), Size(lw, lh), CornerRadius(10.dp.toPx()))
+        drawRoundRect(metal, Offset(center.x - lw / 2, center.y + caseR * 1.1f - lh), Size(lw, lh), CornerRadius(10.dp.toPx()))
+        // The two pushers on the right; the top one has the red ring.
+        for ((deg, red) in listOf(-36f to true, 36f to false)) {
+            rotate(deg, center) {
+                val px = center.x + caseR - 3.dp.toPx()
+                drawRoundRect(Color(0xFF26282C), Offset(px, center.y - 11.dp.toPx()), Size(12.dp.toPx(), 22.dp.toPx()), CornerRadius(4.dp.toPx()))
+                drawRoundRect(Color(0xFF3A3C41), Offset(px + 9.dp.toPx(), center.y - 10.dp.toPx()), Size(3.dp.toPx(), 20.dp.toPx()), CornerRadius(2.dp.toPx()))
+                if (red) drawRoundRect(Color(0xFFC8352B), Offset(px + 4.dp.toPx(), center.y - 11.dp.toPx()), Size(2.5.dp.toPx(), 22.dp.toPx()))
+            }
+        }
+        // Case, bezel with its printed marks, then the screen.
+        drawCircle(metal, caseR, center)
+        drawCircle(Color.White.copy(alpha = 0.14f), caseR - 0.8.dp.toPx(), center, style = Stroke(1.dp.toPx()))
+        drawCircle(Color(0xFF09090A), bezel, center)
+        for (i in 0 until 12) {
+            val a = Math.toRadians(i * 30.0 - 90)
+            val major = i % 3 == 0
+            val r0 = bezel * (if (major) 0.925f else 0.95f); val r1 = bezel * 0.985f
+            drawLine(Color.White.copy(alpha = if (major) 0.85f else 0.4f), Offset(center.x + (r0 * cos(a)).toFloat(), center.y + (r0 * sin(a)).toFloat()),
+                Offset(center.x + (r1 * cos(a)).toFloat(), center.y + (r1 * sin(a)).toFloat()), (if (major) 1.8f else 1.1f).dp.toPx())
+        }
+        }
+        // Lined up by eye on the picture with tools/face-align.html (9 Dec): the face's edge at 322 px, where the bezel
+        // ticks start at 344, so its 12 hour ticks sit just inside the bezel's.
+        val face = caseR * (if (body != null) FACE_OF_CASE else 0.82f)
+        val glass = {
+            // A faint reflection across the glass, from the upper left.
+            drawCircle(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.11f), Color.Transparent, Color.Transparent),
+                Offset(center.x - bezel, center.y - bezel), Offset(center.x + bezel * 0.4f, center.y + bezel * 0.4f)), bezel, center)
+        }
+        if (design != null && phoneFace != null) {
+            drawPhoneFace(phoneFace, design, t, center, face, faceValues + (level?.let { mapOf("battery" to "$it") } ?: emptyMap()), use24h)
+            if (!connected) drawCircle(Color.Black.copy(alpha = 0.45f), face, center)
+            glass()
+            return@Canvas
+        }
+        if (design != null) {
+            // Still being drawn (rare now: drawn faces are kept): black, as the screen, rather than the stand-in face,
+            // which flashed for a moment on coming back from the faces page
+            drawCircle(Color.Black, face, center)
+            glass()
+            return@Canvas
+        }
+        layers?.let { l ->
+            // The face the watch shows, drawn from its own layers with the time and numbers moving.
+            val values = buildMap {
+                // Live while streaming, else the watch's newest all-day reading, as its face shows its last one.
+                (liveHr.bpm ?: lastHr)?.let { put("heart", "$it") }
+                steps?.let { put("steps", "${it.steps}") }
+                level?.let { put("battery", "$it") }
+                val today = java.time.LocalDate.now()
+                put("day", "%02d".format(today.dayOfMonth))
+                put("weekday", today.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH).uppercase())
+                put("daymonth", "%02d.%02d".format(today.dayOfMonth, today.monthValue))
+                steps?.calories?.let { put("calories", "$it") }
+            }
+            drawFaceLayers(l, t, center, face, values, use24h)
+            if (!connected) drawCircle(Color.Black.copy(alpha = 0.45f), face, center)
+            glass()
+            return@Canvas
+        }
         drawCircle(if (c.isDark) Color.Black else Color(0xFF15151A), face, center)
         // Hour marks.
         for (i in 0 until 12) {
@@ -299,6 +423,31 @@ private fun WatchFace(level: Int?, connected: Boolean, modifier: Modifier) {
         hand(t.second * 6.0, face * 0.74f, 1.2.dp.toPx(), c.pulse)
         drawCircle(c.pulse, 2.6.dp.toPx(), center)
         if (!connected) drawCircle(Color.Black.copy(alpha = 0.45f), face, center)
+        glass()
+    }
+    }
+}
+
+/**
+ * The watch picture in the app's assets: its bezel centre as fractions of its width and height, and the radius that
+ * [WatchFace] calls the case as a fraction of its width (the face's 322 px edge / 0.81066). The centre is where the
+ * middle lines of all 12 bezel ticks meet: 482.96, 530.97 of 965 x 1061 px, measured from the picture's top-left edge
+ * (each tick lies within 0.015 deg of its hour, 353.5 px out).
+ */
+private const val BODY_ASSET = "watch/gtr2e.png"
+/** The face's radius as a share of the picture's case radius (see the note in [WatchFace]). */
+const val FACE_OF_CASE = 0.81066f
+internal const val BODY_CX = 0.50048f
+internal const val BODY_CY = 0.50045f
+internal const val BODY_CASE_R = 0.41161f
+
+/** One fact about the watch under its picture: the value, and what it is below. */
+@Composable
+private fun WatchStat(value: String, label: String, modifier: Modifier = Modifier) {
+    val c = HL.colors
+    Column(modifier) {
+        Text(value, style = HL.type.bodyStrong, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(label, style = HL.type.small, color = c.inkSoft)
     }
 }
 
@@ -315,7 +464,7 @@ fun ThemeGallery(selected: ThemeMode, onPick: (ThemeMode) -> Unit) {
                 val on = info.mode == selected
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(c.surface)
-                        .border(if (on) 2.dp else 1.dp, if (on) c.pulse else c.line, RoundedCornerShape(16.dp))
+                        .border(if (on) 2.dp else 1.dp, if (on) c.pulse else Color.Transparent, RoundedCornerShape(16.dp))
                         .selectable(on, role = Role.RadioButton) { onPick(info.mode) }.padding(10.dp),
                 ) {
                     if (info.mode == ThemeMode.SYSTEM) Row(Modifier.fillMaxWidth().aspectRatio(1.35f).clip(RoundedCornerShape(10.dp))) {
@@ -361,5 +510,29 @@ fun SendNotificationScreen(controller: HeartlineController, nav: Navigator) {
     val conn by controller.connection.collectAsStateWithLifecycle()
     Screen("Send to your wrist", onBack = { nav.pop() }, subtitle = "A test notification, shown as the app you pick.") {
         NotifyComposer(controller, conn.state == LinkState.CONNECTED)
+    }
+}
+
+/** Amazfit's picture of the GTR 2e with its screen cleared, or null when this build has none (kept off the repo). */
+@Composable
+fun rememberWatchBody(): androidx.compose.ui.graphics.ImageBitmap? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember {
+        runCatching { context.assets.open(BODY_ASSET).use { android.graphics.BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
+    }
+}
+
+/**
+ * Draws the watch picture with its case circle of radius [caseR] round [center], at its exact fractional position:
+ * rounding it to whole pixels moved the bezel up to 3/4 px off the face's centre, a visible step against the ticks.
+ */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWatchBody(body: androidx.compose.ui.graphics.ImageBitmap, center: Offset, caseR: Float) {
+    val k = caseR / (BODY_CASE_R * body.width)
+    withTransform({
+        translate(center.x - BODY_CX * body.width * k, center.y - BODY_CY * body.height * k)
+        scale(k, k, Offset.Zero)
+    }) {
+        drawImage(body, IntOffset.Zero, IntSize(body.width, body.height), IntOffset.Zero, IntSize(body.width, body.height),
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
     }
 }

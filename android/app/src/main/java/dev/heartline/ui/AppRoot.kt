@@ -61,6 +61,8 @@ sealed interface Route {
     /** A-GPS for the watch's GPS. */
     data object Agps : Route
     data object WatchFaces : Route
+    /** One face's edit page, by [dev.heartline.service.FaceStyle.key]. */
+    data class WatchFaceEdit(val style: String) : Route
     data object CheckRun : Route
     data class CheckResult(val id: String) : Route
     data class Workout(val start: Long, val epochDay: Long) : Route
@@ -199,7 +201,9 @@ fun AppRoot(controller: HeartlineController) {
             if (top != Route.Capture) dev.heartline.ui.screens.CaptureBanner(controller) { nav.push(Route.Capture) }
             dev.heartline.ui.screens.HrvCheckBanner(controller) { night -> nav.stack.clear(); tab = if (night) Tab.SLEEP else Tab.HEART }
             androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.screens.LocalStatusBarCovered provides covered) {
-            AnimatedContent(targetState = top ?: tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { target ->
+            // No size animation: the area shrinks when the tab bar comes back, and while it animated, the page (taller than
+            // its space) was centred in it, so going back started it half the bar's height too high and slid it down.
+            AnimatedContent(targetState = top ?: tab, transitionSpec = { (fadeIn() togetherWith fadeOut()) using null }, label = "screen") { target ->
                 val stateKey = if (target is Tab) "tab:${target.name}" else "route:${nav.stack.lastIndexOf(target).coerceAtLeast(0)}:$target"
                 saved.SaveableStateProvider(stateKey) {
                 Column(Modifier.fillMaxSize()) {
@@ -231,6 +235,7 @@ fun AppRoot(controller: HeartlineController) {
                         Route.Sensors -> SensorsScreen(controller, nav)
                         Route.Agps -> dev.heartline.ui.screens.AgpsScreen(controller, nav)
                         Route.WatchFaces -> dev.heartline.ui.screens.WatchFacesScreen(controller, nav)
+                        is Route.WatchFaceEdit -> dev.heartline.ui.screens.WatchFaceEditScreen(controller, nav, target.style)
                         Route.WatchSettings -> WatchSettingsScreen(controller, nav)
                         Route.Notes -> dev.heartline.ui.screens.NotesScreen(controller, nav)
                         is Route.Readiness -> dev.heartline.ui.screens.ReadinessScreen(controller, target.focus, nav)

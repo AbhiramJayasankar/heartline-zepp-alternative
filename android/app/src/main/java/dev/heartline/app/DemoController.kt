@@ -126,11 +126,24 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
     override fun updateAgps() { agps.update { it.copy(lastUpdate = now(), message = null, failed = false) } }
     override fun setAgpsAuto(on: Boolean) { agps.update { it.copy(auto = on) } }
     override val watchFace = MutableStateFlow(dev.heartline.service.WatchFaceStatus())
+    override val currentWatchFace = MutableStateFlow<Long?>(61013L)
+    override fun refreshWatchFace() {}
+    override val lastHeartRate = MutableStateFlow<Int?>(64)
     override fun sendWatchFace(file: String) {
         val name = dev.heartline.service.WatchFaceSender.BUILT_IN.first { it.file == file }.name
         watchFace.value = dev.heartline.service.WatchFaceStatus(message = "$name is on the watch")
     }
     override fun sendWatchFaceFile(uri: Uri) { watchFace.value = dev.heartline.service.WatchFaceStatus(message = "Your watch face is on the watch") }
+    override val watchFaces = MutableStateFlow(dev.heartline.protocol.WatchFaceList(listOf(61001L, 61011L, 61012L, 61021L), 4))
+    override fun forgetWatchFace(id: Long) { watchFaces.update { it.removed(id) } }
+    override val faceDesigns = MutableStateFlow(dev.heartline.service.FaceStyle.entries.associateWith { dev.heartline.service.FaceDesigns.default(it) })
+    override fun setFaceDesign(design: dev.heartline.service.FaceDesign) { faceDesigns.update { it + (design.style to design) } }
+    override val sentFaceDesigns = MutableStateFlow<Map<dev.heartline.service.FaceStyle, dev.heartline.service.FaceDesign>>(emptyMap())
+    override fun sendFaceDesign(style: dev.heartline.service.FaceStyle) {
+        sentFaceDesigns.update { it + (style to faceDesigns.value.getValue(style)) }
+        currentWatchFace.value = style.id
+        watchFace.value = dev.heartline.service.WatchFaceStatus(message = "${style.title} is on the watch")
+    }
     override val friends = MutableStateFlow(Friends())
     override fun setFriend(kind: FriendMark.Kind, ref: String, from: Long, to: Long, friend: Boolean) {
         friends.update { it.with(FriendMark(kind, ref, from, to), friend) }

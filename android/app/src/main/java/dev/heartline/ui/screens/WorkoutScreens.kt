@@ -198,7 +198,7 @@ fun CaptureBanner(controller: HeartlineController, onOpen: () -> Unit) {
 internal fun DateChip(day: LocalDate) {
     val c = HL.colors
     val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.width(54.dp).clip(shape).background(c.surface).border(1.dp, c.line, shape).padding(vertical = 6.dp),
+    Column(Modifier.width(54.dp).clip(shape).background(c.surface).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text(day.format(java.time.format.DateTimeFormatter.ofPattern("EEE")), style = HL.type.label, color = c.pulse)
         Text("${day.dayOfMonth}", style = HL.type.stat.copy(fontSize = 24.sp, lineHeight = 26.sp), color = c.ink)

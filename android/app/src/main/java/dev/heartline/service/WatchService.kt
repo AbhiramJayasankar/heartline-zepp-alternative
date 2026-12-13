@@ -128,6 +128,8 @@ class WatchService : Service() {
                     launch { periodic(5 * 60_000L, "quick_last_sync") { watch.syncQuick(); app.db.meta.set("quick_last_sync", (System.currentTimeMillis() / 1000).toString()) } }
                     // The watch's clock, every 6 hours (Zepp sets it on connecting); a time zone change sends it at once.
                     launch { periodic(6 * 3600_000L, CLOCK_SET) { watch.syncTime(); app.db.meta.set(CLOCK_SET, (System.currentTimeMillis() / 1000).toString()) } }
+                    // Which face the watch shows, for the Watch page (the page asks again while it is open).
+                    launch { delay(4_000); runCatching { faces.refreshCurrent() } }
                     launch { periodic(30 * 60_000L, "battery_last_read") { watch.readBattery(); app.db.meta.set("battery_last_read", (System.currentTimeMillis() / 1000).toString()) } }
                     // A-GPS every 3 days when signed in to Zepp, a few minutes after connecting and never during a recording.
                     launch {

@@ -79,7 +79,7 @@ fun PillButton(
     val (bg, fg, border) = when (style) {
         ButtonStyle.PRIMARY -> Triple(c.ink, c.paper, c.ink)
         ButtonStyle.PULSE -> if (pressed) Triple(c.pulse, c.surface, c.pulse) else Triple(c.surface, c.pulse, c.pulse)
-        ButtonStyle.QUIET -> Triple(Color.Transparent, c.ink, c.line)
+        ButtonStyle.QUIET -> Triple(c.raised, c.ink, c.raised)
     }
     Surface(
         onClick = onClick,
@@ -103,8 +103,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
     Row(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(c.surface)
-            .border(1.dp, c.line, RoundedCornerShape(50))
+            .background(c.raised)
             .padding(3.dp),
     ) {
         options.forEach { (value, label) ->
@@ -112,7 +111,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
             Box(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (on) c.ink else Color.Transparent)
+                    .background(if (on) c.ink else c.raised)
                     .clickable(role = Role.RadioButton) { onSelect(value) }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
@@ -154,7 +153,6 @@ fun Panel(modifier: Modifier = Modifier, wash: Boolean = false, padding: Padding
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(if (wash) c.raised else c.surface)
-            .border(1.dp, c.line, RoundedCornerShape(18.dp))
             .padding(padding),
         content = content,
     )

@@ -196,7 +196,7 @@ private fun FullscreenMap(title: String, look: MapLook, laps: List<MapLap>, lapP
 private fun LapChip(text: String, on: Boolean, onClick: () -> Unit) {
     val c = HL.colors
     Text(text, style = HL.type.label, color = if (on) c.paper else c.ink, modifier = Modifier.clip(RoundedCornerShape(16.dp))
-        .background(if (on) c.ink else c.surface).border(1.dp, if (on) c.ink else c.line, RoundedCornerShape(16.dp))
+        .background(if (on) c.ink else c.surface).border(1.dp, if (on) c.ink else Color.Transparent, RoundedCornerShape(16.dp))
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp))
 }
 
@@ -372,7 +372,7 @@ private fun MapArea(look: MapLook, lapPoint: Pair<Double, Double>?, tilesOn: Boo
 @Composable
 private fun ZoomButton(text: String, label: String, onClick: () -> Unit) {
     val c = HL.colors
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(c.surface.copy(alpha = 0.92f)).border(1.dp, c.line, RoundedCornerShape(10.dp))
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(c.surface.copy(alpha = 0.92f))
         .clickable(onClickLabel = label, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Text(text, style = HL.type.section, color = c.ink)
     }

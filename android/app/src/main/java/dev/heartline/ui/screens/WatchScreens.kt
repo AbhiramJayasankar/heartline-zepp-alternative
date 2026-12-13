@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
@@ -125,7 +126,7 @@ fun SensorsScreen(controller: HeartlineController, nav: Navigator) {
             names.forEach { (sensor, label) ->
                 val on = sensor in s.selected
                 Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(if (on) c.ink else c.surface).border(1.dp, if (on) c.ink else c.line, RoundedCornerShape(50))
+                    Modifier.clip(RoundedCornerShape(50)).background(if (on) c.ink else c.surface).border(1.dp, if (on) c.ink else Color.Transparent, RoundedCornerShape(50))
                         .clickable { controller.setRawSensors(if (on) s.selected - sensor else s.selected + sensor, s.streaming) }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) { Text(label, style = HL.type.label, color = if (on) c.paper else c.inkSoft) }
@@ -143,7 +144,7 @@ fun SensorsScreen(controller: HeartlineController, nav: Navigator) {
         Gap(18)
 
         if (Sensor.PPG in s.selected) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface).border(1.dp, c.line, RoundedCornerShape(18.dp)).padding(12.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("Optical pulse", style = HL.type.label, color = c.inkSoft, modifier = Modifier.weight(1f))
                     Text(s.ppgBpm?.let { "$it bpm" } ?: "–", style = HL.type.stat.copy(fontSize = 20.sp), color = c.pulse)
@@ -302,7 +303,7 @@ private fun MaxTrackingCard(settings: List<WatchSettingUi>, connected: Boolean, 
     val on = MAX_TRACKING.count { (k, v) -> isMax(k, v) }
     val all = on == MAX_TRACKING.size
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape).background(c.surface).border(1.dp, if (all) c.ok.copy(alpha = 0.6f) else c.line, shape).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape).background(c.surface).border(1.dp, if (all) c.ok.copy(alpha = 0.6f) else Color.Transparent, shape).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Maximum tracking", style = HL.type.bodyStrong, color = c.ink)

@@ -354,7 +354,7 @@ private fun AlarmEditor(alarm: AlarmUi, isNew: Boolean, onDismiss: () -> Unit, o
                     week.forEach { d ->
                         val on = d in days
                         Box(
-                            Modifier.size(36.dp).clip(CircleShape).background(if (on) c.ink else Color.Transparent).border(1.dp, if (on) c.ink else c.line, CircleShape)
+                            Modifier.size(36.dp).clip(CircleShape).background(if (on) c.ink else c.raised).border(1.dp, if (on) c.ink else Color.Transparent, CircleShape)
                                 .clickable { days = if (on) days - d else days + d },
                             contentAlignment = Alignment.Center,
                         ) { Text(d.getDisplayName(TextStyle.NARROW, locale), style = HL.type.label, color = if (on) c.paper else c.inkSoft) }

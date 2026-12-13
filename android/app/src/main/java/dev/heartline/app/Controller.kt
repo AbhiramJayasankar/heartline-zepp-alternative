@@ -83,10 +83,28 @@ interface HeartlineController {
     fun setAgpsAuto(on: Boolean)
     /** Watch faces: one being sent and how the last one went. */
     val watchFace: StateFlow<dev.heartline.service.WatchFaceStatus>
+    /** The id of the face the watch showed when last asked or sent, or null before the first answer. */
+    val currentWatchFace: StateFlow<Long?>
+    /** The watch's newest all-day heart rate from the last 2 hours (what its face shows), for the face on the Watch page. */
+    val lastHeartRate: StateFlow<Int?>
+    /** Asks the watch which face it shows now, when it is connected and nothing is being sent. */
+    fun refreshWatchFace()
     /** Sends one of [dev.heartline.service.WatchFaceSender.BUILT_IN] (by file name) to the watch. */
     fun sendWatchFace(file: String)
     /** Sends a GTR 2 / GTR 2e watch face file the person picked. */
     fun sendWatchFaceFile(uri: Uri)
+    /** The faces Heartline has put on the watch and how many it takes, as far as known. */
+    val watchFaces: StateFlow<dev.heartline.protocol.WatchFaceList>
+    /** The wearer deleted face [id] on the watch. */
+    fun forgetWatchFace(id: Long)
+    /** The wearer's design for each of the three faces (a face not edited yet: its own). */
+    val faceDesigns: StateFlow<Map<dev.heartline.service.FaceStyle, dev.heartline.service.FaceDesign>>
+    /** Keeps a design for its face (its face's own: forgotten), used when it is next sent. */
+    fun setFaceDesign(design: dev.heartline.service.FaceDesign)
+    /** What the watch has in each face's place: the design last sent there. */
+    val sentFaceDesigns: StateFlow<Map<dev.heartline.service.FaceStyle, dev.heartline.service.FaceDesign>>
+    /** Builds the face's design on the phone and sends it to its place on the watch. */
+    fun sendFaceDesign(style: dev.heartline.service.FaceStyle)
     /** Fetches only temperature, stress and SpO2: quick enough to call every minute while a page shows them. */
     fun refreshTemperature()
     fun setWatchClock()
