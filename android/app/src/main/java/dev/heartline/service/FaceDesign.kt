@@ -55,13 +55,22 @@ data class FaceDesign(
      * The always-on screen as a design of its own: its places and complications (the face's unless it has its own;
      * none when hidden), so the complications editor and the builders work on it as on the face.
      */
-    fun aodView(): FaceDesign = when {
+    fun aodView(): FaceDesign = aodPlaces().let { v ->
+        val tint = aod.complicationColour ?: return@let v
+        v.copy(slots = v.slots.mapValues { (_, c) -> c.copy(colour = tint) })
+    }
+
+    /**
+     * The always-on screen's places and complications in their own colours, before [AodDesign.complicationColour] is
+     * laid over them: what the always-on complications editor changes, so turning the colour off again gives them back.
+     */
+    fun aodPlaces(): FaceDesign = when {
         !aod.complications -> copy(sides = 0, pills = 0)
         aod.own -> copy(sides = aod.sides, pills = aod.pills, slots = aod.slots)
         else -> this
     }
 
-    /** [view]'s places and complications (from [aodView]) kept as the always-on screen's own. */
+    /** [view]'s places and complications (from [aodPlaces]) kept as the always-on screen's own. */
     fun withAod(view: FaceDesign): FaceDesign = copy(aod = aod.copy(own = true, sides = view.sides, pills = view.pills, slots = view.slots))
 
     fun with(slot: String, c: Complication?): FaceDesign = copy(slots = if (c == null) slots - slot else slots + (slot to c))
@@ -97,18 +106,21 @@ data class FaceDesign(
 /**
  * The always-on screen the watch shows while the wrist is down: the time (digits or hands) on black, in [colour] (null:
  * the face's digit colour; analogue: the hands' grey) at [level] of full brightness, the digits [solid] or as outlines,
- * and the dashes faintly behind it when [dashes] is on. The watch keeps complications off this screen.
+ * and the dashes faintly behind it when [dashes] is on, with complications when [complications] is on.
  */
 data class AodDesign(val solid: Boolean = false, val colour: Int? = null, val level: Float = 0.8f, val dashes: Boolean = false,
                      /** Complications on the always-on screen, dimmed, their numbers still live. */
                      val complications: Boolean = false,
                      /** Its own complications ([sides], [pills], [slots] as [FaceDesign]'s), rather than the face's. */
                      val own: Boolean = false, val sides: Int = 2, val pills: Int = 1,
-                     val slots: Map<String, Complication> = emptyMap()) {
+                     val slots: Map<String, Complication> = emptyMap(),
+                     /** One colour for every complication on this screen; null keeps each one's own (the face's). */
+                     val complicationColour: Int? = null) {
     fun encode(): JSONObject = JSONObject().apply {
         put("solid", solid); put("level", level.toDouble()); put("dashes", dashes); put("complications", complications)
         put("own", own); put("sides", sides); put("pills", pills); put("slots", JSONObject(FaceLayout(slots).encode()))
         colour?.let { put("colour", "#%06x".format(it and 0xFFFFFF)) }
+        complicationColour?.let { put("complicationColour", "#%06x".format(it and 0xFFFFFF)) }
     }
 
     companion object {
@@ -119,7 +131,8 @@ data class AodDesign(val solid: Boolean = false, val colour: Int? = null, val le
 
         fun decode(o: JSONObject) = AodDesign(o.optBoolean("solid"), o.optString("colour").takeIf { it.isNotEmpty() }?.let { FaceColours.parse(it) },
             o.optDouble("level", 0.8).toFloat().coerceIn(0.2f, 1f), o.optBoolean("dashes"), o.optBoolean("complications"),
-            o.optBoolean("own"), o.optInt("sides", 2), o.optInt("pills", 1), FaceLayout.decode(o.optJSONObject("slots")?.toString())?.slots.orEmpty())
+            o.optBoolean("own"), o.optInt("sides", 2), o.optInt("pills", 1), FaceLayout.decode(o.optJSONObject("slots")?.toString())?.slots.orEmpty(),
+            o.optString("complicationColour").takeIf { it.isNotEmpty() }?.let { FaceColours.parse(it) })
     }
 }
 

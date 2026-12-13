@@ -413,12 +413,46 @@ private fun AodPanel(design: FaceDesign, place: String?, change: (FaceDesign) ->
         1 -> "The face's complications, a little dimmer than the time. Their numbers keep updating."
         else -> "Chosen for this screen alone, a little dimmer than the time. Tap one on the face to change it."
     })
+    if (mode != 0) {
+        Gap(14)
+        AodComplicationColour(design, change, preview)
+    }
     if (mode == 2) {
         Gap(14)
-        LayoutPanel(design.aodView(), place) { v -> change(design.withAod(v)) }
+        LayoutPanel(design.aodPlaces(), place) { v -> change(design.withAod(v)) }
     }
     Gap(14)
     MutedText("A solid time, the dashes and complications light more of the screen, which uses more battery while your wrist is down.")
+}
+
+/**
+ * The always-on complications' colour: each keeps its own (the face's, or the one chosen for it here), or one colour
+ * for all of them on one spectrum, with a shortcut to the time's colour. Shown dimmed on the face, as on the watch.
+ */
+@Composable
+private fun AodComplicationColour(design: FaceDesign, change: (FaceDesign) -> Unit, preview: (FaceDesign) -> Unit) {
+    val c = HL.colors
+    val aod = design.aod
+    // The always-on time's colour: its own, else the digits' (the analogue hands' grey has no colour to match).
+    val timeColour = aod.colour ?: design.colours.digits
+    Label("Complication colour")
+    Segmented(listOf(false to "Each its own", true to "One colour"), aod.complicationColour != null, { one ->
+        change(design.copy(aod = aod.copy(complicationColour = if (one) (aod.complicationColour ?: timeColour) else null)))
+    })
+    val tint = aod.complicationColour
+    if (tint == null) {
+        Gap(4)
+        MutedText(if (aod.own) "Each complication keeps the colour it was given on this screen." else "Each complication keeps its colour from the face.")
+        return
+    }
+    Gap(12)
+    SpectrumPicker(tint) { picked, done -> design.copy(aod = aod.copy(complicationColour = picked)).let { if (done) change(it) else preview(it) } }
+    Gap(8)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(16.dp).clip(CircleShape).background(Color(tint)))
+        Text("  #%06X".format(tint and 0xFFFFFF), style = HL.type.label, color = c.inkSoft, modifier = Modifier.weight(1f))
+        if (tint != timeColour) PillButton("Match the time", { change(design.copy(aod = aod.copy(complicationColour = timeColour))) }, style = ButtonStyle.QUIET)
+    }
 }
 
 /**
