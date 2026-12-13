@@ -123,13 +123,23 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
     // Still frames chosen to look settled: the trace mid-sweep, the stars at varied brightness.
     val clock = rememberSceneClock(motion && onScreen, still = 2.4f)
     val beats = (bpm ?: 62).coerceIn(35, 190)
+    val daySky = LocalDaySky.current
+    val pinnedHour = LocalSceneHour.current
     return this.onSizeChanged { height = it.height }.drawWithCache {
         val stars = if (scene == Scene.NIGHT) starField(size.width, size.height) else emptyList()
         val contours = if (scene == Scene.TERRAIN) contourPaths(size.width, size.height, 24.dp.toPx()) else null
         onDrawBehind {
             val t = clock.floatValue
             when (scene) {
-                Scene.DAY -> drawDay(c, t)
+                Scene.DAY -> {
+                    val hour = pinnedHour ?: LocalTime.now().let { it.hour + it.minute / 60f }
+                    when (daySky) {
+                        DaySky.CLASSIC -> drawDay(c, t, hour)
+                        DaySky.HORIZON -> drawHorizonSky(c, hour, t)
+                        DaySky.RADIANT -> drawRadiantSky(c, hour, t)
+                        DaySky.CLOUDS -> drawCloudSky(c, hour, t)
+                    }
+                }
                 Scene.NIGHT -> drawNight(c, t, stars)
                 Scene.PULSE -> drawPulse(c, t, beats)
                 Scene.TERRAIN -> drawTerrain(c, t, contours!!)
@@ -177,9 +187,7 @@ private fun Palette.skyAt(hour: Float): Color {
     return lerp(c0, c1, ((hour - h0) / (h1 - h0)).coerceIn(0f, 1f))
 }
 
-private fun DrawScope.drawDay(c: Palette, t: Float) {
-    val now = LocalTime.now()
-    val hour = now.hour + now.minute / 60f
+private fun DrawScope.drawDay(c: Palette, t: Float, hour: Float) {
     val skyColour = c.skyAt(hour)
     sky(lerp(c.paper, skyColour, c.strength(1.15f)))
     // The arc the sun crosses from 6 in the morning to 6 in the evening (the moon the other twelve hours).

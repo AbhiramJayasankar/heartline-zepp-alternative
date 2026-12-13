@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -16,9 +17,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.heartline.app.DemoController
-import dev.heartline.ui.screens.TodayCockpit
-import dev.heartline.ui.screens.TodayPoster
-import dev.heartline.ui.screens.TodayRibbon
+import dev.heartline.ui.Navigator
+import dev.heartline.ui.components.DaySky
+import dev.heartline.ui.components.LocalDaySky
+import dev.heartline.ui.components.LocalSceneHour
+import dev.heartline.ui.screens.LocalReadinessDial
+import dev.heartline.ui.screens.OverviewScreen
 import dev.heartline.ui.theme.HL
 import dev.heartline.ui.theme.HeartlineTheme
 import dev.heartline.ui.theme.ThemeMode
@@ -37,16 +41,24 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The Today page directions (Cockpit, Day ribbon, Poster), whole, in a light and a dark theme. Runs only with -Pscreenshots. */
+/** The top of Today with each sky, with the number and with the arc gauge, at sunrise. Runs only with -Pscreenshots. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = Application::class, sdk = [35], qualifiers = "w412dp-h2000dp-xhdpi")
-class TodayDirectionScreenshots(private val theme: ThemeMode) {
+@Config(application = Application::class, sdk = [35], qualifiers = "w412dp-h760dp-xhdpi")
+class TodayHeroScreenshots(private val theme: ThemeMode) {
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun themes(): List<Array<Any>> = listOf(ThemeMode.LIGHT, ThemeMode.DARK).map { arrayOf(it) }
-        val names = listOf("cockpit", "ribbon", "poster")
+        val options: List<Triple<String, DaySky, Boolean>> = listOf(
+            Triple("1-classic", DaySky.CLASSIC, false),
+            Triple("2-horizon", DaySky.HORIZON, false),
+            Triple("3-radiant", DaySky.RADIANT, false),
+            Triple("4-clouds", DaySky.CLOUDS, false),
+            Triple("5-horizon-dial", DaySky.HORIZON, true),
+            Triple("6-radiant-dial", DaySky.RADIANT, true),
+            Triple("7-clouds-dial", DaySky.CLOUDS, true),
+        )
     }
 
     @get:Rule val rule = createComposeRule()
@@ -59,35 +71,28 @@ class TodayDirectionScreenshots(private val theme: ThemeMode) {
 
     @After fun stop() = scope.cancel()
 
-    private fun shot(name: String) {
-        Snapshot.sendApplyNotifications()
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeBy(2_500)
-        repeat(3) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
-            rule.waitForIdle()
-        }
-        rule.onRoot().captureRoboImage("build/screenshots/today-directions/${theme.name.lowercase()}-$name.png")
-    }
-
-    @Test fun directions() {
+    @Test fun heroes() {
         val demo = DemoController(scope)
         var which by mutableIntStateOf(0)
         rule.mainClock.autoAdvance = false
         rule.setContent {
+            val (_, sky, dial) = options[which]
             HeartlineTheme(theme) {
-                Box(Modifier.fillMaxSize().background(HL.colors.paper)) {
-                    when (which) {
-                        0 -> TodayCockpit(demo)
-                        1 -> TodayRibbon(demo)
-                        else -> TodayPoster(demo)
-                    }
+                CompositionLocalProvider(LocalDaySky provides sky, LocalReadinessDial provides dial, LocalSceneHour provides 7.2f) {
+                    Box(Modifier.fillMaxSize().background(HL.colors.paper)) { OverviewScreen(demo, Navigator()) {} }
                 }
             }
         }
-        names.forEachIndexed { i, name ->
+        options.forEachIndexed { i, (name, _, _) ->
             rule.runOnIdle { which = i }
-            shot(name)
+            Snapshot.sendApplyNotifications()
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(1_500)
+            repeat(3) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                rule.waitForIdle()
+            }
+            rule.onRoot().captureRoboImage("build/screenshots/today-hero/${theme.name.lowercase()}-$name.png")
         }
     }
 }
