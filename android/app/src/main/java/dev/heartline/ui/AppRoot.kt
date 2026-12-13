@@ -152,14 +152,13 @@ class Navigator {
 }
 
 @Composable
-fun AppRoot(controller: HeartlineController) {
+fun AppRoot(controller: HeartlineController, nav: Navigator = remember { Navigator() }) {
     val prefs by controller.prefs.collectAsStateWithLifecycle()
     if (!prefs.onboarded) {
         OnboardingScreen(controller)
         return
     }
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
-    val nav = remember { Navigator() }
     nav.tabSwitch = { tab = it }
     nav.currentTab = { tab }
     BackHandler(enabled = nav.stack.isNotEmpty()) { nav.pop() }
