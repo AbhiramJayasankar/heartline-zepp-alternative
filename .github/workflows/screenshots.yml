@@ -25,27 +25,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Draw the pages and build the debug APK
         run: ./gradlew --no-daemon -Pscreenshots :app:testDebugUnitTest :app:assembleDebug
-      # TEMPORARY, for remote review: small contact sheets in the log (removed again after one run).
-      - name: Contact sheets in the log
-        if: always()
-        working-directory: android/app/build/screenshots
-        run: |
-          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q pillow
-          /tmp/v/bin/python - <<'PY'
-          import base64, glob, io, os
-          from PIL import Image
-          for theme in sorted(os.listdir('.')):
-              files = sorted(glob.glob(f'{theme}/*.png'))
-              if not files: continue
-              ims = [Image.open(f).convert('RGB') for f in files]
-              w = 330; ims = [i.resize((w, int(i.height * w / i.width)), Image.LANCZOS) for i in ims]
-              sheet = Image.new('RGB', (sum(i.width for i in ims) + 8 * (len(ims) - 1), max(i.height for i in ims)), (60, 60, 60))
-              x = 0
-              for i in ims: sheet.paste(i, (x, 0)); x += i.width + 8
-              b = io.BytesIO(); sheet.save(b, 'JPEG', quality=78)
-              print(f'SHEET {theme} ' + base64.b64encode(b.getvalue()).decode())
-          PY
-      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots
