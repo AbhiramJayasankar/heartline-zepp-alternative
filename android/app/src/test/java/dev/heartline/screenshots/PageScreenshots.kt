@@ -1,6 +1,7 @@
 package dev.heartline.screenshots
 
 import android.app.Application
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,12 +25,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.update
+import java.time.Duration
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -62,6 +65,11 @@ class PageScreenshots(private val theme: ThemeMode) {
 
     private fun shot(name: String) {
         rule.mainClock.advanceTimeBy(1_500)
+        // Let the window draw the new frame too (Robolectric's main looper is paused), or the picture is the one before.
+        repeat(3) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            rule.waitForIdle()
+        }
         rule.onRoot().captureRoboImage("build/screenshots/${theme.name.lowercase()}/$name.png")
     }
 
@@ -82,7 +90,12 @@ class PageScreenshots(private val theme: ThemeMode) {
         rule.mainClock.autoAdvance = false
         rule.setContent { HeartlineTheme(theme) { WatchFaceEditScreen(demo, Navigator(), FaceStyle.entries.first().key) } }
         rule.onAllNodesWithText("Always-on").onFirst().performClick()
-        rule.mainClock.advanceTimeBy(500)
+        // The face preview is drawn off the main thread, in real time: give it a few seconds.
+        repeat(20) {
+            Thread.sleep(150)
+            shadowOf(Looper.getMainLooper()).idle()
+            rule.mainClock.advanceTimeBy(100)
+        }
         shot("6-always-on")
         // Down to the new picker.
         rule.onAllNodesWithText("One colour").onFirst().performScrollTo()
