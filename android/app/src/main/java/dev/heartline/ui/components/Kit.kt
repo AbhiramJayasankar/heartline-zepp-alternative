@@ -38,11 +38,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -87,7 +89,7 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onClickLa
         modifier.fillMaxWidth().clip(shape).background(tint ?: c.surface)
             .then(if (glow != null) Modifier.drawBehind {
                 val at = Offset(size.width, 0f); val r = maxOf(size.width, size.height) * 0.9f
-                drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.copy(alpha = glowAlpha), Color.Transparent), at, r), r, at)
+                drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = glowAlpha), Color.Transparent), at, r), r, at)
             } else Modifier)
             .sheen(shape)
             .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick) else Modifier)
@@ -105,7 +107,7 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onClickLa
 fun Modifier.sheen(shape: androidx.compose.ui.graphics.Shape): Modifier {
     val c = HL.colors
     val edge = if (c.isDark) Color.White.copy(alpha = 0.085f) else c.line
-    val brush = remember(edge) { androidx.compose.ui.graphics.Brush.verticalGradient(listOf(edge, edge.copy(alpha = 0f))) }
+    val brush = remember(edge) { Brush.verticalGradient(listOf(edge, edge.copy(alpha = 0f))) }
     return this.border(1.dp, brush, shape)
 }
 
@@ -165,7 +167,7 @@ fun Meter(fraction: Float, color: Color, modifier: Modifier = Modifier, height: 
     Box(
         modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50)).background(track)
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f); if (description != null) contentDescription = description },
-    ) { Box(Modifier.fillMaxWidth(f).height(height).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(color.copy(alpha = 0.55f), color)))) }
+    ) { Box(Modifier.fillMaxWidth(f).height(height).clip(RoundedCornerShape(50)).background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.55f), color)))) }
 }
 
 /** A ring gauge, filled clockwise from the top, with content in the middle. */
@@ -182,9 +184,9 @@ fun Ring(fraction: Float, color: Color, modifier: Modifier = Modifier, size: Dp 
             val arc = Size(this.size.width - s, this.size.height - s)
             drawArc(c.line, -90f, 360f, false, Offset(inset, inset), arc, style = Stroke(s, cap = StrokeCap.Round))
             // The filled part brightens toward its end, a sweep from the top round to where it stops.
-            if (f > 0f) androidx.compose.ui.graphics.drawscope.rotate(-90f) {
+            if (f > 0f) rotate(-90f) {
                 val end = f.coerceIn(0.01f, 0.999f)
-                val sweep = androidx.compose.ui.graphics.Brush.sweepGradient(0f to color.copy(alpha = 0.5f), end to color, 1f to color.copy(alpha = 0.5f), center = center)
+                val sweep = Brush.sweepGradient(0f to color.copy(alpha = 0.5f), end to color, 1f to color.copy(alpha = 0.5f), center = center)
                 drawArc(sweep, 0f, 360f * f, false, Offset(inset, inset), arc, style = Stroke(s, cap = StrokeCap.Round))
             }
         }
