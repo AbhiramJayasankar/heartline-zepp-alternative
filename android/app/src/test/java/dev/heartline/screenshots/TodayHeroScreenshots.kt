@@ -87,10 +87,14 @@ class TodayHeroScreenshots(private val theme: ThemeMode) {
             rule.runOnIdle { which = i }
             Snapshot.sendApplyNotifications()
             rule.waitForIdle()
-            if (i == hours.size) rule.onNodeWithText("Readiness dial").performScrollTo()
             rule.mainClock.advanceTimeBy(1_500)
             repeat(3) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                rule.waitForIdle()
+            }
+            if (i == hours.size) {
+                rule.onNodeWithText("Readiness dial", substring = true, useUnmergedTree = true).performScrollTo()
+                rule.mainClock.advanceTimeBy(1_000)
                 rule.waitForIdle()
             }
             rule.onRoot().captureRoboImage("build/screenshots/today-hero/${theme.name.lowercase()}-$name.png")
