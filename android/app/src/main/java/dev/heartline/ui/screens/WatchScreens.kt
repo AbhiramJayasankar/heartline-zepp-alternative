@@ -68,6 +68,7 @@ import dev.heartline.ui.components.MutedText
 import dev.heartline.ui.components.Panel
 import dev.heartline.ui.components.PillButton
 import dev.heartline.ui.components.SectionTitle
+import dev.heartline.ui.components.DaySky
 import dev.heartline.ui.components.Segmented
 import dev.heartline.ui.components.SignalCanvas
 import dev.heartline.ui.components.SkyPlot
@@ -515,7 +516,29 @@ fun PreferencesScreen(controller: HeartlineController, nav: Navigator) {
         Text("Units", style = HL.type.label, color = HL.colors.inkSoft)
         Gap(6)
         Segmented(listOf(true to "Metric", false to "Imperial"), prefs.metric, controller::setMetric)
-        Gap(28)
+        Gap(24)
+        // How the top of Today looks; kept on the phone, apart from the watch settings.
+        val context = LocalContext.current
+        remember(context) { dev.heartline.ui.components.TodayLook.load(context) }
+        Text("Today's sky", style = HL.type.label, color = HL.colors.inkSoft)
+        Gap(6)
+        Segmented(
+            listOf(DaySky.HORIZON to "Hills", DaySky.RADIANT to "Sun rays", DaySky.CLOUDS to "Clouds", DaySky.CLASSIC to "Plain"),
+            dev.heartline.ui.components.TodayLook.sky,
+            { dev.heartline.ui.components.TodayLook.setSky(context, it) },
+        )
+        Gap(8)
+        val dial = dev.heartline.ui.components.TodayLook.dial
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .toggleable(dial, role = androidx.compose.ui.semantics.Role.Switch) { dev.heartline.ui.components.TodayLook.setDial(context, it) }
+            .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Readiness dial", style = HL.type.body, color = HL.colors.ink)
+                Text("Show the score on a dial; off shows the plain number.", style = HL.type.caption, color = HL.colors.inkSoft)
+            }
+            Switch(checked = dial, onCheckedChange = null, colors = dev.heartline.ui.components.switchColors())
+        }
+        Gap(24)
         MutedText("Heartline ${androidx.compose.ui.platform.LocalContext.current.let { it.packageManager.getPackageInfo(it.packageName, 0).versionName }}. Talks to the watch directly over Bluetooth; no account, no cloud.")
     }
 }

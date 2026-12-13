@@ -1,8 +1,10 @@
 package dev.heartline.ui.screens
 
 import dev.heartline.ui.components.Scene
+import dev.heartline.ui.components.TodayLook
 import dev.heartline.ui.components.scenery
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -55,7 +56,6 @@ import dev.heartline.ui.components.ConnectionChip
 import dev.heartline.ui.components.DayTimeline
 import dev.heartline.ui.components.Delta
 import dev.heartline.ui.components.Heading
-import dev.heartline.ui.components.Meter
 import dev.heartline.ui.components.MutedText
 import dev.heartline.ui.components.PillButton
 import dev.heartline.ui.components.StagesBar
@@ -84,57 +84,6 @@ fun stepGoal(controller: HeartlineController): Int {
 /** A trend series' value for [key]: today's if there is one, else the latest day with its date. */
 fun TrendsUi?.latestOf(key: String): Pair<Double, LocalDate>? = this?.series?.firstOrNull { it.key == key }?.points?.latest()?.let { p -> p.value!! to p.date }
 fun TrendsUi?.seriesOf(key: String) = this?.series?.firstOrNull { it.key == key }
-
-/** Today's readiness as an arc gauge in place of the plain number (a design option being tried). */
-val LocalReadinessDial = androidx.compose.runtime.compositionLocalOf { false }
-
-/** Readiness on a 240° arc: fine ticks outside, the score as a thick stroke with a soft glow, the number in the middle. */
-@Composable
-private fun ReadinessArc(ready: Int?, label: String, modifier: Modifier) {
-    val c = HL.colors
-    val f = ((ready ?: 0) / 100f).coerceIn(0f, 1f)
-    val tone = when { ready == null -> c.inkSoft; ready >= 70 -> c.ok; ready < 45 -> c.pulse; else -> c.warn }
-    Box(modifier.size(width = 264.dp, height = 236.dp), contentAlignment = Alignment.TopCenter) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val cx = size.width / 2f; val cy = size.width / 2f
-            val start = 150f; val sweep = 240f
-            val ticks = 48
-            for (i in 0..ticks) {
-                val g = i / ticks.toFloat()
-                val a = Math.toRadians((start + sweep * g).toDouble()).toFloat()
-                val major = i % 6 == 0
-                val ro = size.width / 2f - 2.dp.toPx()
-                val ri = ro - (if (major) 9.dp else 5.dp).toPx()
-                val lit = ready != null && g <= f
-                drawLine(if (lit) tone.copy(alpha = 0.85f) else c.ink.copy(alpha = if (c.isDark) 0.22f else 0.16f),
-                    androidx.compose.ui.geometry.Offset(cx + ri * kotlin.math.cos(a), cy + ri * kotlin.math.sin(a)),
-                    androidx.compose.ui.geometry.Offset(cx + ro * kotlin.math.cos(a), cy + ro * kotlin.math.sin(a)),
-                    strokeWidth = (if (major) 2.dp else 1.25.dp).toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            }
-            val r = size.width / 2f - 26.dp.toPx()
-            val tl = androidx.compose.ui.geometry.Offset(cx - r, cy - r); val sz = androidx.compose.ui.geometry.Size(2 * r, 2 * r)
-            val w = 12.dp.toPx()
-            drawArc(c.ink.copy(alpha = if (c.isDark) 0.12f else 0.07f), start, sweep, false, tl, sz,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-            if (ready != null && f > 0f) {
-                drawArc(tone.copy(alpha = 0.16f), start, sweep * f, false, tl, sz,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(w * 2.2f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                drawArc(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(tone.copy(alpha = 0.55f), tone), startX = cx - r, endX = cx + r), start, sweep * f, false, tl, sz,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                val a = Math.toRadians((start + sweep * f).toDouble()).toFloat()
-                val end = androidx.compose.ui.geometry.Offset(cx + r * kotlin.math.cos(a), cy + r * kotlin.math.sin(a))
-                drawCircle(c.paper, 8.dp.toPx(), end)
-                drawCircle(tone, 8.dp.toPx(), end, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
-            }
-        }
-        Column(Modifier.padding(top = 58.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(ready?.toString() ?: "–", style = HL.type.hero.copy(fontSize = 104.sp, lineHeight = 92.sp), color = c.ink)
-            Text(if (ready == null) "Readiness" else readinessWord(ready), style = HL.type.section, color = tone)
-            Gap(4)
-            Text("$label · of 100 ›", style = HL.type.caption, color = c.inkSoft)
-        }
-    }
-}
 
 // Same bands as the advice in DailyLoad.recommendation, so the word and the sentence under it agree.
 fun readinessWord(r: Int): String = when { r >= 80 -> "Primed"; r >= 65 -> "Good to go"; r >= 50 -> "Steady"; else -> "Go easy" }
@@ -173,9 +122,11 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
             val ready = t?.readiness
             val readyColor = when { ready == null -> c.inkSoft; ready >= 70 -> c.ok; ready < 45 -> c.pulse; else -> c.ink }
             val readyDescription = if (ready == null) "Readiness not yet available" else "${t.readinessLabel} $ready out of 100, ${readinessWord(ready)}"
-            if (LocalReadinessDial.current) {
-                ReadinessArc(ready, t?.readinessLabel ?: "Readiness",
-                    Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 4.dp).clip(RoundedCornerShape(24.dp))
+            val context = androidx.compose.ui.platform.LocalContext.current
+            remember(context) { TodayLook.load(context) }
+            if (LocalReadinessDial.current ?: TodayLook.dial) {
+                ReadinessDial(ready, t?.readinessLabel ?: "Readiness",
+                    Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 6.dp).clip(RoundedCornerShape(28.dp))
                         .clickable(onClickLabel = "How readiness is worked out", role = androidx.compose.ui.semantics.Role.Button) { nav.push(Route.Readiness()) }
                         .semantics(mergeDescendants = true) { contentDescription = readyDescription })
             } else Row(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "How readiness is worked out", role = androidx.compose.ui.semantics.Role.Button) { nav.push(Route.Readiness()) }
@@ -187,9 +138,14 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
                     Text((t?.readinessLabel ?: "Readiness") + " · of 100 ›", style = HL.type.small, color = c.inkSoft)
                 }
             }
+            // What to do today and the three drivers, on a frosted sheet so they read over the hills.
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                .background(c.paper.copy(alpha = if (c.isDark) 0.66f else 0.74f))
+                .border(1.dp, Color.White.copy(alpha = if (c.isDark) 0.07f else 0.5f), RoundedCornerShape(22.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp)) {
             Text(t?.recommendation ?: "Wear the watch tonight and take a heart check in the morning; readiness learns your baseline from both.",
                 style = HL.type.body.copy(fontSize = 17.sp, lineHeight = 25.sp), color = c.ink)
-            Gap(18)
+            Gap(14)
             // The three drivers, each with a meter.
             val sleepScore = t?.sleepScore?.toDouble()?.let { it to date } ?: trends.latestOf("sleep_score")
             val strain = t?.strain?.let { it to date } ?: trends.latestOf("strain")
@@ -199,6 +155,7 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
                 Driver("Sleep", sleepScore?.first?.roundToInt()?.toString() ?: "–", "/100", (sleepScore?.first ?: 0.0) / 100, c.hue(Area.SLEEP), sleepScore?.second?.takeIf { it != date }, Modifier.weight(1f), if (sleepSoFar) "so far" else null) { nav.push(Route.Readiness("sleep_score")) }
                 Driver("Strain", strain?.first?.let { "%.1f".format(it) } ?: "–", "/21", (strain?.first ?: 0.0) / 21, c.pulse, strain?.second?.takeIf { it != date }, Modifier.weight(1f)) { nav.push(Route.Readiness("strain")) }
                 Driver("Battery", t?.bodyBattery?.toString() ?: "–", "/100", (t?.bodyBattery ?: 0) / 100.0, c.ok, null, Modifier.weight(1f), if (t?.bodyBattery == null) "after a night's sleep" else null) { nav.push(Route.Readiness("battery")) }
+            }
             }
         }
 
@@ -409,7 +366,7 @@ private fun Driver(label: String, value: String, unit: String, fraction: Double,
         Text(label, style = HL.type.label, color = c.inkSoft)
         BigValue(value, unit, size = 26)
         Gap(6)
-        Meter(fraction.toFloat(), color, height = 6.dp)
+        DriverMeter(fraction.toFloat(), color)
         if (from != null || note != null) Text(note ?: shortDate(from!!), style = HL.type.micro, color = c.inkSoft, modifier = Modifier.padding(top = 3.dp))
     }
 }

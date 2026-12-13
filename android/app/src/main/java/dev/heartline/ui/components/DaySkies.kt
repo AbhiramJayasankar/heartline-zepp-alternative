@@ -1,6 +1,10 @@
 package dev.heartline.ui.components
 
+import android.content.Context
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -12,6 +16,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import dev.heartline.ui.theme.Palette
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 /*
@@ -21,11 +26,40 @@ import kotlin.math.sin
  *  - RADIANT: a big sun low on the horizon, with slow turning rays and banded light.
  *  - CLOUDS: long soft clouds lit from below by the sun.
  * CLASSIC is the earlier, quieter sky: a light tint with the sun on a dotted arc.
+ * HORIZON is the default; the choice is kept in Preferences (Look and units).
  */
 enum class DaySky { CLASSIC, HORIZON, RADIANT, CLOUDS }
 
-/** Which sky Today draws. */
-val LocalDaySky = compositionLocalOf { DaySky.CLASSIC }
+/** The Today look chosen in Preferences, kept on the phone in its own small file. */
+object TodayLook {
+    private const val FILE = "heartline_look"
+    var sky by mutableStateOf(DaySky.HORIZON)
+        private set
+    var dial by mutableStateOf(true)
+        private set
+    private var loaded = false
+
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        sky = runCatching { DaySky.valueOf(p.getString("sky", null) ?: DaySky.HORIZON.name) }.getOrDefault(DaySky.HORIZON)
+        dial = p.getBoolean("dial", true)
+    }
+
+    fun setSky(context: Context, value: DaySky) {
+        sky = value
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("sky", value.name).apply()
+    }
+
+    fun setDial(context: Context, value: Boolean) {
+        dial = value
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("dial", value).apply()
+    }
+}
+
+/** Which sky Today draws when set (pictures); null uses the choice in Preferences. */
+val LocalDaySky = compositionLocalOf<DaySky?> { null }
 
 /** Pins the hour the sky shows (0 to 24), for pictures; null follows the clock. */
 val LocalSceneHour = compositionLocalOf<Float?> { null }
@@ -75,34 +109,142 @@ private fun DrawScope.sunGlow(c: Palette, at: Offset, hour: Float, radius: Float
     drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (day) 0.95f else 0.85f), warm.copy(alpha = 0.95f)), at, 13.dp.toPx()), 12.dp.toPx(), at)
 }
 
-/** A gently rolling skyline, the sum of three slow waves, drifting by [drift]. */
-private fun hill(w: Float, h: Float, base: Float, amp: Float, seed: Float, drift: Float): Path = Path().apply {
-    moveTo(0f, h)
-    val n = 64
+// ---- Hills: the full landscape ----
+
+/** One hour's light: sky from the top down, the sun's glow, the four hills from far to near, and how many stars show. */
+private class SkySet(val zenith: Color, val mid: Color, val horizon: Color, val glow: Color, val hills: List<Color>, val stars: Float, val mist: Float, val rim: Float)
+
+private val NIGHT = SkySet(Color(0xFF0B1030), Color(0xFF18204A), Color(0xFF2B3566), Color(0xFFB4C2FF),
+    listOf(Color(0xFF2A3263), Color(0xFF20284F), Color(0xFF181F40), Color(0xFF111631)), 1f, 0.35f, 0.25f)
+private val DAWN = SkySet(Color(0xFF3C4A8E), Color(0xFFB08DC0), Color(0xFFFFB98A), Color(0xFFFFD49A),
+    listOf(Color(0xFFC6A6C8), Color(0xFF9A86B8), Color(0xFF6B6299), Color(0xFF423F72)), 0.2f, 1f, 1f)
+private val DAY = SkySet(Color(0xFF3F86D6), Color(0xFF86BCEB), Color(0xFFDDEFF9), Color(0xFFFFF1C4),
+    listOf(Color(0xFFB5CCE0), Color(0xFF8CADC9), Color(0xFF6489A8), Color(0xFF44657F)), 0f, 0.45f, 0.45f)
+private val DUSK = SkySet(Color(0xFF2E2A6B), Color(0xFFB35E86), Color(0xFFFF9466), Color(0xFFFFB27A),
+    listOf(Color(0xFFC98FA6), Color(0xFF97668F), Color(0xFF654775), Color(0xFF3D2D55)), 0.12f, 0.8f, 1f)
+
+private fun lerpSet(a: SkySet, b: SkySet, f: Float) = SkySet(
+    lerp(a.zenith, b.zenith, f), lerp(a.mid, b.mid, f), lerp(a.horizon, b.horizon, f), lerp(a.glow, b.glow, f),
+    a.hills.indices.map { lerp(a.hills[it], b.hills[it], f) },
+    a.stars + (b.stars - a.stars) * f, a.mist + (b.mist - a.mist) * f, a.rim + (b.rim - a.rim) * f,
+)
+
+private fun skySetAt(hour: Float): SkySet {
+    val keys = listOf(0f to NIGHT, 5f to NIGHT, 6.3f to DAWN, 8f to DAWN, 10f to DAY, 16.5f to DAY, 18.2f to DUSK, 19.3f to DUSK, 20.8f to NIGHT, 24f to NIGHT)
+    val i = keys.indexOfLast { it.first <= hour }.coerceIn(0, keys.size - 2)
+    val (h0, a) = keys[i]; val (h1, b) = keys[i + 1]
+    return lerpSet(a, b, ((hour - h0) / (h1 - h0)).coerceIn(0f, 1f))
+}
+
+private class SkyStar(val x: Float, val y: Float, val r: Float, val a: Float, val speed: Float, val phase: Float)
+
+/** The same stars every time, thicker toward the top. */
+private val skyStars: List<SkyStar> = java.util.Random(2026).let { rnd ->
+    List(70) {
+        val bright = rnd.nextFloat() < 0.12f
+        SkyStar(rnd.nextFloat(), rnd.nextFloat().let { it * it } * 0.5f, if (bright) 1.4f else 0.6f + rnd.nextFloat() * 0.5f,
+            if (bright) 0.95f else 0.3f + rnd.nextFloat() * 0.45f, 0.5f + rnd.nextFloat(), rnd.nextFloat() * 6.3f)
+    }
+}
+
+/** A ridge line: the sum of three slow waves, drifting by [drift]. */
+private fun ridge(w: Float, base: Float, amp: Float, seed: Float, drift: Float, close: Float?): Path = Path().apply {
+    val n = 72
     for (k in 0..n) {
         val x = w * k / n
         val u = x / w * 2f * PI.toFloat()
-        val y = base - amp * (0.55f * sin(u * 1.1f + seed + drift) + 0.3f * sin(u * 2.3f + seed * 1.7f - drift * 0.6f) + 0.15f * sin(u * 4.1f + seed * 0.4f))
-        lineTo(x, y)
+        val y = base - amp * (0.55f * sin(u * 1.05f + seed + drift) + 0.3f * sin(u * 2.2f + seed * 1.7f - drift * 0.6f) + 0.15f * sin(u * 4.3f + seed * 0.4f))
+        if (k == 0) moveTo(x, y) else lineTo(x, y)
     }
-    lineTo(w, h); close()
+    if (close != null) { lineTo(w, close); lineTo(0f, close); close() }
 }
 
+/**
+ * Hills at the hour: a three-stop sky, stars at night, the sun (or moon) with its bloom rising behind four layers of
+ * hills that pale with distance, their ridges lit from the sun's side, mist lying in the valleys, and slow light rays
+ * when the sun is low. Everything fades into the page at the bottom.
+ */
 internal fun DrawScope.drawHorizonSky(c: Palette, hour: Float, t: Float) {
-    val horizon = 0.5f
-    gradientSky(c, hour, horizon)
-    val (fx, up) = sunPath(hour)
-    val at = Offset(size.width * fx, size.height * (horizon + 0.04f) - size.height * 0.36f * up)
-    sunGlow(c, at, hour, 120.dp.toPx(), 1f + 0.05f * sin(t * 2f * PI.toFloat() / 8f))
-    // Three hills, the far one palest; each fades into the page toward the bottom.
-    val ink = if (c.isDark) lerp(c.stageDeep, Color.Black, 0.3f) else lerp(c.stageDeep, c.oxygen, 0.3f)
-    val layers = listOf(Triple(0.48f, 0.05f, 0.10f), Triple(0.56f, 0.06f, 0.17f), Triple(0.65f, 0.05f, 0.26f))
-    layers.forEachIndexed { i, (base, amp, a) ->
-        val p = hill(size.width, size.height, size.height * base, size.height * amp, i * 2.1f, t * 0.015f * (i + 1))
-        val top = size.height * (base - amp)
-        val alpha = a * (if (c.isDark) 1.25f else 0.9f)
-        drawPath(p, Brush.verticalGradient(0f to ink.copy(alpha = alpha), 1f to ink.copy(alpha = 0f), startY = top, endY = size.height))
+    val s = skySetAt(hour)
+    val dark = c.isDark
+    val strength = if (dark) 0.88f else 0.62f
+    fun mixc(col: Color, k: Float = 1f) = lerp(c.paper, col, (strength * k).coerceAtMost(1f))
+    val w = size.width; val h = size.height
+    val horizonY = h * 0.58f
+
+    // Sky.
+    drawRect(Brush.verticalGradient(0f to mixc(s.zenith), 0.32f to mixc(s.mid), 0.58f to mixc(s.horizon, 1.08f), 1f to mixc(s.horizon, 1.08f)))
+
+    // Stars, fading in at night.
+    if (s.stars > 0.02f) skyStars.forEach { st ->
+        val a = st.a * s.stars * (0.65f + 0.35f * sin(t * st.speed + st.phase)) * (if (dark) 1f else 0.8f)
+        drawCircle(Color.White.copy(alpha = a.coerceIn(0f, 1f)), st.r.dp.toPx(), Offset(st.x * w, st.y * h))
     }
+
+    // The sun or the moon, with its bloom.
+    val (fx, up) = sunPath(hour)
+    val day = sunUp(hour)
+    val at = Offset(w * fx, horizonY + h * 0.04f - h * 0.42f * up)
+    val glow = s.glow
+    val breathe = 1f + 0.04f * sin(t * 2f * PI.toFloat() / 9f)
+    val bloom = w * 0.8f * breathe
+    drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = if (day) (if (dark) 0.5f else 0.55f) else 0.18f), glow.copy(alpha = if (day) 0.16f else 0.05f), Color.Transparent), at, bloom), bloom, at)
+    // Slow rays fanning up from a low sun.
+    val low = if (day) ((0.45f - up) / 0.45f).coerceIn(0f, 1f) else 0f
+    if (low > 0f) {
+        val reach = w * 1.1f
+        val sway = 3f * sin(t * 2f * PI.toFloat() / 23f)
+        for (i in 0 until 9) {
+            val deg = -165f + i * 18.5f + sway
+            val a0 = deg * PI.toFloat() / 180f; val a1 = (deg + 5f) * PI.toFloat() / 180f
+            val ray = Path().apply { moveTo(at.x, at.y); lineTo(at.x + reach * cos(a0), at.y + reach * sin(a0)); lineTo(at.x + reach * cos(a1), at.y + reach * sin(a1)); close() }
+            drawPath(ray, Brush.radialGradient(listOf(glow.copy(alpha = 0.16f * low * (if (dark) 0.8f else 1f)), Color.Transparent), at, reach))
+        }
+    }
+    val halo = 46.dp.toPx() * breathe
+    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (day) 0.7f else 0.35f), glow.copy(alpha = 0.35f), Color.Transparent), at, halo), halo, at)
+    val r = 15.dp.toPx()
+    if (day) {
+        drawCircle(Brush.radialGradient(listOf(Color.White, lerp(glow, Color.White, 0.35f)), at - Offset(r * 0.3f, r * 0.3f), r * 1.3f), r, at)
+    } else {
+        drawCircle(Color(0xFFF1F3FF).copy(alpha = 0.95f), r * 0.9f, at)
+        drawCircle(lerp(mixc(s.zenith), Color.Black, 0.15f).copy(alpha = 0.9f), r * 0.82f, at + Offset(r * 0.42f, -r * 0.24f))
+    }
+
+    // Four hills, far to near; distance pales them toward the horizon colour.
+    val bases = listOf(0.58f, 0.66f, 0.75f, 0.85f)
+    val amps = listOf(0.05f, 0.06f, 0.065f, 0.07f)
+    val haze = listOf(0.4f, 0.24f, 0.1f, 0f)
+    val layerK = if (dark) listOf(0.9f, 0.95f, 1.02f, 1.08f) else listOf(0.42f, 0.54f, 0.66f, 0.76f)
+    val rimColour = lerp(glow, Color.White, 0.3f)
+    for (i in 0 until 4) {
+        val base = h * bases[i]; val amp = h * amps[i]
+        val drift = t * 0.012f * (i + 1)
+        val body = mixc(lerp(s.hills[i], s.horizon, haze[i]), layerK[i])
+        drawPath(ridge(w, base, amp, i * 2.3f + 0.7f, drift, h), Brush.verticalGradient(0f to body, 1f to lerp(body, mixc(s.hills[3], layerK[i]), 0.35f), startY = base - amp, endY = h))
+        // Light catching the ridge on the sun's side.
+        val rimA = s.rim * (0.6f - i * 0.1f) * (if (dark) 0.9f else 1f)
+        drawPath(ridge(w, base, amp, i * 2.3f + 0.7f, drift, null),
+            Brush.horizontalGradient(listOf(Color.Transparent, rimColour.copy(alpha = rimA), Color.Transparent), startX = at.x - w * 0.55f, endX = at.x + w * 0.55f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        // Mist in the valley in front of this hill.
+        if (i < 3 && s.mist > 0.02f) {
+            val mistY = h * (bases[i] + 0.035f)
+            val mistA = s.mist * (if (dark) 0.14f else 0.32f)
+            for (k in 0 until 2) {
+                val mw = w * (0.7f + 0.2f * k)
+                val span = w + mw
+                val mx = ((w * (0.25f + 0.5f * k + 0.17f * i) + t * 2.dp.toPx() * (1f + 0.4f * k)) % span + span) % span - mw / 2
+                val mr = h * 0.03f
+                val centre = Offset(mx, mistY)
+                scale(scaleX = mw / (2 * mr), scaleY = 1f, pivot = centre) {
+                    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = mistA), Color.Transparent), centre, mr), mr, centre)
+                }
+            }
+        }
+    }
+    // Into the page.
+    drawRect(Brush.verticalGradient(0.7f to Color.Transparent, 1f to c.paper))
 }
 
 internal fun DrawScope.drawRadiantSky(c: Palette, hour: Float, t: Float) {
@@ -121,8 +263,8 @@ internal fun DrawScope.drawRadiantSky(c: Palette, hour: Float, t: Float) {
             val a1 = a0 + PI.toFloat() / rays * 0.55f
             val ray = Path().apply {
                 moveTo(at.x, at.y)
-                lineTo(at.x + reach * kotlin.math.cos(a0), at.y + reach * sin(a0))
-                lineTo(at.x + reach * kotlin.math.cos(a1), at.y + reach * sin(a1))
+                lineTo(at.x + reach * cos(a0), at.y + reach * sin(a0))
+                lineTo(at.x + reach * cos(a1), at.y + reach * sin(a1))
                 close()
             }
             drawPath(ray, Brush.radialGradient(listOf(warm.copy(alpha = if (c.isDark) 0.12f else 0.16f), Color.Transparent), at, reach))

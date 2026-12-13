@@ -41,7 +41,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The top of Today with each sky, with the number and with the arc gauge, at sunrise. Runs only with -Pscreenshots. */
+/** The top of Today, hills and dial, at seven hours of the day. Runs only with -Pscreenshots. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [35], qualifiers = "w412dp-h760dp-xhdpi")
@@ -50,14 +50,10 @@ class TodayHeroScreenshots(private val theme: ThemeMode) {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun themes(): List<Array<Any>> = listOf(ThemeMode.LIGHT, ThemeMode.DARK).map { arrayOf(it) }
-        val options: List<Triple<String, DaySky, Boolean>> = listOf(
-            Triple("1-classic", DaySky.CLASSIC, false),
-            Triple("2-horizon", DaySky.HORIZON, false),
-            Triple("3-radiant", DaySky.RADIANT, false),
-            Triple("4-clouds", DaySky.CLOUDS, false),
-            Triple("5-horizon-dial", DaySky.HORIZON, true),
-            Triple("6-radiant-dial", DaySky.RADIANT, true),
-            Triple("7-clouds-dial", DaySky.CLOUDS, true),
+        /** The hills and the dial through the day. */
+        val hours: List<Pair<String, Float>> = listOf(
+            "1-before-dawn" to 5.6f, "2-sunrise" to 6.8f, "3-morning" to 8.5f, "4-midday" to 13f,
+            "5-sunset" to 18.2f, "6-dusk" to 19.2f, "7-night" to 22.5f,
         )
     }
 
@@ -76,14 +72,14 @@ class TodayHeroScreenshots(private val theme: ThemeMode) {
         var which by mutableIntStateOf(0)
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            val (_, sky, dial) = options[which]
+            val hour = hours[which].second
             HeartlineTheme(theme) {
-                CompositionLocalProvider(LocalDaySky provides sky, LocalReadinessDial provides dial, LocalSceneHour provides 7.2f) {
+                CompositionLocalProvider(LocalDaySky provides DaySky.HORIZON, LocalReadinessDial provides true, LocalSceneHour provides hour) {
                     Box(Modifier.fillMaxSize().background(HL.colors.paper)) { OverviewScreen(demo, Navigator()) {} }
                 }
             }
         }
-        options.forEachIndexed { i, (name, _, _) ->
+        hours.forEachIndexed { i, (name, _) ->
             rule.runOnIdle { which = i }
             Snapshot.sendApplyNotifications()
             rule.waitForIdle()

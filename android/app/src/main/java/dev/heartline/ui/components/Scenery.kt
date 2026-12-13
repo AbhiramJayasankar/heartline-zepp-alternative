@@ -123,7 +123,9 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
     // Still frames chosen to look settled: the trace mid-sweep, the stars at varied brightness.
     val clock = rememberSceneClock(motion && onScreen, still = 2.4f)
     val beats = (bpm ?: 62).coerceIn(35, 190)
-    val daySky = LocalDaySky.current
+    val context = LocalContext.current
+    remember(context) { TodayLook.load(context) }
+    val daySky = LocalDaySky.current ?: TodayLook.sky
     val pinnedHour = LocalSceneHour.current
     return this.onSizeChanged { height = it.height }.drawWithCache {
         val stars = if (scene == Scene.NIGHT) starField(size.width, size.height) else emptyList()
