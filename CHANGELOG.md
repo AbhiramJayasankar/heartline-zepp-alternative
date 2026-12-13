@@ -2,6 +2,19 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## Unreleased
+
+### Changed
+
+- **Every page has a new look.** Each tab opens on a scene from its own world: Today on the sky at this hour with the sun (or moon) on its arc across the day, Sleep on a night sky with a crescent moon and slowly twinkling stars, Heart on ECG paper with a trace sweeping across it at your live heart rate, and Activity on a slowly drifting contour map. Every other page opens on a soft glow in the colour of the tab it belongs to. All of them are drawn from the theme's own colours, so they suit every theme, and fade into the page below.
+- **Cards are lit from above** by a fine edge instead of sitting flat, the Today tiles carry a soft light in their own colour, meters and rings shade toward their end, and the page has a fine paper grain (not on OLED Black, which stays black).
+- **The tab bar marks each tab in its own colour**: amber for Today, indigo for Sleep, red for Heart, green for Activity and blue for Watch.
+- The scenes move slowly, redraw at most 30 times a second, stop once scrolled out of sight, and hold still when the phone's animations are turned off (Accessibility, Remove animations).
+
+### Added
+
+- **A colour for the always-on screen's complications.** On a face's Always-on tab, with complications shown, "One colour" gives every complication the colour you pick on the spectrum, with a "Match the time" shortcut; "Each its own" keeps the face's colours. The colour goes to the watch with the face.
+
 ## 0.17.0 (2026-12-09)
 
 ### Changed
