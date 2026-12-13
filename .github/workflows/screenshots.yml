@@ -24,7 +24,20 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
       - name: Draw the pages and build the debug APK
-        run: ./gradlew --no-daemon -Pscreenshots :app:testDebugUnitTest :app:assembleDebug
+        run: ./gradlew --no-daemon -Pscreenshots :app:testDebugUnitTest --tests 'dev.heartline.screenshots.TodayDirectionScreenshots' :app:assembleDebug  # TEMPORARY filter
+      # TEMPORARY: print the pictures into the log so they can be read without downloading the artifact.
+      - name: Pictures in the log
+        if: always()
+        run: |
+          pip install -q pillow
+          python3 - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for f in sorted(glob.glob('app/build/screenshots/today-directions/*.png')):
+              im = Image.open(f).convert('RGB'); im = im.resize((412, int(im.height * 412 / im.width)))
+              b = io.BytesIO(); im.save(b, 'JPEG', quality=78)
+              print('IMG', f.split('/')[-1], base64.b64encode(b.getvalue()).decode())
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
