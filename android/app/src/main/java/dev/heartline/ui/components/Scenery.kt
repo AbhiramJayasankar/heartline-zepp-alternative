@@ -109,6 +109,13 @@ private fun rememberSceneClock(running: Boolean, still: Float): FloatState {
 /** About 30 frames a second: the scenes move slowly, and a 120 Hz screen redrawing them would only cost battery. */
 private const val FRAME_NS = 33_000_000L
 
+/** The Today look from Preferences, read from the phone the first time it's needed. */
+@Composable
+fun rememberTodayLook(): TodayLook {
+    val context = LocalContext.current
+    return remember(context) { TodayLook.apply { load(context) } }
+}
+
 /**
  * Draws [scene] behind this element (the page's top block, status bar included), tinted by [tint] where the scene has
  * no colour of its own. [bpm] paces the heart monitor's beats.
@@ -124,8 +131,8 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
     val clock = rememberSceneClock(motion && onScreen, still = 2.4f)
     val beats = (bpm ?: 62).coerceIn(35, 190)
     val context = LocalContext.current
-    remember(context) { TodayLook.load(context) }
-    val daySky = LocalDaySky.current ?: TodayLook.sky
+    val look = rememberTodayLook()
+    val daySky = LocalDaySky.current ?: look.sky
     val pinnedHour = LocalSceneHour.current
     return this.onSizeChanged { height = it.height }.drawWithCache {
         val stars = if (scene == Scene.NIGHT) starField(size.width, size.height) else emptyList()

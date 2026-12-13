@@ -168,12 +168,14 @@ internal fun DrawScope.drawHorizonSky(c: Palette, hour: Float, t: Float) {
     val s = skySetAt(hour)
     val dark = c.isDark
     val strength = if (dark) 0.88f else 0.62f
-    fun mixc(col: Color, k: Float = 1f) = lerp(c.paper, col, (strength * k).coerceAtMost(1f))
+    // A light theme keeps its page light at night: the dark sky shows as a soft wash, so text stays readable.
+    val nightEase = if (dark) 1f else 1f - 0.45f * s.stars
+    fun mixc(col: Color, k: Float = 1f) = lerp(c.paper, col, (strength * k * nightEase).coerceAtMost(1f))
     val w = size.width; val h = size.height
-    val horizonY = h * 0.58f
+    val horizonY = h * 0.47f
 
     // Sky.
-    drawRect(Brush.verticalGradient(0f to mixc(s.zenith), 0.32f to mixc(s.mid), 0.58f to mixc(s.horizon, 1.08f), 1f to mixc(s.horizon, 1.08f)))
+    drawRect(Brush.verticalGradient(0f to mixc(s.zenith), 0.26f to mixc(s.mid), 0.47f to mixc(s.horizon, 1.08f), 1f to mixc(s.horizon, 1.08f)))
 
     // Stars, fading in at night.
     if (s.stars > 0.02f) skyStars.forEach { st ->
@@ -184,11 +186,11 @@ internal fun DrawScope.drawHorizonSky(c: Palette, hour: Float, t: Float) {
     // The sun or the moon, with its bloom.
     val (fx, up) = sunPath(hour)
     val day = sunUp(hour)
-    val at = Offset(w * fx, horizonY + h * 0.04f - h * 0.42f * up)
+    val at = Offset(w * fx, horizonY + h * 0.03f - h * 0.4f * up)
     val glow = s.glow
     val breathe = 1f + 0.04f * sin(t * 2f * PI.toFloat() / 9f)
     val bloom = w * 0.8f * breathe
-    drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = if (day) (if (dark) 0.5f else 0.55f) else 0.18f), glow.copy(alpha = if (day) 0.16f else 0.05f), Color.Transparent), at, bloom), bloom, at)
+    drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = if (day) (if (dark) 0.4f else 0.55f) else 0.18f), glow.copy(alpha = if (day) 0.16f else 0.05f), Color.Transparent), at, bloom), bloom, at)
     // Slow rays fanning up from a low sun.
     val low = if (day) ((0.45f - up) / 0.45f).coerceIn(0f, 1f) else 0f
     if (low > 0f) {
@@ -202,18 +204,20 @@ internal fun DrawScope.drawHorizonSky(c: Palette, hour: Float, t: Float) {
         }
     }
     val halo = 46.dp.toPx() * breathe
-    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (day) 0.7f else 0.35f), glow.copy(alpha = 0.35f), Color.Transparent), at, halo), halo, at)
+    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (day) (if (dark) 0.5f else 0.7f) else 0.35f), glow.copy(alpha = 0.35f), Color.Transparent), at, halo), halo, at)
     val r = 15.dp.toPx()
     if (day) {
         drawCircle(Brush.radialGradient(listOf(Color.White, lerp(glow, Color.White, 0.35f)), at - Offset(r * 0.3f, r * 0.3f), r * 1.3f), r, at)
     } else {
-        drawCircle(Color(0xFFF1F3FF).copy(alpha = 0.95f), r * 0.9f, at)
-        drawCircle(lerp(mixc(s.zenith), Color.Black, 0.15f).copy(alpha = 0.9f), r * 0.82f, at + Offset(r * 0.42f, -r * 0.24f))
+        // A crescent: the moon's disc less a slightly smaller one set off to the upper right.
+        val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(at, r * 0.9f)) }
+        val bite = Path().apply { addOval(androidx.compose.ui.geometry.Rect(at + Offset(r * 0.42f, -r * 0.24f), r * 0.82f)) }
+        drawPath(Path().apply { op(disc, bite, androidx.compose.ui.graphics.PathOperation.Difference) }, Color(0xFFF1F3FF).copy(alpha = 0.95f))
     }
 
     // Four hills, far to near; distance pales them toward the horizon colour.
-    val bases = listOf(0.58f, 0.66f, 0.75f, 0.85f)
-    val amps = listOf(0.05f, 0.06f, 0.065f, 0.07f)
+    val bases = listOf(0.45f, 0.52f, 0.6f, 0.7f)
+    val amps = listOf(0.042f, 0.048f, 0.055f, 0.06f)
     val haze = listOf(0.4f, 0.24f, 0.1f, 0f)
     val layerK = if (dark) listOf(0.9f, 0.95f, 1.02f, 1.08f) else listOf(0.42f, 0.54f, 0.66f, 0.76f)
     val rimColour = lerp(glow, Color.White, 0.3f)

@@ -96,7 +96,7 @@ internal fun ReadinessDial(ready: Int?, label: String, modifier: Modifier) {
 
             // Frosted disc behind the number, so it reads over any sky.
             val disc = groove - gw / 2 - 10.dp.toPx()
-            drawCircle(Brush.radialGradient(listOf(c.paper.copy(alpha = if (c.isDark) 0.62f else 0.72f), c.paper.copy(alpha = if (c.isDark) 0.38f else 0.5f)), centre, disc), disc, centre)
+            drawCircle(Brush.radialGradient(listOf(c.paper.copy(alpha = 0.74f), c.paper.copy(alpha = 0.52f)), centre, disc), disc, centre)
             drawCircle(Color.White.copy(alpha = if (c.isDark) 0.08f else 0.45f), disc, centre, style = Stroke(1.dp.toPx()))
             // A soft wash of the score's colour inside the disc.
             if (ready != null) drawCircle(Brush.radialGradient(listOf(tone.copy(alpha = 0.16f), Color.Transparent), centre + Offset(0f, disc * 0.25f), disc), disc, centre)
@@ -155,8 +155,8 @@ internal fun ReadinessDial(ready: Int?, label: String, modifier: Modifier) {
             drawText(zero, topLeft = Offset(p0.x - zero.size.width / 2f, p0.y + gw * 0.9f))
             drawText(hundred, topLeft = Offset(p1.x - hundred.size.width / 2f, p1.y + gw * 0.9f))
         }
-        Column(Modifier.padding(top = 66.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (ready == null) "–" else score.roundToInt().toString(), style = HL.type.hero.copy(fontSize = 108.sp, lineHeight = 96.sp), color = c.ink)
+        Column(Modifier.padding(top = 62.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (ready == null) "–" else score.roundToInt().toString(), style = HL.type.hero.copy(fontSize = 104.sp, lineHeight = 92.sp), color = c.ink)
             Text(if (ready == null) "Readiness" else readinessWord(ready), style = HL.type.bodyStrong.copy(fontSize = 15.sp), color = if (ready == null) c.inkSoft else lerp(tone, c.ink, if (c.isDark) 0f else 0.25f),
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(tone.copy(alpha = if (c.isDark) 0.2f else 0.16f)).padding(horizontal = 12.dp, vertical = 3.dp))
             Text("$label of 100 ›", style = HL.type.caption, color = c.inkSoft, modifier = Modifier.padding(top = 8.dp))

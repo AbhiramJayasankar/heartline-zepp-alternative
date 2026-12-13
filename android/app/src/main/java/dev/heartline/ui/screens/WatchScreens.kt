@@ -519,18 +519,18 @@ fun PreferencesScreen(controller: HeartlineController, nav: Navigator) {
         Gap(24)
         // How the top of Today looks; kept on the phone, apart from the watch settings.
         val context = LocalContext.current
-        remember(context) { dev.heartline.ui.components.TodayLook.load(context) }
+        val look = dev.heartline.ui.components.rememberTodayLook()
         Text("Today's sky", style = HL.type.label, color = HL.colors.inkSoft)
         Gap(6)
         Segmented(
             listOf(DaySky.HORIZON to "Hills", DaySky.RADIANT to "Sun rays", DaySky.CLOUDS to "Clouds", DaySky.CLASSIC to "Plain"),
-            dev.heartline.ui.components.TodayLook.sky,
-            { dev.heartline.ui.components.TodayLook.setSky(context, it) },
+            look.sky,
+            { look.setSky(context, it) },
         )
         Gap(8)
-        val dial = dev.heartline.ui.components.TodayLook.dial
+        val dial = look.dial
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .toggleable(dial, role = androidx.compose.ui.semantics.Role.Switch) { dev.heartline.ui.components.TodayLook.setDial(context, it) }
+            .toggleable(dial, role = androidx.compose.ui.semantics.Role.Switch) { look.setDial(context, it) }
             .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Readiness dial", style = HL.type.body, color = HL.colors.ink)
