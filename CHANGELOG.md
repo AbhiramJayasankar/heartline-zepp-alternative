@@ -2,6 +2,14 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.18.3 (2026-12-14)
+
+### Changed
+
+- **Backgrounds are smooth again by default.** The dithered and ASCII styles are still in Look and units, and the choice starts over at smooth.
+- **Every page shows more of its scene.** The content starts further down, so the sky, night, trace or map has more room at the top.
+- **Heart's day switch sits under the title**, as on Sleep and Activity. It picks the day for Through the day.
+
 ## 0.18.2 (2026-12-14)
 
 ### Changed

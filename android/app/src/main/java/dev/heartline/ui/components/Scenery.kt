@@ -58,7 +58,7 @@ import kotlin.math.sin
  */
 
 /** Extra room at the top of each tab, above its first line, so the scene shows before the content starts; inner pages get half. */
-val SkyRoom = 44.dp
+val SkyRoom = 96.dp
 
 /** What a page opens on. */
 enum class Scene {

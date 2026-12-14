@@ -83,7 +83,11 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
         // ---- Live ----
         Column(Modifier.fillMaxWidth().scenery(Scene.PULSE, bpm = hr.bpm.takeIf { hr.streaming }).statusBarsPadding().padding(horizontal = Gutter).padding(top = 22.dp + dev.heartline.ui.components.SkyRoom, bottom = 18.dp)) {
             Text("Heart", style = HL.type.title.copy(fontSize = 42.sp, lineHeight = 44.sp), color = c.ink, modifier = Modifier.semantics { heading() })
-            Gap(6)
+            Gap(12)
+            // The day switch sits under the title, as on Sleep and Activity; it picks the day for "Through the day" below.
+            DateStepper(if (date == today) "Today" else if (date == today.minusDays(1)) "Yesterday" else date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)),
+                date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)), onPrev = { epochDay-- }, onNext = { epochDay++ }, nextEnabled = date < today)
+            Gap(14)
             val todayDay by remember { controller.healthDay(LocalDate.now()) }.collectAsState(initial = null)
             val synced = todayDay?.hr?.lastOrNull()
             val shown = hr.bpm ?: synced?.v?.roundToInt()
@@ -121,8 +125,6 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
         Column(Modifier.padding(horizontal = Gutter)) {
             // ---- The day ----
             Heading("Through the day")
-            DateStepper(if (date == today) "Today" else if (date == today.minusDays(1)) "Yesterday" else date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)),
-                date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)), onPrev = { epochDay-- }, onNext = { epochDay++ }, nextEnabled = date < today)
             Gap(14)
             day?.let { HeartDay(it, nav) } ?: MutedText("Loading…")
             DayHrvCard(controller, date)

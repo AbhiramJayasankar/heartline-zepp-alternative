@@ -37,7 +37,7 @@ object TodayLook {
         private set
     var dial by mutableStateOf(false)
         private set
-    var style by mutableStateOf(SceneStyle.DITHER)
+    var style by mutableStateOf(SceneStyle.SMOOTH)
         private set
     private var loaded = false
 
@@ -47,7 +47,8 @@ object TodayLook {
         val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         sky = runCatching { DaySky.valueOf(p.getString("sky", null) ?: DaySky.HORIZON.name) }.getOrDefault(DaySky.HORIZON)
         dial = p.getBoolean("dial", false)
-        style = runCatching { SceneStyle.valueOf(p.getString("style", null) ?: SceneStyle.DITHER.name) }.getOrDefault(SceneStyle.DITHER)
+        // Kept under a new name from 0.18.3, when smooth became the default again, so the dithered start of 0.18.0 doesn't carry over.
+        style = runCatching { SceneStyle.valueOf(p.getString("scene_style", null) ?: SceneStyle.SMOOTH.name) }.getOrDefault(SceneStyle.SMOOTH)
     }
 
     fun setSky(context: Context, value: DaySky) {
@@ -57,7 +58,7 @@ object TodayLook {
 
     fun setStyle(context: Context, value: SceneStyle) {
         style = value
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("style", value.name).apply()
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("scene_style", value.name).apply()
     }
 
     fun setDial(context: Context, value: Boolean) {

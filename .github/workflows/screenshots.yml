@@ -33,7 +33,7 @@ jobs:
           python3 - <<'PY'
           import glob, io, base64, os
           from PIL import Image
-          for f in sorted(glob.glob('app/build/screenshots/*/*always-on*.png')):
+          for f in sorted(glob.glob('app/build/screenshots/*/[1-5]-*.png')):
               im = Image.open(f).convert('RGB')
               im = im.resize((412, int(im.height * 412 / im.width)))
               b = io.BytesIO(); im.save(b, 'JPEG', quality=82)
