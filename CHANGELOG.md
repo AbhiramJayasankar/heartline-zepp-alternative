@@ -2,6 +2,12 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.18.2 (2026-12-14)
+
+### Changed
+
+- **The always-on complication colour follows the face.** The row of complication names is gone: tap a complication on the face and the spectrum colours that one.
+
 ## 0.18.1 (2026-12-14)
 
 ### Added

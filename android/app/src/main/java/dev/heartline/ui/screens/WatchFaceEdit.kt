@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -157,7 +156,7 @@ fun WatchFaceEditScreen(controller: HeartlineController, nav: Navigator, key: St
                 cyber -> CyberColours(design, ::change)
                 tab == "layout" -> LayoutPanel(design, place, ::change)
                 tab == "colours" -> ColourPanel(design, part, ::change, ::preview)
-                else -> AodPanel(design, aodPlace, { aodPlace = it }, ::change, ::preview)
+                else -> AodPanel(design, aodPlace, ::change, ::preview)
             }
             Gap(16)
         }
@@ -365,7 +364,7 @@ private fun ColourPanel(design: FaceDesign, part: String, change: (FaceDesign) -
 
 /** The always-on screen: the time's look, its colour and brightness, and the dashes faintly behind it. */
 @Composable
-private fun AodPanel(design: FaceDesign, place: String?, select: (String) -> Unit, change: (FaceDesign) -> Unit, preview: (FaceDesign) -> Unit) {
+private fun AodPanel(design: FaceDesign, place: String?, change: (FaceDesign) -> Unit, preview: (FaceDesign) -> Unit) {
     val c = HL.colors
     val aod = design.aod
     val analog = design.style == FaceStyle.WEAVE_ANALOG
@@ -416,7 +415,7 @@ private fun AodPanel(design: FaceDesign, place: String?, select: (String) -> Uni
     })
     if (mode != 0) {
         Gap(14)
-        AodComplicationColour(design, place, select, change, preview)
+        AodComplicationColour(design, place, change, preview)
     }
     if (mode == 2) {
         Gap(14)
@@ -427,12 +426,12 @@ private fun AodPanel(design: FaceDesign, place: String?, select: (String) -> Uni
 }
 
 /**
- * The always-on complications' colour: each its own, picked one at a time (tap it on the face or in the row of names),
+ * The always-on complications' colour: each its own, picked one at a time (tap it on the face),
  * or one colour for all of them on one spectrum, with a shortcut to the time's colour. Shown dimmed on the face, as on
  * the watch. Colouring one by itself gives the always-on screen its own complications, so the face keeps its colours.
  */
 @Composable
-private fun AodComplicationColour(design: FaceDesign, place: String?, select: (String) -> Unit, change: (FaceDesign) -> Unit, preview: (FaceDesign) -> Unit) {
+private fun AodComplicationColour(design: FaceDesign, place: String?, change: (FaceDesign) -> Unit, preview: (FaceDesign) -> Unit) {
     val c = HL.colors
     val aod = design.aod
     // The always-on time's colour: its own, else the digits' (the analogue hands' grey has no colour to match).
@@ -443,7 +442,7 @@ private fun AodComplicationColour(design: FaceDesign, place: String?, select: (S
     })
     val tint = aod.complicationColour
     if (tint == null) {
-        EachComplicationColour(design, place, select, timeColour, change, preview)
+        EachComplicationColour(design, place, timeColour, change, preview)
         return
     }
     Gap(12)
@@ -456,9 +455,9 @@ private fun AodComplicationColour(design: FaceDesign, place: String?, select: (S
     }
 }
 
-/** Each always-on complication's own colour: pick one by name (or on the face), then its colour on the spectrum. */
+/** Each always-on complication's own colour: the one highlighted on the face takes the spectrum's colour. */
 @Composable
-private fun EachComplicationColour(design: FaceDesign, place: String?, select: (String) -> Unit, timeColour: Int,
+private fun EachComplicationColour(design: FaceDesign, place: String?, timeColour: Int,
                                    change: (FaceDesign) -> Unit, preview: (FaceDesign) -> Unit) {
     val c = HL.colors
     val view = design.aodPlaces()
@@ -472,21 +471,8 @@ private fun EachComplicationColour(design: FaceDesign, place: String?, select: (
     val here = slots.getValue(slot)
     fun recolour(col: Int) = design.withAod(view.with(slot, here.copy(colour = col)))
     Gap(4)
-    MutedText(if (design.aod.own) "Tap a complication, here or on the face, to give it its own colour."
-        else "Tap a complication, here or on the face, to give it its own colour. Colouring one keeps the face's colours as they are.")
-    Gap(10)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        slots.forEach { (k, cpl) ->
-            val on = k == slot
-            Row(Modifier.clip(RoundedCornerShape(50)).background(if (on) c.ink.copy(alpha = 0.10f) else Color.Transparent)
-                .border(1.dp, if (on) Color(cpl.colour) else c.line, RoundedCornerShape(50))
-                .selectable(selected = on, role = Role.Tab) { select(k) }
-                .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).clip(CircleShape).background(Color(cpl.colour)))
-                Text("  " + FaceDesigns.placeName(k), style = HL.type.label, color = if (on) c.ink else c.inkSoft)
-            }
-        }
-    }
+    MutedText(if (design.aod.own) "Tap a complication on the face to colour it."
+        else "Tap a complication on the face to colour it. Colouring one keeps the face's colours as they are.")
     Gap(14)
     Text(FaceDesigns.placeName(slot) + (FaceComplications.kind(here.kind)?.name?.let { ": $it" } ?: ""), style = HL.type.bodyStrong, color = c.ink)
     Gap(8)
