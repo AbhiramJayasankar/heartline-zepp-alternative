@@ -114,12 +114,14 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
     ScrollPage {
         // ---- Readiness hero ----
         Column(Modifier.fillMaxWidth().scenery(Scene.DAY).statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp + SkyRoom, bottom = 22.dp)) {
+            // Small lines over the sky are a step stronger than usual so they stay readable over the sun.
+            val onSky = c.ink.copy(alpha = 0.8f)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                ConnectionChip(conn, Modifier.weight(1f))
+                ConnectionChip(conn, Modifier.weight(1f), textColor = onSky)
                 battery?.let { BatteryGlyph(it.level, it.charging) }
             }
             Gap(16)
-            Text(date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)), style = HL.type.label, color = c.inkSoft)
+            Text(date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)), style = HL.type.label, color = onSky)
             val ready = t?.readiness
             val readyColor = when { ready == null -> c.inkSoft; ready >= 70 -> c.ok; ready < 45 -> c.pulse; else -> c.ink }
             val readyDescription = if (ready == null) "Readiness not yet available" else "${t.readinessLabel} $ready out of 100, ${readinessWord(ready)}"
@@ -136,7 +138,7 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
                 Text(ready?.toString() ?: "–", style = HL.type.hero, color = readyColor)
                 Column(Modifier.padding(start = 12.dp, bottom = 14.dp)) {
                     Text(if (ready == null) "Readiness" else readinessWord(ready), style = HL.type.section, color = c.ink)
-                    Text((t?.readinessLabel ?: "Readiness") + " · of 100 ›", style = HL.type.small, color = c.inkSoft)
+                    Text((t?.readinessLabel ?: "Readiness") + " · of 100 ›", style = HL.type.small, color = onSky)
                 }
             }
             // What to do today and the three drivers; with the dial they sit on a frosted sheet below it.

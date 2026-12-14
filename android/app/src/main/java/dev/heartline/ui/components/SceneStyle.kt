@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
 /*
  * How the scenes behind the pages are drawn. SMOOTH is the plain drawing. The other two draw the same scene small and
  * then rebuild it from coarse pieces, like an old screen or a printout:
- *  - DITHER: 3 dp pixels, each colour stepped away from the page in coarse steps with an ordered (Bayer) pattern, so
+ *  - DITHER: 3 dp pixels, each colour stepped away from the page in small steps with an ordered (Bayer) pattern, so
  *    gradients become fine checks and stripes. Pure page colour stays exactly the page, so the scene still fades in.
  *  - ASCII: a grid of small characters, denser where the scene differs more from the page, each cell tinted with the
  *    scene's colour there.
@@ -83,7 +83,7 @@ internal class Stylizer(private val style: SceneStyle, private val full: android
 
     private fun dither(paper: Int) {
         val pr = paper shr 16 and 255; val pg = paper shr 8 and 255; val pb = paper and 255
-        val step = 34f
+        val step = 24f
         for (y in 0 until rows) for (x in 0 until cols) {
             val s = samples[y * cols + x]
             val t = BAYER[(y and 3) * 4 + (x and 3)]
@@ -99,11 +99,11 @@ internal class Stylizer(private val style: SceneStyle, private val full: android
             val r = s shr 16 and 255; val g = s shr 8 and 255; val b = s and 255
             // How far this cell is from the page picks the character; the cell keeps a soft wash of its colour.
             val d = (abs(r - pr) * 0.3f + abs(g - pg) * 0.45f + abs(b - pb) * 0.25f) / 255f
-            val level = (d * (if (dark) 26f else 20f) + BAYER[(cy and 3) * 4 + (cx and 3)] * 0.6f).roundToInt().coerceIn(0, GLYPHS.size - 1)
+            val level = (d * (if (dark) 18f else 16f) + BAYER[(cy and 3) * 4 + (cx and 3)] * 0.6f).roundToInt().coerceIn(0, GLYPHS.size - 1)
             fun mix(base: Int, v: Int, k: Float) = (base + (v - base) * k).roundToInt().coerceIn(0, 255)
-            val bg = (255 shl 24) or (mix(pr, r, 0.5f) shl 16) or (mix(pg, g, 0.5f) shl 8) or mix(pb, b, 0.5f)
-            // Characters a little stronger than the scene, pushed away from the page.
-            val fg = (255 shl 24) or (mix(pr, r, 1.35f) shl 16) or (mix(pg, g, 1.35f) shl 8) or mix(pb, b, 1.35f)
+            val bg = (255 shl 24) or (mix(pr, r, 0.8f) shl 16) or (mix(pg, g, 0.8f) shl 8) or mix(pb, b, 0.8f)
+            // Characters only a little stronger than the scene, so they read as texture and text on top stays clear.
+            val fg = (255 shl 24) or (mix(pr, r, 1.2f) shl 16) or (mix(pg, g, 1.2f) shl 8) or mix(pb, b, 1.2f)
             val glyph = GLYPHS[level]
             for (gy in 0 until 9) {
                 val row = (cy * 9 + gy) * outW + cx * 6

@@ -177,7 +177,7 @@ fun switchColors(): androidx.compose.material3.SwitchColors {
 fun Dot(color: Color, size: Dp = 8.dp) = Box(Modifier.size(size).clip(CircleShape).background(color))
 
 @Composable
-fun ConnectionChip(conn: ConnectionUi, modifier: Modifier = Modifier) {
+fun ConnectionChip(conn: ConnectionUi, modifier: Modifier = Modifier, textColor: Color? = null) {
     val c = HL.colors
     val (color, text) = when (conn.state) {
         LinkState.CONNECTED -> c.ok to "Connected"
@@ -190,7 +190,7 @@ fun ConnectionChip(conn: ConnectionUi, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Dot(color)
         Spacer(Modifier.width(8.dp))
-        Text(text, style = HL.type.label, color = if (conn.state == LinkState.ERROR) c.pulse else c.inkSoft)
+        Text(text, style = HL.type.label, color = if (conn.state == LinkState.ERROR) c.pulse else textColor ?: c.inkSoft)
     }
 }
 
