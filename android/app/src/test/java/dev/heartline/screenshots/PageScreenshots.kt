@@ -106,4 +106,24 @@ class PageScreenshots(private val theme: ThemeMode) {
         }
         shot("6-always-on")
     }
+
+    // Each always-on complication in its own colour, one picked to change (the tall window shows the picker).
+    @Config(qualifiers = "w412dp-h1500dp-xhdpi")
+    @Test fun alwaysOnEachColour() {
+        val demo = demo()
+        val tints = listOf(0xFF7A59, 0x7FD1FF, 0x9BE15D, 0xF5C542, 0xC08CFF, 0xFF6FA8)
+        demo.faceDesigns.update { all -> all.mapValues { (_, d) ->
+            val slots = d.slots.entries.mapIndexed { i, (k, v) -> k to v.copy(colour = tints[i % tints.size]) }.toMap()
+            d.copy(aod = d.aod.copy(complications = true, own = true, sides = d.sides, pills = d.pills, slots = slots, complicationColour = null))
+        } }
+        rule.mainClock.autoAdvance = false
+        rule.setContent { HeartlineTheme(theme) { WatchFaceEditScreen(demo, Navigator(), FaceStyle.entries.first().key) } }
+        rule.onAllNodesWithText("Always-on").onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        repeat(20) {
+            Thread.sleep(150)
+            shadowOf(Looper.getMainLooper()).idle()
+            rule.mainClock.advanceTimeBy(100)
+        }
+        shot("7-always-on-each-colour")
+    }
 }

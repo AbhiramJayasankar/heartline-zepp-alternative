@@ -2,6 +2,12 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.18.1 (2026-12-14)
+
+### Added
+
+- **Each always-on complication can have its own colour.** On a face's Always-on tab, with "Each its own" chosen, tap a complication on the face or in the row of names and pick its colour on the spectrum, or match it to the time. Colouring one gives the always-on screen its own complications, so the face keeps its colours.
+
 ## 0.18.0 (2026-12-14)
 
 ### Changed

@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -131,13 +132,13 @@ fun WatchFaceEditScreen(controller: HeartlineController, nav: Navigator, key: St
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             OnWatch(haloOf(design)) { face ->
                 FacePreview(design, values, face,
-                    selected = when (tab) { "layout" -> place; "colours" -> part.takeIf { !cyber }; else -> aodPlace.takeIf { design.aod.own && design.aod.complications } },
+                    selected = when (tab) { "layout" -> place; "colours" -> part.takeIf { !cyber }; else -> aodPlace.takeIf { design.aod.complications } },
                     onTap = if (cyber) null else { x, y ->
                         when (tab) {
                             "layout" -> design.spots.minByOrNull { (_, s) -> hypot(s.x - x, s.y - y) }
                                 ?.takeIf { (_, s) -> hypot(s.x - x, s.y - y) < 80f * s.z }?.let { place = it.key }
                             "colours" -> part = facePartAt(design, template, x, y)
-                            "aod" -> if (design.aod.own && design.aod.complications) aodSpots.minByOrNull { (_, s) -> hypot(s.x - x, s.y - y) }
+                            "aod" -> if (design.aod.complications) aodSpots.minByOrNull { (_, s) -> hypot(s.x - x, s.y - y) }
                                 ?.takeIf { (_, s) -> hypot(s.x - x, s.y - y) < 80f * s.z }?.let { aodPlace = it.key }
                         }
                     },
@@ -156,7 +157,7 @@ fun WatchFaceEditScreen(controller: HeartlineController, nav: Navigator, key: St
                 cyber -> CyberColours(design, ::change)
                 tab == "layout" -> LayoutPanel(design, place, ::change)
                 tab == "colours" -> ColourPanel(design, part, ::change, ::preview)
-                else -> AodPanel(design, aodPlace, ::change, ::preview)
+                else -> AodPanel(design, aodPlace, { aodPlace = it }, ::change, ::preview)
             }
             Gap(16)
         }
@@ -364,7 +365,7 @@ private fun ColourPanel(design: FaceDesign, part: String, change: (FaceDesign) -
 
 /** The always-on screen: the time's look, its colour and brightness, and the dashes faintly behind it. */
 @Composable
-private fun AodPanel(design: FaceDesign, place: String?, change: (FaceDesign) -> Unit, preview: (FaceDesign) -> Unit) {
+private fun AodPanel(design: FaceDesign, place: String?, select: (String) -> Unit, change: (FaceDesign) -> Unit, preview: (FaceDesign) -> Unit) {
     val c = HL.colors
     val aod = design.aod
     val analog = design.style == FaceStyle.WEAVE_ANALOG
@@ -411,11 +412,11 @@ private fun AodPanel(design: FaceDesign, place: String?, change: (FaceDesign) ->
     MutedText(when (mode) {
         0 -> "Just the time" + (if (aod.dashes) " and the dashes." else ".")
         1 -> "The face's complications, a little dimmer than the time. Their numbers keep updating."
-        else -> "Chosen for this screen alone, a little dimmer than the time. Tap one on the face to change it."
+        else -> "Chosen for this screen alone, a little dimmer than the time. Tap one on the face to change it or its colour."
     })
     if (mode != 0) {
         Gap(14)
-        AodComplicationColour(design, change, preview)
+        AodComplicationColour(design, place, select, change, preview)
     }
     if (mode == 2) {
         Gap(14)
@@ -426,11 +427,12 @@ private fun AodPanel(design: FaceDesign, place: String?, change: (FaceDesign) ->
 }
 
 /**
- * The always-on complications' colour: each keeps its own (the face's, or the one chosen for it here), or one colour
- * for all of them on one spectrum, with a shortcut to the time's colour. Shown dimmed on the face, as on the watch.
+ * The always-on complications' colour: each its own, picked one at a time (tap it on the face or in the row of names),
+ * or one colour for all of them on one spectrum, with a shortcut to the time's colour. Shown dimmed on the face, as on
+ * the watch. Colouring one by itself gives the always-on screen its own complications, so the face keeps its colours.
  */
 @Composable
-private fun AodComplicationColour(design: FaceDesign, change: (FaceDesign) -> Unit, preview: (FaceDesign) -> Unit) {
+private fun AodComplicationColour(design: FaceDesign, place: String?, select: (String) -> Unit, change: (FaceDesign) -> Unit, preview: (FaceDesign) -> Unit) {
     val c = HL.colors
     val aod = design.aod
     // The always-on time's colour: its own, else the digits' (the analogue hands' grey has no colour to match).
@@ -441,8 +443,7 @@ private fun AodComplicationColour(design: FaceDesign, change: (FaceDesign) -> Un
     })
     val tint = aod.complicationColour
     if (tint == null) {
-        Gap(4)
-        MutedText(if (aod.own) "Each complication keeps the colour it was given on this screen." else "Each complication keeps its colour from the face.")
+        EachComplicationColour(design, place, select, timeColour, change, preview)
         return
     }
     Gap(12)
@@ -452,6 +453,49 @@ private fun AodComplicationColour(design: FaceDesign, change: (FaceDesign) -> Un
         Box(Modifier.size(16.dp).clip(CircleShape).background(Color(tint)))
         Text("  #%06X".format(tint and 0xFFFFFF), style = HL.type.label, color = c.inkSoft, modifier = Modifier.weight(1f))
         if (tint != timeColour) PillButton("Match the time", { change(design.copy(aod = aod.copy(complicationColour = timeColour))) }, style = ButtonStyle.QUIET)
+    }
+}
+
+/** Each always-on complication's own colour: pick one by name (or on the face), then its colour on the spectrum. */
+@Composable
+private fun EachComplicationColour(design: FaceDesign, place: String?, select: (String) -> Unit, timeColour: Int,
+                                   change: (FaceDesign) -> Unit, preview: (FaceDesign) -> Unit) {
+    val c = HL.colors
+    val view = design.aodPlaces()
+    val slots = view.layout.slots
+    if (slots.isEmpty()) {
+        Gap(4)
+        MutedText("No complications in use on this screen.")
+        return
+    }
+    val slot = place?.takeIf { it in slots } ?: slots.keys.first()
+    val here = slots.getValue(slot)
+    fun recolour(col: Int) = design.withAod(view.with(slot, here.copy(colour = col)))
+    Gap(4)
+    MutedText(if (design.aod.own) "Tap a complication, here or on the face, to give it its own colour."
+        else "Tap a complication, here or on the face, to give it its own colour. Colouring one keeps the face's colours as they are.")
+    Gap(10)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        slots.forEach { (k, cpl) ->
+            val on = k == slot
+            Row(Modifier.clip(RoundedCornerShape(50)).background(if (on) c.ink.copy(alpha = 0.10f) else Color.Transparent)
+                .border(1.dp, if (on) Color(cpl.colour) else c.line, RoundedCornerShape(50))
+                .selectable(selected = on, role = Role.Tab) { select(k) }
+                .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(12.dp).clip(CircleShape).background(Color(cpl.colour)))
+                Text("  " + FaceDesigns.placeName(k), style = HL.type.label, color = if (on) c.ink else c.inkSoft)
+            }
+        }
+    }
+    Gap(14)
+    Text(FaceDesigns.placeName(slot) + (FaceComplications.kind(here.kind)?.name?.let { ": $it" } ?: ""), style = HL.type.bodyStrong, color = c.ink)
+    Gap(8)
+    SpectrumPicker(here.colour) { picked, done -> recolour(picked).let { if (done) change(it) else preview(it) } }
+    Gap(8)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(16.dp).clip(CircleShape).background(Color(here.colour)))
+        Text("  #%06X".format(here.colour and 0xFFFFFF), style = HL.type.label, color = c.inkSoft, modifier = Modifier.weight(1f))
+        if (here.colour != timeColour) PillButton("Match the time", { change(recolour(timeColour)) }, style = ButtonStyle.QUIET)
     }
 }
 
