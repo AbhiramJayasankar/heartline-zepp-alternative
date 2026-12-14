@@ -88,7 +88,7 @@ internal fun Density.lineScene(scene: Scene, w: Float, h: Float, top: Float, foc
         // The sun's warmth: rings round the sun at the upper right that open out into broad curves across the sky.
         Scene.DAY -> {
             val sx = w * 0.80f; val sy = top + 62 * d
-            lineGrid(w, reach, margin, 6f, List(11) { 0.15f + it * 0.21f }) { x, y ->
+            lineGrid(w, reach, margin, 6f, List(9) { 0.15f + it * 0.23f }) { x, y ->
                 val u = x / (412 * d); val v = y / (340 * d)
                 val r = hypot(x - sx, y - sy) / d
                 2.2f * exp(-(r / 150f).pow(1.4f)) + 0.35f * sin(u * 4.1f + v * 2.3f + 0.4f) + 0.25f * cos(u * 2.2f - v * 3.4f)
@@ -105,7 +105,7 @@ internal fun Density.lineScene(scene: Scene, w: Float, h: Float, top: Float, foc
         // A heart at the upper right, drawn again and again a little larger each time, rounding out as it grows.
         Scene.PULSE -> {
             val cx = w * 0.82f; val cy = top + 66 * d
-            val levels = generateSequence(0f) { it + 22f }.takeWhile { it < 900f }.toList()
+            val levels = generateSequence(0f) { it + 27f }.takeWhile { it < 900f }.toList()
             lineGrid(w, reach, margin, 5f, levels) { x, y ->
                 val u0 = (x - cx) / d; val v0 = -(y - cy) / d
                 val rot = -0.25f
@@ -118,7 +118,7 @@ internal fun Density.lineScene(scene: Scene, w: Float, h: Float, top: Float, foc
             val box = focus ?: Rect(0f, 0f, w, h)
             val c = box.center
             val start = min(box.width, box.height) / d * 0.46f
-            val levels = generateSequence(start) { it + 17f }.takeWhile { it < start + 420f }.toList()
+            val levels = generateSequence(start) { it + 24f }.takeWhile { it < start + 420f }.toList()
             // A square round the watch reaching past every corner, so the turning rings never show an edge.
             val big = maxOf(hypot(c.x, c.y), hypot(w - c.x, c.y), hypot(c.x, h - c.y), hypot(w - c.x, h - c.y)) + margin
             val n = (2 * big / (6 * d)).toInt().coerceIn(16, 200)
@@ -174,8 +174,8 @@ private fun DrawScope.glow(colour: Color, at: Offset, r: Float, alpha: Float) {
 }
 
 /** The lines in [colour], fading out by [reach], drifting slowly as Activity's do. */
-private fun DrawScope.lines(c: Palette, contours: LineSet, colour: Color, reach: Float, t: Float, drift: Boolean = true) {
-    val fade = Brush.verticalGradient(listOf(colour.copy(alpha = if (c.isDark) 0.42f else 0.34f), Color.Transparent), 0f, reach)
+private fun DrawScope.lines(c: Palette, contours: LineSet, colour: Color, reach: Float, t: Float, drift: Boolean = true, k: Float = 1f) {
+    val fade = Brush.verticalGradient(listOf(colour.copy(alpha = (if (c.isDark) 0.42f else 0.34f) * k), Color.Transparent), 0f, reach)
     val dx = if (drift) sin(t * 2f * PI.toFloat() / 46f) * contours.margin * 0.6f else 0f
     val dy = if (drift) cos(t * 2f * PI.toFloat() / 63f) * contours.margin * 0.25f else 0f
     translate(dx, dy) { drawPath(contours.lines, fade, style = Stroke(1.dp.toPx())) }
@@ -239,5 +239,5 @@ internal fun DrawScope.drawWatchLines(c: Palette, t: Float, contours: LineSet, f
     val centre = focus?.center ?: Offset(size.width / 2, size.height / 2)
     glow(c.oxygen, centre, min(size.width * 0.6f, size.height * 0.6f), if (c.isDark) 0.16f else 0.12f)
     // The rings turn very slowly, a full turn in about ten minutes.
-    rotate(t * 0.6f, centre) { lines(c, contours, c.oxygen, size.height * 0.98f, t, drift = false) }
+    rotate(t * 0.6f, centre) { lines(c, contours, c.oxygen, size.height * 0.98f, t, drift = false, k = 0.8f) }
 }
