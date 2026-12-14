@@ -81,8 +81,8 @@ fun SleepScreen(controller: HeartlineController, nav: Navigator) {
     val scoreSeries = trends.seriesOf("sleep_score")
     val night = day?.sleep
 
-    ScrollPage {
-        Column(Modifier.fillMaxWidth().scenery(Scene.NIGHT).statusBarsPadding().padding(horizontal = Gutter).padding(top = 22.dp + dev.heartline.ui.components.SkyRoom, bottom = 6.dp)) {
+    ScrollPage(trail = Scene.NIGHT, trailStart = 220.dp) {
+        Column(Modifier.fillMaxWidth().scenery(Scene.NIGHT).statusBarsPadding().padding(horizontal = Gutter).padding(top = 22.dp + dev.heartline.ui.components.tabRoom(), bottom = 6.dp)) {
             Text("Sleep", style = HL.type.title.copy(fontSize = 42.sp, lineHeight = 44.sp), color = c.ink, modifier = Modifier.semantics { heading() })
             MutedText("The night that ended on the morning you pick.")
             Gap(12)

@@ -79,9 +79,9 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
     val date = LocalDate.ofEpochDay(epochDay)
     val day by remember(epochDay) { controller.healthDay(date) }.collectAsState(initial = null)
 
-    ScrollPage {
+    ScrollPage(trail = Scene.PULSE, trailStart = 240.dp) {
         // ---- Live ----
-        Column(Modifier.fillMaxWidth().scenery(Scene.PULSE, bpm = hr.bpm.takeIf { hr.streaming }).statusBarsPadding().padding(horizontal = Gutter).padding(top = 22.dp + dev.heartline.ui.components.SkyRoom, bottom = 18.dp)) {
+        Column(Modifier.fillMaxWidth().scenery(Scene.PULSE, bpm = hr.bpm.takeIf { hr.streaming }).statusBarsPadding().padding(horizontal = Gutter).padding(top = 22.dp + dev.heartline.ui.components.tabRoom(), bottom = 18.dp)) {
             Text("Heart", style = HL.type.title.copy(fontSize = 42.sp, lineHeight = 44.sp), color = c.ink, modifier = Modifier.semantics { heading() })
             Gap(12)
             // The day switch sits under the title, as on Sleep and Activity; it picks the day for "Through the day" below.

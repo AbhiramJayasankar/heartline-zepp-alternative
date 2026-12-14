@@ -62,6 +62,42 @@ import kotlin.math.sin
 /** Extra room at the top of each tab, above its first line, so the scene shows before the content starts; inner pages get half. */
 val SkyRoom = 96.dp
 
+/** The tabs' room for their hero scene, when the hero scenes are on. */
+val HeroRoom = 140.dp
+
+/**
+ * True for the hero scenes: a taller, bolder scene at the top of Today, Sleep, Heart and Watch, carried on down the page.
+ * Pictures turn it on while the new look is checked, so a build on its way to the phone keeps the old look until then.
+ */
+val LocalHeroScenes = staticCompositionLocalOf { false }
+
+/** The room above a tab's first line. */
+@Composable
+fun tabRoom(): androidx.compose.ui.unit.Dp = if (LocalHeroScenes.current) HeroRoom else SkyRoom
+
+/**
+ * The tab's scene carried on down the page behind the cards (see drawTrail), for a page scrolled by [scroll]. It starts
+ * [start] below the status bar. Today has it only on its Glow sky.
+ */
+@Composable
+fun Modifier.pageTrail(scene: Scene, scroll: ScrollState, start: androidx.compose.ui.unit.Dp): Modifier {
+    if (!LocalHeroScenes.current) return this
+    val c = HL.colors
+    val look = rememberTodayLook()
+    if (scene == Scene.DAY && (LocalDaySky.current ?: look.sky) != DaySky.GLOW) return this
+    val pinnedHour = LocalSceneHour.current
+    val inset = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
+    val hero = if (LocalHeroScenes.current) 1f else 0f
+    // The hero's extra room, which moves each scene down with the content.
+    val shift = with(androidx.compose.ui.platform.LocalDensity.current) { (HeroRoom - SkyRoom).toPx() } * hero
+    val tile = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.grain)
+    val grain = remember(tile) { ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated)) }
+    return this.drawBehind {
+        val hour = pinnedHour ?: LocalTime.now().let { it.hour + it.minute / 60f }
+        drawTrail(c, scene, scroll.value.toFloat(), inset, start.toPx(), hour, if (c.paper == Color.Black) null else grain)
+    }
+}
+
 /** What a page opens on. */
 enum class Scene {
     /** Today: sunrise over a planet's rim, coloured by the hour (or one of the skies chosen in Look and units). */
@@ -143,6 +179,9 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
     val style = LocalSceneStyle.current ?: look.style
     val pinnedHour = LocalSceneHour.current
     val inset = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
+    val hero = if (LocalHeroScenes.current) 1f else 0f
+    // The hero's extra room, which moves each scene down with the content.
+    val shift = with(androidx.compose.ui.platform.LocalDensity.current) { (HeroRoom - SkyRoom).toPx() } * hero
     val tile = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.grain)
     val grain = remember(tile) { ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated)) }
     return this.onSizeChanged { height = it.height }.drawWithCache {
@@ -156,10 +195,10 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
             val t = clock.floatValue
             val hour = pinnedHour ?: LocalTime.now().let { it.hour + it.minute / 60f }
             val drawScene: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = { if (glowing) when (scene) {
-                Scene.DAY -> drawOrbitSky(c, t, hour, inset, glowGrain)
-                Scene.NIGHT -> drawSleepGlow(c, t, inset, glowGrain)
-                Scene.PULSE -> drawHeartGlow(c, t, beats, inset, glowGrain)
-                Scene.WATCH -> drawWatchGlow(c, t, focus, glowGrain)
+                Scene.DAY -> drawOrbitSky(c, t, hour, inset + shift, glowGrain, hero)
+                Scene.NIGHT -> drawSleepGlow(c, t, inset + shift, glowGrain, hero)
+                Scene.PULSE -> drawHeartGlow(c, t, beats, inset + shift, glowGrain, hero)
+                Scene.WATCH -> drawWatchGlow(c, t, focus, glowGrain, hero)
                 else -> Unit
             } else if (drawn != null) drawTodayLines(c, t, hour, inset, drawn)
             else when (scene) {

@@ -9,10 +9,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import dev.heartline.ui.theme.Palette
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.min
@@ -87,8 +93,9 @@ private fun night(hour: Float): Float = when {
 
 // ---- Today: sunrise over a planet's rim ----
 
-internal fun DrawScope.drawOrbitSky(c: Palette, t: Float, hour: Float, top: Float, grain: Brush?) {
+internal fun DrawScope.drawOrbitSky(c: Palette, t: Float, hour: Float, top: Float, grain: Brush?, hero: Float = 0f) {
     val d = 1.dp.toPx()
+    val bold = 1f + 0.3f * hero; val reach = top + (165 + 40 * hero) * d
     val n = night(hour)
     val w = size.width
     val centre = Offset(w * 0.62f, top + 510 * d)
@@ -98,7 +105,7 @@ internal fun DrawScope.drawOrbitSky(c: Palette, t: Float, hour: Float, top: Floa
     if (!c.isDark) {
         // A light page: the planet a warm blush, its rim a line of light between a peach glow and a blue sky.
         val blush = lerp(Color(0xFFFFC79D), Color(0xFFC9C3F2), n)
-        lightLayer(c, top + 165 * d, grain) {
+        lightLayer(c, reach, grain) {
             glowEdge(centre, r, r, listOf(-1000f to blush.copy(alpha = 0.3f), -6f to blush.copy(alpha = 0.3f), 0f to blush.copy(alpha = 0f), 1f to Color.Transparent))
             glowEdge(centre, r, r, listOf(
                 -90f to hex(0xFFE2572B, 0f), -30f to lerp(Color(0xFFE86A35), Color(0xFF8A7BE0), n).copy(alpha = 0.22f),
@@ -106,19 +113,19 @@ internal fun DrawScope.drawOrbitSky(c: Palette, t: Float, hour: Float, top: Floa
                 0f to hex(0xFFFFFFFF, 0.9f), 4f to lerp(Color(0xFF7FB0F5), Color(0xFF8A86E8), n).copy(alpha = 0.55f),
                 22f to lerp(Color(0xFF5B8EE8), Color(0xFF6F66D8), n).copy(alpha = 0.35f), 80f to lerp(Color(0xFF86AAF0), Color(0xFF9A90E6), n).copy(alpha = 0.16f),
                 190f to hex(0xFFA9C2F2, 0f),
-            ))
-            sparkle(sun, 18 * d * twinkle, Color.White, lerp(Color(0xFFFF9D4D), Color(0xFF8A86E8), n))
+            ), bold)
+            sparkle(sun, 18 * d * twinkle * (1f + 0.4f * hero), Color.White, lerp(Color(0xFFFF9D4D), Color(0xFF8A86E8), n))
         }
     } else {
-        lightLayer(c, top + 165 * d, grain) {
+        lightLayer(c, reach, grain) {
             glowEdge(centre, r, r, listOf(
                 -90f to hex(0xFFC2401F, 0f), -30f to lerp(Color(0xFFD9482A), Color(0xFF5B4FD6), n).copy(alpha = 0.30f),
                 -10f to lerp(Color(0xFFFF8A3D), Color(0xFF8C7BFF), n).copy(alpha = 0.55f), -2f to lerp(Color(0xFFFFD2A6), Color(0xFFD2D6FF), n).copy(alpha = 0.85f),
                 0f to hex(0xFFFFFFFF, 1f), 4f to hex(0xFFD8EBFF, 0.75f),
                 22f to lerp(Color(0xFF5B97FF), Color(0xFF6A5BFF), n).copy(alpha = 0.45f), 80f to lerp(Color(0xFF3563D6), Color(0xFF3B2FA6), n).copy(alpha = 0.2f),
                 190f to hex(0xFF22388A, 0f),
-            ))
-            sparkle(sun, 18 * d * twinkle, Color(0xFFFFF5E6), lerp(Color(0xFFFFB070), Color(0xFFB7C4FF), n))
+            ), bold)
+            sparkle(sun, 18 * d * twinkle * (1f + 0.4f * hero), Color(0xFFFFF5E6), lerp(Color(0xFFFFB070), Color(0xFFB7C4FF), n))
         }
     }
 }
@@ -141,24 +148,25 @@ private fun sleepEdge(dark: Boolean, k: Float, upward: Boolean): Edge {
     return if (upward) scaled else scaled.reversed().map { (s, col) -> -s to col }
 }
 
-internal fun DrawScope.drawSleepGlow(c: Palette, t: Float, top: Float, grain: Brush?) {
+internal fun DrawScope.drawSleepGlow(c: Palette, t: Float, top: Float, grain: Brush?, hero: Float = 0f) {
+    val bold = 1f + 0.3f * hero
     val d = 1.dp.toPx()
     val w = size.width
     val tau = 2f * PI.toFloat()
     // The bands drift a little sideways, each at its own pace.
     val a = sin(t * tau / 37f) * 14 * d; val b = sin(t * tau / 53f + 1f) * 18 * d; val e = sin(t * tau / 44f + 2f) * 12 * d
-    lightLayer(c, top + 140 * d, grain) {
-        glowEdge(Offset(w * 0.35f + a, top + 300 * d), 560 * d, 230 * d, sleepEdge(c.isDark, 1f, true))
-        glowEdge(Offset(w * 0.70f + b, top - 140 * d), 600 * d, 215 * d, sleepEdge(c.isDark, 0.75f, false))
-        glowEdge(Offset(e, top + 320 * d), 520 * d, 240 * d, sleepEdge(c.isDark, 0.45f, true))
+    lightLayer(c, top + (140 + 40 * hero) * d, grain) {
+        glowEdge(Offset(w * 0.35f + a, top + 300 * d), 560 * d, 230 * d, sleepEdge(c.isDark, bold, true))
+        glowEdge(Offset(w * 0.70f + b, top - 140 * d), 600 * d, 215 * d, sleepEdge(c.isDark, 0.75f * bold, false))
+        glowEdge(Offset(e, top + 320 * d), 520 * d, 240 * d, sleepEdge(c.isDark, 0.45f * bold, true))
         val twinkle = 0.85f + 0.15f * sin(t * 1.7f)
-        sparkle(Offset(w * 0.80f, top + 28 * d), 16 * d * twinkle, if (c.isDark) Color(0xFFFFF7EC) else Color.White, if (c.isDark) Color(0xFFB7C4FF) else c.stageDeep)
+        sparkle(Offset(w * 0.80f, top + 28 * d), 16 * d * twinkle * (1f + 0.4f * hero), if (c.isDark) Color(0xFFFFF7EC) else Color.White, if (c.isDark) Color(0xFFB7C4FF) else c.stageDeep)
     }
 }
 
 // ---- Heart: two arcs of light meeting in a point ----
 
-internal fun DrawScope.drawHeartGlow(c: Palette, t: Float, bpm: Int, top: Float, grain: Brush?) {
+internal fun DrawScope.drawHeartGlow(c: Palette, t: Float, bpm: Int, top: Float, grain: Brush?, hero: Float = 0f) {
     val d = 1.dp.toPx()
     val w = size.width
     val p = Offset(w * 0.74f, top + 70 * d)
@@ -175,19 +183,20 @@ internal fun DrawScope.drawHeartGlow(c: Palette, t: Float, bpm: Int, top: Float,
         -70f to hex(0xFFE0303F, 0f), -24f to hex(0xFFE34646, 0.28f), -8f to hex(0xFFEE6A52, 0.5f), -2f to hex(0xFFF08A6E, 0.85f),
         0f to hex(0xFFFFFFFF, 1f), 4f to hex(0xFFEC8FB4, 0.65f), 20f to hex(0xFFB77AE8, 0.3f), 70f to hex(0xFF9A9AE6, 0.1f), 160f to hex(0xFFB0B0EA, 0f),
     )
-    lightLayer(c, top + 165 * d, grain) {
-        val k = 0.9f + 0.1f * beat
+    lightLayer(c, top + (165 + 40 * hero) * d, grain) {
+        val k = (0.9f + 0.1f * beat) * (1f + 0.3f * hero)
         glowEdge(p + u * rr, rr, rr, edge, k)
         glowEdge(p - u * rr, rr, rr, edge, k)
         // Only the arcs near the point show: the rest of each circle fades away.
         drawRect(Brush.radialGradient(0f to Color.Black, 0.5f to Color.Black.copy(alpha = 0.75f), 1f to Color.Transparent, center = p, radius = 230 * d), blendMode = BlendMode.DstIn)
-        sparkle(p, (14 + 10 * beat) * d, if (c.isDark) Color(0xFFFFF1EC) else Color.White, if (c.isDark) Color(0xFFFF8A7A) else c.pulse)
+        sparkle(p, (14 + 10 * beat) * d * (1f + 0.4f * hero), if (c.isDark) Color(0xFFFFF1EC) else Color.White, if (c.isDark) Color(0xFFFF8A7A) else c.pulse)
     }
 }
 
 // ---- Watch: a halo round the watch ----
 
-internal fun DrawScope.drawWatchGlow(c: Palette, t: Float, focus: Rect?, grain: Brush?) {
+internal fun DrawScope.drawWatchGlow(c: Palette, t: Float, focus: Rect?, grain: Brush?, hero: Float = 0f) {
+    val bold = 1f + 0.3f * hero
     val d = 1.dp.toPx()
     val box = focus ?: Rect(Offset(size.width / 2 - 160 * d, 60 * d), Size(320 * d, 380 * d))
     val centre = box.center
@@ -211,14 +220,102 @@ internal fun DrawScope.drawWatchGlow(c: Palette, t: Float, focus: Rect?, grain: 
     // The halo fades out below the watch, before its name.
     val below = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = centre.y + ry * 0.45f, endY = centre.y + ry * 0.8f)
     lightLayer(c, below, grain) {
-        glowEdge(centre, rx, ry, blue)
+        glowEdge(centre, rx, ry, blue, bold)
         // The warm side of the halo, low down, in a layer of its own so it can fade out towards the top.
         drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint())
-        glowEdge(centre, rx, ry, warm)
+        glowEdge(centre, rx, ry, warm, bold)
         drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = centre.y - ry * 0.35f, endY = centre.y + ry * 0.5f), blendMode = BlendMode.DstIn)
         drawContext.canvas.restore()
         // A star travelling slowly round the halo, once in about a minute.
         val a = -0.8f + t * 2f * PI.toFloat() / 64f
-        sparkle(Offset(centre.x + rx * cos(a), centre.y + ry * sin(a)), 14 * d, Color.White, if (c.isDark) Color(0xFF9CC2FF) else c.oxygen)
+        sparkle(Offset(centre.x + rx * cos(a), centre.y + ry * sin(a)), 14 * d * (1f + 0.4f * hero), Color.White, if (c.isDark) Color(0xFF9CC2FF) else c.oxygen)
+    }
+}
+
+// ---- Down the page: a river of light behind the cards ----
+
+/** The colours of a tab's river: its haze, its warm side, and its core. */
+private class River(val haze: Color, val warm: Color, val core: Color)
+
+private fun river(c: Palette, scene: Scene, n: Float): River = if (c.isDark) when (scene) {
+    Scene.NIGHT -> River(Color(0xFF7D86FF), Color(0xFFFF9A5A), Color(0xFFE8EEFF))
+    Scene.PULSE -> River(Color(0xFFC86BFF), Color(0xFFFF4D5A), Color(0xFFFFE6EC))
+    Scene.WATCH -> River(Color(0xFF5B97FF), Color(0xFFFF8A3D), Color(0xFFE6F1FF))
+    else -> River(lerp(Color(0xFF5B97FF), Color(0xFF7A6BFF), n), lerp(Color(0xFFFF8A3D), Color(0xFFB98CFF), n), Color(0xFFF2F6FF))
+} else when (scene) {
+    Scene.NIGHT -> River(Color(0xFF6F7EE6), Color(0xFFF39A5C), Color(0xFF5363D6))
+    Scene.PULSE -> River(Color(0xFFB77AE8), Color(0xFFE34646), Color(0xFFC0405A))
+    Scene.WATCH -> River(Color(0xFF6A9DF0), Color(0xFFF07A45), Color(0xFF3F74D8))
+    else -> River(lerp(Color(0xFF6A9DF0), Color(0xFF8A86E8), n), lerp(Color(0xFFF2853C), Color(0xFF9C8CF0), n), lerp(Color(0xFF3F74D8), Color(0xFF5B4FD6), n))
+}
+
+private fun smooth(a: Float, b: Float, x: Float): Float { val u = ((x - a) / (b - a)).coerceIn(0f, 1f); return u * u * (3 - 2 * u) }
+
+/**
+ * The tab's scene carried on down the page, behind the cards: a winding river of light that starts at the hero's right
+ * side, a fainter one crossing it, soft glows in turn on either side, and a star now and then on the river. [scroll] is
+ * how far the page has scrolled, [top] the status bar's height and [start] how far below it the river begins, so it
+ * never crosses the page's first number. It's bright in the margins and dims as it passes behind the middle of the page,
+ * where the cards hide it and the section titles sit.
+ */
+internal fun DrawScope.drawTrail(c: Palette, scene: Scene, scroll: Float, top: Float, start: Float, hour: Float, grain: Brush?) {
+    val d = 1.dp.toPx()
+    val w = size.width; val h = size.height
+    if (w < 1f || h < 1f) return
+    val col = river(c, scene, night(hour))
+    val y0 = top + start
+    val p1 = 330 * d; val f1 = (PI / 2).toFloat() - y0 / p1
+    val p2 = 470 * d; val f2 = asin(0.53f) - y0 / p2
+    fun x1(y: Float) = w * (0.5f + 0.44f * sin(y / p1 + f1))
+    fun x2(y: Float) = w * (0.5f + 0.47f * sin(y / p2 + f2))
+    val from = maxOf(scroll - 80 * d, y0 - 40 * d); val to = scroll + h + 80 * d
+    if (from >= to) return
+    fun path(x: (Float) -> Float) = Path().apply {
+        var y = from; moveTo(x(y), y - scroll)
+        while (y < to) { y += 6 * d; lineTo(x(y), y - scroll) }
+    }
+    val one = path(::x1); val two = path(::x2)
+    // How strong the river is at each height: none above its start, and brighter where it runs along the margins.
+    val stops = Array(41) { i ->
+        val sy = h * i / 40f; val y = sy + scroll
+        val edge = ((abs(x1(y) / w - 0.5f) * 2f)).let { it * it }
+        val k = smooth(y0, y0 + 260 * d, y) * (0.4f + 0.6f * edge)
+        i / 40f to Color.Black.copy(alpha = k.coerceIn(0f, 1f))
+    }
+    val mask = Brush.verticalGradient(*stops, startY = 0f, endY = h)
+    val a = if (c.isDark) 1f else 0.75f
+    lightLayer(c, mask, grain) {
+        // Soft glows in the margins, in turn on the right and the left.
+        val gap = 760 * d
+        var i = kotlin.math.floor((scroll - 400 * d - y0) / gap).toInt().coerceAtLeast(0)
+        while (true) {
+            val gy = y0 + 520 * d + i * gap
+            if (gy - 400 * d > scroll + h) break
+            val gx = if (i % 2 == 0) w * 0.08f else w * 0.92f
+            val at = Offset(gx, gy - scroll)
+            drawCircle(Brush.radialGradient(listOf(col.haze.copy(alpha = 0.16f * a), col.haze.copy(alpha = 0.05f * a), Color.Transparent), at, 320 * d), 320 * d, at)
+            drawCircle(Brush.radialGradient(listOf(col.warm.copy(alpha = 0.10f * a), Color.Transparent), at + Offset(0f, 90 * d), 200 * d), 200 * d, at + Offset(0f, 90 * d))
+            i++
+        }
+        // The fainter river.
+        drawPath(two, col.haze.copy(alpha = 0.06f * a), style = Stroke(28 * d, cap = StrokeCap.Round))
+        drawPath(two, col.haze.copy(alpha = 0.14f * a), style = Stroke(8 * d, cap = StrokeCap.Round))
+        drawPath(two, col.core.copy(alpha = 0.35f * a), style = Stroke(1.2f * d, cap = StrokeCap.Round))
+        // The river: a wide haze, its warm side, and a fine bright core.
+        for ((width, alpha) in listOf(80f to 0.05f, 40f to 0.08f, 18f to 0.15f, 7f to 0.32f)) drawPath(one, col.haze.copy(alpha = alpha * a), style = Stroke(width * d, cap = StrokeCap.Round))
+        translate(-7 * d, 0f) {
+            drawPath(one, col.warm.copy(alpha = 0.13f * a), style = Stroke(16 * d, cap = StrokeCap.Round))
+            drawPath(one, col.warm.copy(alpha = 0.30f * a), style = Stroke(5 * d, cap = StrokeCap.Round))
+        }
+        drawPath(one, col.core.copy(alpha = 0.75f * a), style = Stroke(2 * d, cap = StrokeCap.Round))
+        drawPath(one, Color.White.copy(alpha = if (c.isDark) 0.85f else 0.5f), style = Stroke(0.9f * d, cap = StrokeCap.Round))
+        // A star on the river now and then.
+        var j = kotlin.math.floor((scroll - 100 * d - y0 - 640 * d) / (820 * d)).toInt().coerceAtLeast(0)
+        while (true) {
+            val sy = y0 + 640 * d + j * 820 * d
+            if (sy - 60 * d > scroll + h) break
+            sparkle(Offset(x1(sy), sy - scroll), 13 * d, if (c.isDark) Color.White else col.core, col.haze)
+            j++
+        }
     }
 }

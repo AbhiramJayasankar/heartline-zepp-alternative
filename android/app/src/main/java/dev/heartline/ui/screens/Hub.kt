@@ -109,7 +109,7 @@ fun WatchHubScreen(controller: HeartlineController, nav: Navigator) {
     var watch by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     val watchBox = top?.takeIf { it.isAttached }?.let { t -> watch?.takeIf { it.isAttached }?.let { t.localBoundingBoxOf(it, clipBounds = false) } }
 
-    ScrollPage {
+    ScrollPage(trail = Scene.WATCH, trailStart = 470.dp) {
         Column(Modifier.fillMaxWidth().scenery(Scene.WATCH, focus = watchBox).onGloballyPositioned { top = it }) {
             WatchHeader("Watch")
             Column(Modifier.fillMaxWidth().padding(horizontal = Gutter)) {
