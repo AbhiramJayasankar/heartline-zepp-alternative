@@ -8,9 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
-import dev.heartline.ui.components.LocalHeroScenes
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
@@ -83,23 +81,11 @@ class PageScreenshots(private val theme: ThemeMode) {
     @Test fun tabs() {
         val demo = demo()
         rule.mainClock.autoAdvance = false
-        rule.setContent { CompositionLocalProvider(LocalHeroScenes provides true) { HeartlineTheme(theme) { AppRoot(demo) } } }
+        rule.setContent { HeartlineTheme(theme) { AppRoot(demo) } }
         Tab.entries.forEachIndexed { i, tab ->
             // The tab's own click action, not a tap: a tap here only showed the press and left the old tab up.
             if (i > 0) rule.onNodeWithTag("tab-${tab.name}").performSemanticsAction(SemanticsActions.OnClick)
             shot("${i + 1}-${tab.name.lowercase()}")
-        }
-    }
-
-    // A tall window, to see each tab's scene carried down the page.
-    @Config(qualifiers = "w412dp-h2200dp-xhdpi")
-    @Test fun tallTabs() {
-        val demo = demo()
-        rule.mainClock.autoAdvance = false
-        rule.setContent { CompositionLocalProvider(LocalHeroScenes provides true) { HeartlineTheme(theme) { AppRoot(demo) } } }
-        Tab.entries.forEachIndexed { i, tab ->
-            if (i > 0) rule.onNodeWithTag("tab-${tab.name}").performSemanticsAction(SemanticsActions.OnClick)
-            shot("${i + 1}-tall-${tab.name.lowercase()}")
         }
     }
 

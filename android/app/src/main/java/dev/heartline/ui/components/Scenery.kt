@@ -62,18 +62,11 @@ import kotlin.math.sin
 /** Extra room at the top of each tab, above its first line, so the scene shows before the content starts; inner pages get half. */
 val SkyRoom = 96.dp
 
-/** The tabs' room for their hero scene, when the hero scenes are on. */
+/** The room above a tab's first line, for its hero scene. */
 val HeroRoom = 140.dp
 
-/**
- * True for the hero scenes: a taller, bolder scene at the top of Today, Sleep, Heart and Watch, carried on down the page.
- * Pictures turn it on while the new look is checked, so a build on its way to the phone keeps the old look until then.
- */
-val LocalHeroScenes = staticCompositionLocalOf { false }
-
 /** The room above a tab's first line. */
-@Composable
-fun tabRoom(): androidx.compose.ui.unit.Dp = if (LocalHeroScenes.current) HeroRoom else SkyRoom
+fun tabRoom(): androidx.compose.ui.unit.Dp = HeroRoom
 
 /**
  * The tab's scene carried on down the page behind the cards (see drawTrail), for a page scrolled by [scroll]. It starts
@@ -81,15 +74,11 @@ fun tabRoom(): androidx.compose.ui.unit.Dp = if (LocalHeroScenes.current) HeroRo
  */
 @Composable
 fun Modifier.pageTrail(scene: Scene, scroll: ScrollState, start: androidx.compose.ui.unit.Dp): Modifier {
-    if (!LocalHeroScenes.current) return this
     val c = HL.colors
     val look = rememberTodayLook()
     if (scene == Scene.DAY && (LocalDaySky.current ?: look.sky) != DaySky.GLOW) return this
     val pinnedHour = LocalSceneHour.current
     val inset = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
-    val hero = if (LocalHeroScenes.current) 1f else 0f
-    // The hero's extra room, which moves each scene down with the content.
-    val shift = with(androidx.compose.ui.platform.LocalDensity.current) { (HeroRoom - SkyRoom).toPx() } * hero
     val tile = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.grain)
     val grain = remember(tile) { ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated)) }
     return this.drawBehind {
@@ -179,9 +168,9 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
     val style = LocalSceneStyle.current ?: look.style
     val pinnedHour = LocalSceneHour.current
     val inset = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
-    val hero = if (LocalHeroScenes.current) 1f else 0f
-    // The hero's extra room, which moves each scene down with the content.
-    val shift = with(androidx.compose.ui.platform.LocalDensity.current) { (HeroRoom - SkyRoom).toPx() } * hero
+    val hero = 1f
+    // The tabs' extra room for their hero, which moves each scene down with the content.
+    val shift = with(androidx.compose.ui.platform.LocalDensity.current) { (HeroRoom - SkyRoom).toPx() }
     val tile = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.grain)
     val grain = remember(tile) { ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated)) }
     return this.onSizeChanged { height = it.height }.drawWithCache {

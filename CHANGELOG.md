@@ -2,6 +2,13 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.21.0 (2026-12-15)
+
+### Changed
+
+- **Today, Sleep, Heart and Watch open on a bolder hero scene.** The scene is brighter, its star larger, and the tabs leave more room above their first line so it shows in full.
+- **Each tab's scene carries on down the page.** A river of light in the tab's colours starts beside the hero and winds down the page behind the cards, with soft glows in the margins and a star on it now and then. It stays in the margins, crosses the page quickly and dims behind the text. On Today it comes with the Glow sky. Activity is unchanged apart from the extra room at the top.
+
 ## 0.20.0 (2026-12-14)
 
 ### Changed

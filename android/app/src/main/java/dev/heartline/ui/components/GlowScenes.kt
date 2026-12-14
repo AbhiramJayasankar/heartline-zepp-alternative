@@ -269,8 +269,8 @@ internal fun DrawScope.drawTrail(c: Palette, scene: Scene, scroll: Float, top: F
     val p2 = 470 * d; val f2 = asin(0.53f) - y0 / p2
     // Each river lingers in the margins and crosses the page quickly, so it spends little time behind text.
     fun bend(v: Float) = (if (v < 0f) -1f else 1f) * abs(v).pow(0.35f)
-    fun x1(y: Float) = w * (0.5f + 0.475f * bend(sin(y / p1 + f1)))
-    fun x2(y: Float) = w * (0.5f + 0.475f * bend(sin(y / p2 + f2)))
+    fun x1(y: Float) = w * (0.5f + 0.485f * bend(sin(y / p1 + f1)))
+    fun x2(y: Float) = w * (0.5f + 0.485f * bend(sin(y / p2 + f2)))
     val from = maxOf(scroll - 80 * d, y0 - 40 * d); val to = scroll + h + 80 * d
     if (from >= to) return
     fun path(x: (Float) -> Float) = Path().apply {
