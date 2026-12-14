@@ -93,8 +93,9 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
             val shown = hr.bpm ?: synced?.v?.roundToInt()
             Row(Modifier.semantics(mergeDescendants = true) { contentDescription = shown?.let { "Heart rate $it beats per minute" + if (hr.streaming) ", live" else "" } ?: "No heart rate reading" },
                 verticalAlignment = Alignment.Bottom) {
-                Text(shown?.toString() ?: "–", style = HL.type.hero.copy(fontSize = 96.sp, lineHeight = 90.sp), color = if (hr.streaming) c.ink else c.inkSoft)
-                Text(" bpm", style = HL.type.section, color = c.pulse, modifier = Modifier.padding(bottom = 12.dp))
+                // The number and its unit share one baseline, the number in full ink as on the other tabs.
+                Text(shown?.toString() ?: "–", style = HL.type.hero.copy(fontSize = 96.sp, lineHeight = 90.sp), color = c.ink, modifier = Modifier.alignByBaseline())
+                Text(" bpm", style = HL.type.section, color = c.pulse, modifier = Modifier.alignByBaseline())
             }
             MutedText(when {
                 !connected -> "Connect to the watch to see your heart rate."

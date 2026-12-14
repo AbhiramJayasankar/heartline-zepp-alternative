@@ -2,6 +2,13 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.18.4 (2026-12-14)
+
+### Changed
+
+- **Heart opens on a new scene.** A warm glow at the upper right, where Today has its sun and Sleep its moon, swells on every beat and sends out soft rings at your heart rate. It stays above the title, so nothing runs through the day switch or the number any more.
+- **Heart's big number is in full colour** and sits on one line with its "bpm".
+
 ## 0.18.3 (2026-12-14)
 
 ### Changed

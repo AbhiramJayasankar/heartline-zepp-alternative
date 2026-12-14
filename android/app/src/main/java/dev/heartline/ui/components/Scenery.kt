@@ -66,7 +66,7 @@ enum class Scene {
     DAY,
     /** Sleep: the night sky, a crescent moon and slowly twinkling stars. */
     NIGHT,
-    /** Heart: ECG paper with a trace sweeping across it at the heart rate. */
+    /** Heart: a warm glow at the upper right that swells and sends out soft rings at the heart rate. */
     PULSE,
     /** Activity: contour lines, drifting slowly. */
     TERRAIN,
@@ -259,60 +259,36 @@ private fun DrawScope.drawNight(c: Palette, t: Float, stars: List<Star>) {
 
 // ---- Heart ----
 
-/** One heartbeat on the trace, [p] from 0 to 1: P wave, the QRS spike, T wave (Gaussian bumps, heights against R). */
-private fun beat(p: Float): Float {
-    fun g(m: Float, s: Float, a: Float) = a * exp(-((p - m) / s).let { it * it })
-    return g(0.14f, 0.026f, 0.12f) - g(0.300f, 0.008f, 0.14f) + g(0.330f, 0.010f, 1f) - g(0.362f, 0.010f, 0.28f) + g(0.56f, 0.045f, 0.26f)
-}
-
+/**
+ * A heart at rest: a warm glow at the upper right, where Today has its sun and Sleep its moon, that swells a little on
+ * every beat and sends out soft rings at the heart rate. The rings stay in the room above the title and fade out
+ * before they reach the day switch, so nothing crosses the page's controls or its big number.
+ */
 private fun DrawScope.drawPulse(c: Palette, t: Float, bpm: Int) {
-    sky(lerp(c.paper, c.pulse, c.strength(0.8f)))
-    // ECG paper: small squares, every fifth line heavier, fading out down the scene.
-    val minor = 9.dp.toPx()
-    val cols = (size.width / minor).toInt() + 1; val rows = (size.height / minor).toInt() + 1
-    for (i in 0..cols) {
-        val x = i * minor
-        val colour = if (i % 5 == 0) c.gridMajor else c.gridMinor
-        drawLine(Brush.verticalGradient(listOf(colour.copy(alpha = if (i % 5 == 0) 0.8f else 0.55f), Color.Transparent), 0f, size.height * 0.95f),
-            Offset(x, 0f), Offset(x, size.height), 1f)
+    sky(lerp(c.paper, c.pulse, c.strength(0.9f)))
+    val period = 60f / bpm
+    val phase = (t / period) % 1f
+    // A quick swell on the beat that settles over the rest of it.
+    val swell = exp(-phase * 7f)
+    val at = Offset(size.width - 64.dp.toPx(), 92.dp.toPx())
+    val reach = 92.dp.toPx()
+    val fade = at.y + reach * 0.85f
+    // The wide glow behind it all, in the heart's red.
+    val wide = 150.dp.toPx()
+    drawCircle(Brush.radialGradient(listOf(c.pulse.copy(alpha = c.strength(if (c.isDark) 1.1f else 1.3f)), Color.Transparent), at, wide), wide, at)
+    // Three rings at a time: each starts on a beat and spreads out over three beats, thinning as it goes.
+    for (k in 0 until 3) {
+        val p = (phase + k) / 3f
+        val r = 10.dp.toPx() + (reach - 10.dp.toPx()) * (1f - (1f - p).pow(2.2f))
+        val a = (1f - p).pow(1.6f) * (if (c.isDark) 0.55f else 0.45f)
+        if (a < 0.01f) continue
+        drawCircle(Brush.verticalGradient(0f to c.pulse.copy(alpha = a), (at.y / fade).coerceIn(0f, 1f) to c.pulse.copy(alpha = a * 0.7f),
+            1f to Color.Transparent, startY = 0f, endY = fade), r, at, style = Stroke((1.6f - p).dp.toPx()))
     }
-    for (j in 0..rows) {
-        val y = j * minor
-        val a = fall(y)
-        if (a > 0.02f) drawLine((if (j % 5 == 0) c.gridMajor else c.gridMinor).copy(alpha = a * if (j % 5 == 0) 0.8f else 0.55f), Offset(0f, y), Offset(size.width, y), 1f)
-    }
-    // The trace: the paper runs at a fixed speed, the beats come at the heart rate, and the newest part is brightest,
-    // as on a monitor: a sweep writes over the old trace with a short gap ahead of it.
-    val speed = 96.dp.toPx()                     // paper speed, px a second
-    val across = size.width / speed              // seconds for one sweep
-    val cursor = (t % across) * speed
-    val mid = size.height * 0.30f
-    val amp = min(size.height * 0.13f, 44.dp.toPx())
-    val step = 3.dp.toPx()
-    val gap = 0.10f                              // share of a sweep left blank ahead of the cursor
-    var px = 0f; var py = 0f; var first = true
-    var x = 0f
-    while (x <= size.width + step) {
-        val age = ((cursor - x) % size.width + size.width) % size.width / size.width   // 0 at the cursor, 1 a sweep ago
-        val at = t - age * across
-        val y = mid - amp * beat(((at * bpm / 60f) % 1f + 1f) % 1f)
-        if (!first && age < 1f - gap && age > 0f) {
-            val a = (1f - age / (1f - gap)).pow(1.4f)
-            drawLine(c.pulse.copy(alpha = (0.15f + 0.75f * a) * clear(x / size.width)), Offset(px, py), Offset(x, y), 1.8.dp.toPx(), cap = StrokeCap.Round)
-        }
-        px = x; py = y; first = false; x += step
-    }
-    val head = Offset(cursor, mid - amp * beat(((t * bpm / 60f) % 1f + 1f) % 1f))
-    val glow = 18.dp.toPx()
-    val k = clear(cursor / size.width)
-    drawCircle(Brush.radialGradient(listOf(c.pulse.copy(alpha = 0.5f * k), Color.Transparent), head, glow), glow, head)
-    drawCircle(c.pulse.copy(alpha = k), 2.6.dp.toPx(), head)
-}
-
-/** The trace is fainter on the left, where the page's big heart rate stands over it, so the number stays easy to read. */
-private fun clear(f: Float): Float {
-    val k = ((f - 0.18f) / 0.42f).coerceIn(0f, 1f)
-    return 0.3f + 0.7f * k * k * (3 - 2 * k)
+    // The heart itself: a small bright core in a halo that swells on the beat.
+    val halo = (34.dp.toPx()) * (1f + 0.18f * swell)
+    drawCircle(Brush.radialGradient(listOf(c.pulse.copy(alpha = 0.32f + 0.22f * swell), Color.Transparent), at, halo), halo, at)
+    drawCircle(c.pulse.copy(alpha = 0.92f), 6.dp.toPx() * (1f + 0.22f * swell), at)
 }
 
 // ---- Activity ----
