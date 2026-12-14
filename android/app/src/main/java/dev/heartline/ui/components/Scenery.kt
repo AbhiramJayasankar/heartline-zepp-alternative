@@ -1,6 +1,8 @@
 package dev.heartline.ui.components
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
@@ -72,7 +74,15 @@ enum class Scene {
     TERRAIN,
     /** Every other page: two soft glows in the page's colour. */
     GLOW,
+    /** Watch: rings round the watch, turning slowly. */
+    WATCH,
 }
+
+/**
+ * True to draw the tabs' new line scenes (0.19.0); false keeps the 0.18 scenes. Pictures turn it on while the new
+ * scenes are being checked, so a build on its way to the phone keeps the old look until they're ready.
+ */
+val LocalLineScenes = staticCompositionLocalOf { false }
 
 /** The colour of the tab a page was opened from, so a page's glow matches where it belongs; null outside the tabs. */
 val LocalPageAccent = androidx.compose.runtime.compositionLocalOf<Color?> { null }
@@ -124,7 +134,7 @@ fun rememberTodayLook(): TodayLook {
  * no colour of its own. [bpm] paces the heart monitor's beats.
  */
 @Composable
-fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = null): Modifier {
+fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = null, focus: Rect? = null): Modifier {
     val c = HL.colors
     val motion = rememberMotionAllowed()
     val scroll = LocalPageScroll.current
@@ -137,13 +147,23 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
     val daySky = LocalDaySky.current ?: look.sky
     val style = LocalSceneStyle.current ?: look.style
     val pinnedHour = LocalSceneHour.current
+    val lineScenes = LocalLineScenes.current
+    val inset = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
     return this.onSizeChanged { height = it.height }.drawWithCache {
         val stars = if (scene == Scene.NIGHT) starField(size.width, size.height) else emptyList()
+        val drawn = if (lineScenes && size.width >= 1f && size.height >= 1f) lineScene(scene, size.width, size.height, inset, focus) else null
+        val lineStars = if (drawn != null && scene == Scene.NIGHT) sleepStars(size.width, size.height, inset) else emptyList()
         val contours = if (scene == Scene.TERRAIN) contourPaths(size.width, size.height, 24.dp.toPx()) else null
         val stylizer = if (style == SceneStyle.SMOOTH || size.width < 1f || size.height < 1f) null else Stylizer(style, size, 1.dp.toPx())
         onDrawBehind {
             val t = clock.floatValue
-            val drawScene: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = { when (scene) {
+            val drawScene: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = { if (drawn != null) when (scene) {
+                Scene.DAY -> drawTodayLines(c, t, pinnedHour ?: LocalTime.now().let { it.hour + it.minute / 60f }, inset, drawn)
+                Scene.NIGHT -> drawSleepLines(c, t, inset, drawn, lineStars)
+                Scene.PULSE -> drawHeartLines(c, t, beats, inset, drawn)
+                Scene.WATCH -> drawWatchLines(c, t, drawn, focus)
+                else -> Unit
+            } else when (scene) {
                 Scene.DAY -> {
                     val hour = pinnedHour ?: LocalTime.now().let { it.hour + it.minute / 60f }
                     when (daySky) {
@@ -157,6 +177,7 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
                 Scene.PULSE -> drawPulse(c, t, beats)
                 Scene.TERRAIN -> drawTerrain(c, t, contours!!)
                 Scene.GLOW -> drawGlow(c, t, tint)
+                Scene.WATCH -> Unit
             } }
             if (stylizer == null) drawScene() else stylizer.draw(this, c.paper, c.isDark, drawScene)
         }

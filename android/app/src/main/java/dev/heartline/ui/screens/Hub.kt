@@ -31,6 +31,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import dev.heartline.ui.components.scenery
+import dev.heartline.ui.components.Scene
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -100,17 +104,26 @@ fun WatchHubScreen(controller: HeartlineController, nav: Navigator) {
     val connected = conn.state == LinkState.CONNECTED
     val busy = conn.state in setOf(LinkState.SCANNING, LinkState.CONNECTING, LinkState.AUTHENTICATING)
 
+    // Where the watch sits in the top block, for the rings drawn round it there.
+    var top by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    var watch by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    val watchBox = top?.takeIf { it.isAttached }?.let { t -> watch?.takeIf { it.isAttached }?.let { t.localBoundingBoxOf(it, clipBounds = false) } }
+
     ScrollPage {
-        WatchHeader("Watch")
-        Column(Modifier.fillMaxWidth().padding(horizontal = Gutter)) {
-            // ---- The watch ----
-            // The watch itself at its real size, wearing the face it shows now, where the faces pages show it.
-            WatchFace(controller, battery?.level, connected, Modifier.fillMaxWidth()) { nav.push(Route.WatchFaces) }
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(device?.model ?: "Amazfit GTR 2e", style = HL.type.section, color = c.ink, maxLines = 1)
-                Gap(4)
-                ConnectionChip(conn)
+        Column(Modifier.fillMaxWidth().scenery(Scene.WATCH, focus = watchBox).onGloballyPositioned { top = it }) {
+            WatchHeader("Watch")
+            Column(Modifier.fillMaxWidth().padding(horizontal = Gutter)) {
+                // ---- The watch ----
+                // The watch itself at its real size, wearing the face it shows now, where the faces pages show it.
+                WatchFace(controller, battery?.level, connected, Modifier.fillMaxWidth(), onPlaced = { watch = it }) { nav.push(Route.WatchFaces) }
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(device?.model ?: "Amazfit GTR 2e", style = HL.type.section, color = c.ink, maxLines = 1)
+                    Gap(4)
+                    ConnectionChip(conn)
+                }
             }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = Gutter)) {
             Gap(14)
             KeepRunningBanner(controller) { nav.push(Route.KeepRunning) }
             Card(padding = 18.dp) {
@@ -283,7 +296,7 @@ private fun QuickAction(icon: ImageVector, label: String, enabled: Boolean, modi
  * sent to it (what the watch really has), so the picture keeps up with the faces page. Tapping it opens the faces.
  */
 @Composable
-private fun WatchFace(controller: HeartlineController, level: Int?, connected: Boolean, modifier: Modifier, onOpen: () -> Unit) {
+private fun WatchFace(controller: HeartlineController, level: Int?, connected: Boolean, modifier: Modifier, onPlaced: (androidx.compose.ui.layout.LayoutCoordinates) -> Unit = {}, onOpen: () -> Unit) {
     val c = HL.colors
     val context = androidx.compose.ui.platform.LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -317,6 +330,7 @@ private fun WatchFace(controller: HeartlineController, level: Int?, connected: B
     val bodyH = body?.let { bodyW * it.height.toFloat() / it.width } ?: bodyW
     Box(modifier, contentAlignment = Alignment.Center) {
     Canvas(Modifier.size(bodyW, bodyH)
+        .onGloballyPositioned(onPlaced)
         .clickable(onClickLabel = "Open watch faces", role = Role.Button, onClick = onOpen)
         .semantics { contentDescription = "Watch, battery ${level ?: "unknown"} percent, ${if (connected) "connected" else "not connected"}$what" }) {
         val t = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
