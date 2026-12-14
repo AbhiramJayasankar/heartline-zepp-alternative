@@ -79,6 +79,12 @@ enum class Scene {
 }
 
 
+/**
+ * True to draw the tabs' light scenes (0.20.0); false keeps the 0.19 lines. Pictures turn it on while the new scenes are
+ * being checked, so a build on its way to the phone keeps the old look until they're ready.
+ */
+val LocalGlowScenes = staticCompositionLocalOf { false }
+
 /** The colour of the tab a page was opened from, so a page's glow matches where it belongs; null outside the tabs. */
 val LocalPageAccent = androidx.compose.runtime.compositionLocalOf<Color?> { null }
 
@@ -143,30 +149,41 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
     val style = LocalSceneStyle.current ?: look.style
     val pinnedHour = LocalSceneHour.current
     val inset = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
+    val glowOn = LocalGlowScenes.current
+    val sky = if (glowOn && LocalDaySky.current == null) DaySky.GLOW else daySky
+    val tile = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.grain)
+    val grain = remember(tile) { ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated)) }
     return this.onSizeChanged { height = it.height }.drawWithCache {
-        val lined = scene != Scene.DAY || daySky == DaySky.LINES
+        val glowing = glowOn && scene in setOf(Scene.NIGHT, Scene.PULSE, Scene.WATCH) || scene == Scene.DAY && sky == DaySky.GLOW
+        val lined = !glowing && (scene != Scene.DAY || sky == DaySky.LINES)
         val drawn = if (lined && size.width >= 1f && size.height >= 1f) lineScene(scene, size.width, size.height, inset, focus) else null
         val lineStars = if (drawn != null && scene == Scene.NIGHT) sleepStars(size.width, size.height, inset) else emptyList()
         val contours = if (scene == Scene.TERRAIN) contourPaths(size.width, size.height, 24.dp.toPx()) else null
         val stylizer = if (style == SceneStyle.SMOOTH || size.width < 1f || size.height < 1f) null else Stylizer(style, size, 1.dp.toPx())
+        // No grain on OLED Black, whose page stays black with its pixels off, as with the paper's own grain.
+        val glowGrain = if (c.paper == Color.Black) null else grain
         onDrawBehind {
             val t = clock.floatValue
-            val drawScene: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = { if (drawn != null) when (scene) {
-                Scene.DAY -> drawTodayLines(c, t, pinnedHour ?: LocalTime.now().let { it.hour + it.minute / 60f }, inset, drawn)
+            val hour = pinnedHour ?: LocalTime.now().let { it.hour + it.minute / 60f }
+            val drawScene: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = { if (glowing) when (scene) {
+                Scene.DAY -> drawOrbitSky(c, t, hour, inset, glowGrain)
+                Scene.NIGHT -> drawSleepGlow(c, t, inset, glowGrain)
+                Scene.PULSE -> drawHeartGlow(c, t, beats, inset, glowGrain)
+                Scene.WATCH -> drawWatchGlow(c, t, focus, glowGrain)
+                else -> Unit
+            } else if (drawn != null) when (scene) {
+                Scene.DAY -> drawTodayLines(c, t, hour, inset, drawn)
                 Scene.NIGHT -> drawSleepLines(c, t, inset, drawn, lineStars)
                 Scene.PULSE -> drawHeartLines(c, t, beats, inset, drawn)
                 Scene.WATCH -> drawWatchLines(c, t, drawn, focus)
                 else -> Unit
             } else when (scene) {
-                Scene.DAY -> {
-                    val hour = pinnedHour ?: LocalTime.now().let { it.hour + it.minute / 60f }
-                    when (daySky) {
-                        DaySky.CLASSIC -> drawDay(c, t, hour)
-                        DaySky.HORIZON -> drawHorizonSky(c, hour, t)
-                        DaySky.RADIANT -> drawRadiantSky(c, hour, t)
-                        DaySky.CLOUDS -> drawCloudSky(c, hour, t)
-                        DaySky.LINES -> Unit
-                    }
+                Scene.DAY -> when (sky) {
+                    DaySky.CLASSIC -> drawDay(c, t, hour)
+                    DaySky.HORIZON -> drawHorizonSky(c, hour, t)
+                    DaySky.RADIANT -> drawRadiantSky(c, hour, t)
+                    DaySky.CLOUDS -> drawCloudSky(c, hour, t)
+                    DaySky.LINES, DaySky.GLOW -> Unit
                 }
                 Scene.TERRAIN -> drawTerrain(c, t, contours!!)
                 Scene.GLOW -> drawGlow(c, t, tint)

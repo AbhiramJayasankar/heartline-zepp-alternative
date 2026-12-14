@@ -29,7 +29,7 @@ import kotlin.math.sin
  * LINES, the default from 0.19.0, is drawn in LineScenes.kt, in the same fine lines as the other tabs. The choice is
  * kept in Preferences (Look and units).
  */
-enum class DaySky { CLASSIC, HORIZON, RADIANT, CLOUDS, LINES }
+enum class DaySky { CLASSIC, HORIZON, RADIANT, CLOUDS, LINES, GLOW }
 
 /** How the backgrounds look, chosen in Look and units (Today's sky, the readiness dial, the drawing style), kept on the phone in its own small file. */
 object TodayLook {
