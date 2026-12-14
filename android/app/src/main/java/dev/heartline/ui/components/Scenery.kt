@@ -50,9 +50,9 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /*
- * The scenes behind the top of each page. The four tabs each open on something from their own world (the day's sky
- * with the sun where it is now, the night sky, a heart monitor sweeping at your heart rate, a contour map), and every
- * other page on a soft glow in its own colour. All are drawn in code from the theme's colours, so they suit every
+ * The scenes behind the top of each page. The tabs each open on fine lines in the manner of a contour map, about
+ * something from their own world (the sun's warmth on Today, slow waves of sleep, a heart drawn in rings, the terrain on
+ * Activity, rings round the watch), and every other page on a soft glow in its own colour. All are drawn in code from the theme's colours, so they suit every
  * theme, and fade into the page below.
  *
  * Kept light: the motion is slow, redrawn at most 30 times a second, only in the drawing step (no recomposition), only
@@ -64,11 +64,11 @@ val SkyRoom = 96.dp
 
 /** What a page opens on. */
 enum class Scene {
-    /** Today: the sky at this hour, the sun (or moon) on its arc across the day. */
+    /** Today: fine lines round the sun, coloured by the hour (or one of the skies chosen in Look and units). */
     DAY,
-    /** Sleep: the night sky, a crescent moon and slowly twinkling stars. */
+    /** Sleep: slow waves under a crescent moon and a few stars. */
     NIGHT,
-    /** Heart: a warm glow at the upper right that swells and sends out soft rings at the heart rate. */
+    /** Heart: a heart drawn in rings at the upper right, swelling a little on each beat. */
     PULSE,
     /** Activity: contour lines, drifting slowly. */
     TERRAIN,
@@ -78,11 +78,6 @@ enum class Scene {
     WATCH,
 }
 
-/**
- * True to draw the tabs' new line scenes (0.19.0); false keeps the 0.18 scenes. Pictures turn it on while the new
- * scenes are being checked, so a build on its way to the phone keeps the old look until they're ready.
- */
-val LocalLineScenes = staticCompositionLocalOf { false }
 
 /** The colour of the tab a page was opened from, so a page's glow matches where it belongs; null outside the tabs. */
 val LocalPageAccent = androidx.compose.runtime.compositionLocalOf<Color?> { null }
@@ -147,11 +142,10 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
     val daySky = LocalDaySky.current ?: look.sky
     val style = LocalSceneStyle.current ?: look.style
     val pinnedHour = LocalSceneHour.current
-    val lineScenes = LocalLineScenes.current
     val inset = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
     return this.onSizeChanged { height = it.height }.drawWithCache {
-        val stars = if (scene == Scene.NIGHT) starField(size.width, size.height) else emptyList()
-        val drawn = if (lineScenes && size.width >= 1f && size.height >= 1f) lineScene(scene, size.width, size.height, inset, focus) else null
+        val lined = scene != Scene.DAY || daySky == DaySky.LINES
+        val drawn = if (lined && size.width >= 1f && size.height >= 1f) lineScene(scene, size.width, size.height, inset, focus) else null
         val lineStars = if (drawn != null && scene == Scene.NIGHT) sleepStars(size.width, size.height, inset) else emptyList()
         val contours = if (scene == Scene.TERRAIN) contourPaths(size.width, size.height, 24.dp.toPx()) else null
         val stylizer = if (style == SceneStyle.SMOOTH || size.width < 1f || size.height < 1f) null else Stylizer(style, size, 1.dp.toPx())
@@ -171,13 +165,12 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
                         DaySky.HORIZON -> drawHorizonSky(c, hour, t)
                         DaySky.RADIANT -> drawRadiantSky(c, hour, t)
                         DaySky.CLOUDS -> drawCloudSky(c, hour, t)
+                        DaySky.LINES -> Unit
                     }
                 }
-                Scene.NIGHT -> drawNight(c, t, stars)
-                Scene.PULSE -> drawPulse(c, t, beats)
                 Scene.TERRAIN -> drawTerrain(c, t, contours!!)
                 Scene.GLOW -> drawGlow(c, t, tint)
-                Scene.WATCH -> Unit
+                else -> Unit
             } }
             if (stylizer == null) drawScene() else stylizer.draw(this, c.paper, c.isDark, drawScene)
         }
@@ -244,73 +237,7 @@ private fun DrawScope.drawDay(c: Palette, t: Float, hour: Float) {
     drawCircle(body.copy(alpha = if (day) 0.95f else 0.7f), 6.dp.toPx(), at)
 }
 
-// ---- Sleep ----
-
-private class Star(val x: Float, val y: Float, val r: Float, val base: Float, val speed: Float, val phase: Float)
-
-/** The same stars every time (a fixed seed), thicker toward the top, a few brighter than the rest. */
-private fun androidx.compose.ui.unit.Density.starField(w: Float, h: Float): List<Star> {
-    val rnd = java.util.Random(1013)
-    val n = (w * h / (5200.dp.toPx() * 1.dp.toPx())).toInt().coerceIn(40, 140)
-    return List(n) {
-        val y = rnd.nextFloat().pow(1.4f) * h * 0.85f
-        val bright = rnd.nextFloat() < 0.12f
-        Star(rnd.nextFloat() * w, y, (if (bright) 1.5f else 0.6f + rnd.nextFloat() * 0.6f).dp.toPx(),
-            if (bright) 0.9f else 0.25f + rnd.nextFloat() * 0.45f, 0.4f + rnd.nextFloat() * 1.1f, rnd.nextFloat() * 6.3f)
-    }
-}
-
-private fun DrawScope.drawNight(c: Palette, t: Float, stars: List<Star>) {
-    sky(lerp(c.paper, c.stageDeep, c.strength(1.4f)))
-    val starColour = if (c.isDark) Color.White else c.stageDeep
-    stars.forEach { s ->
-        val a = s.base * (0.62f + 0.38f * sin(t * s.speed + s.phase)) * fall(s.y)
-        drawCircle(starColour.copy(alpha = a * if (c.isDark) 1f else 0.6f), s.r, Offset(s.x, s.y))
-    }
-    // A crescent moon at the upper right, in a soft halo of the REM blue.
-    val r = 15.dp.toPx()
-    val at = Offset(size.width - 52.dp.toPx(), 34.dp.toPx() + size.height * 0.08f)
-    val halo = r * 5
-    drawCircle(Brush.radialGradient(listOf(c.stageRem.copy(alpha = if (c.isDark) 0.22f else 0.14f), Color.Transparent), at, halo), halo, at)
-    val crescent = Path().apply {
-        op(Path().apply { addOval(Rect(at, r)) }, Path().apply { addOval(Rect(at + Offset(r * 0.48f, -r * 0.22f), r * 0.9f)) }, PathOperation.Difference)
-    }
-    drawPath(crescent, (if (c.isDark) Color(0xFFF4F1FF) else c.stageDeep).copy(alpha = if (c.isDark) 0.92f else 0.55f))
-}
-
-// ---- Heart ----
-
-/**
- * A heart at rest: a warm glow at the upper right, where Today has its sun and Sleep its moon, that swells a little on
- * every beat and sends out soft rings at the heart rate. The rings stay in the room above the title and fade out
- * before they reach the day switch, so nothing crosses the page's controls or its big number.
- */
-private fun DrawScope.drawPulse(c: Palette, t: Float, bpm: Int) {
-    sky(lerp(c.paper, c.pulse, c.strength(0.9f)))
-    val period = 60f / bpm
-    val phase = (t / period) % 1f
-    // A quick swell on the beat that settles over the rest of it.
-    val swell = exp(-phase * 7f)
-    val at = Offset(size.width - 64.dp.toPx(), 92.dp.toPx())
-    val reach = 92.dp.toPx()
-    val fade = at.y + reach * 0.85f
-    // The wide glow behind it all, in the heart's red.
-    val wide = 150.dp.toPx()
-    drawCircle(Brush.radialGradient(listOf(c.pulse.copy(alpha = c.strength(if (c.isDark) 1.1f else 1.3f)), Color.Transparent), at, wide), wide, at)
-    // Three rings at a time: each starts on a beat and spreads out over three beats, thinning as it goes.
-    for (k in 0 until 3) {
-        val p = (phase + k) / 3f
-        val r = 10.dp.toPx() + (reach - 10.dp.toPx()) * (1f - (1f - p).pow(2.2f))
-        val a = (1f - p).pow(1.6f) * (if (c.isDark) 0.55f else 0.45f)
-        if (a < 0.01f) continue
-        drawCircle(Brush.verticalGradient(0f to c.pulse.copy(alpha = a), (at.y / fade).coerceIn(0f, 1f) to c.pulse.copy(alpha = a * 0.7f),
-            1f to Color.Transparent, startY = 0f, endY = fade), r, at, style = Stroke((1.6f - p).dp.toPx()))
-    }
-    // The heart itself: a small bright core in a halo that swells on the beat.
-    val halo = (34.dp.toPx()) * (1f + 0.18f * swell)
-    drawCircle(Brush.radialGradient(listOf(c.pulse.copy(alpha = 0.32f + 0.22f * swell), Color.Transparent), at, halo), halo, at)
-    drawCircle(c.pulse.copy(alpha = 0.92f), 6.dp.toPx() * (1f + 0.22f * swell), at)
-}
+// Sleep, Heart and Watch, and Today's Lines sky, are drawn in LineScenes.kt.
 
 // ---- Activity ----
 

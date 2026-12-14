@@ -26,14 +26,15 @@ import kotlin.math.sin
  *  - RADIANT: a big sun low on the horizon, with slow turning rays and banded light.
  *  - CLOUDS: long soft clouds lit from below by the sun.
  * CLASSIC is the earlier, quieter sky: a light tint with the sun on a dotted arc.
- * HORIZON is the default; the choice is kept in Preferences (Look and units).
+ * LINES, the default from 0.19.0, is drawn in LineScenes.kt, in the same fine lines as the other tabs. The choice is
+ * kept in Preferences (Look and units).
  */
-enum class DaySky { CLASSIC, HORIZON, RADIANT, CLOUDS }
+enum class DaySky { CLASSIC, HORIZON, RADIANT, CLOUDS, LINES }
 
 /** How the backgrounds look, chosen in Look and units (Today's sky, the readiness dial, the drawing style), kept on the phone in its own small file. */
 object TodayLook {
     private const val FILE = "heartline_look"
-    var sky by mutableStateOf(DaySky.HORIZON)
+    var sky by mutableStateOf(DaySky.LINES)
         private set
     var dial by mutableStateOf(false)
         private set
@@ -45,7 +46,8 @@ object TodayLook {
         if (loaded) return
         loaded = true
         val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-        sky = runCatching { DaySky.valueOf(p.getString("sky", null) ?: DaySky.HORIZON.name) }.getOrDefault(DaySky.HORIZON)
+        // Kept under a new name from 0.19.0, when the lines became the default, so the hills saved before don't carry over.
+        sky = runCatching { DaySky.valueOf(p.getString("day_sky", null) ?: DaySky.LINES.name) }.getOrDefault(DaySky.LINES)
         dial = p.getBoolean("dial", false)
         // Kept under a new name from 0.18.3, when smooth became the default again, so the dithered start of 0.18.0 doesn't carry over.
         style = runCatching { SceneStyle.valueOf(p.getString("scene_style", null) ?: SceneStyle.SMOOTH.name) }.getOrDefault(SceneStyle.SMOOTH)
@@ -53,7 +55,7 @@ object TodayLook {
 
     fun setSky(context: Context, value: DaySky) {
         sky = value
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("sky", value.name).apply()
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("day_sky", value.name).apply()
     }
 
     fun setStyle(context: Context, value: SceneStyle) {

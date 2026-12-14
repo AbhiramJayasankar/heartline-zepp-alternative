@@ -531,7 +531,7 @@ internal fun TodayLookOptions() {
     Text("Today's sky", style = HL.type.label, color = HL.colors.inkSoft)
     Gap(6)
     Segmented(
-        listOf(DaySky.HORIZON to "Hills", DaySky.RADIANT to "Sun rays", DaySky.CLOUDS to "Clouds", DaySky.CLASSIC to "Plain"),
+        listOf(DaySky.LINES to "Lines", DaySky.HORIZON to "Hills", DaySky.RADIANT to "Sun rays", DaySky.CLOUDS to "Clouds", DaySky.CLASSIC to "Plain"),
         look.sky,
         { look.setSky(context, it) },
     )

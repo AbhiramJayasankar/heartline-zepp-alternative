@@ -81,7 +81,7 @@ class PageScreenshots(private val theme: ThemeMode) {
     @Test fun tabs() {
         val demo = demo()
         rule.mainClock.autoAdvance = false
-        rule.setContent { HeartlineTheme(theme) { androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.components.LocalLineScenes provides true) { AppRoot(demo) } } }
+        rule.setContent { HeartlineTheme(theme) { AppRoot(demo) } }
         Tab.entries.forEachIndexed { i, tab ->
             // The tab's own click action, not a tap: a tap here only showed the press and left the old tab up.
             if (i > 0) rule.onNodeWithTag("tab-${tab.name}").performSemanticsAction(SemanticsActions.OnClick)

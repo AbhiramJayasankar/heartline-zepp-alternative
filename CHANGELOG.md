@@ -2,6 +2,13 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.19.0 (2026-12-14)
+
+### Changed
+
+- **Today, Sleep, Heart and Watch have new backgrounds in Activity's style:** fine lines that fade out down the page and move slowly. Today has rings of the sun's warmth that shift colour through the day, Sleep has slow waves under the moon, Heart has a heart drawn in rings that swells a little on each beat, and Watch has rings round the watch that turn very slowly. Every page keeps its layout, and the lines fade before the numbers.
+- **Today's sky starts on Lines.** Hills, Sun rays, Clouds and Plain are still in Look and units.
+
 ## 0.18.4 (2026-12-14)
 
 ### Changed
