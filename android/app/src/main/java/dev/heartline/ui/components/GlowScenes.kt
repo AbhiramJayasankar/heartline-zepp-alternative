@@ -22,6 +22,7 @@ import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 /*
@@ -255,8 +256,8 @@ private fun smooth(a: Float, b: Float, x: Float): Float { val u = ((x - a) / (b 
  * The tab's scene carried on down the page, behind the cards: a winding river of light that starts at the hero's right
  * side, a fainter one crossing it, soft glows in turn on either side, and a star now and then on the river. [scroll] is
  * how far the page has scrolled, [top] the status bar's height and [start] how far below it the river begins, so it
- * never crosses the page's first number. It's bright in the margins and dims as it passes behind the middle of the page,
- * where the cards hide it and the section titles sit.
+ * never crosses the page's first number. It's bright in the margins, crosses the page quickly and dims as it passes behind the
+ * middle, where the cards hide it and the text sits.
  */
 internal fun DrawScope.drawTrail(c: Palette, scene: Scene, scroll: Float, top: Float, start: Float, hour: Float, grain: Brush?) {
     val d = 1.dp.toPx()
@@ -266,8 +267,10 @@ internal fun DrawScope.drawTrail(c: Palette, scene: Scene, scroll: Float, top: F
     val y0 = top + start
     val p1 = 330 * d; val f1 = (PI / 2).toFloat() - y0 / p1
     val p2 = 470 * d; val f2 = asin(0.53f) - y0 / p2
-    fun x1(y: Float) = w * (0.5f + 0.44f * sin(y / p1 + f1))
-    fun x2(y: Float) = w * (0.5f + 0.47f * sin(y / p2 + f2))
+    // Each river lingers in the margins and crosses the page quickly, so it spends little time behind text.
+    fun bend(v: Float) = (if (v < 0f) -1f else 1f) * abs(v).pow(0.35f)
+    fun x1(y: Float) = w * (0.5f + 0.475f * bend(sin(y / p1 + f1)))
+    fun x2(y: Float) = w * (0.5f + 0.475f * bend(sin(y / p2 + f2)))
     val from = maxOf(scroll - 80 * d, y0 - 40 * d); val to = scroll + h + 80 * d
     if (from >= to) return
     fun path(x: (Float) -> Float) = Path().apply {
@@ -278,8 +281,8 @@ internal fun DrawScope.drawTrail(c: Palette, scene: Scene, scroll: Float, top: F
     // How strong the river is at each height: none above its start, and brighter where it runs along the margins.
     val stops = Array(41) { i ->
         val sy = h * i / 40f; val y = sy + scroll
-        val edge = ((abs(x1(y) / w - 0.5f) * 2f)).let { it * it }
-        val k = smooth(y0, y0 + 260 * d, y) * (0.4f + 0.6f * edge)
+        val edge = ((abs(x1(y) / w - 0.5f) * 2f)).let { it * it }.let { it * it }
+        val k = smooth(y0, y0 + 260 * d, y) * (0.25f + 0.75f * edge)
         i / 40f to Color.Black.copy(alpha = k.coerceIn(0f, 1f))
     }
     val mask = Brush.verticalGradient(*stops, startY = 0f, endY = h)
