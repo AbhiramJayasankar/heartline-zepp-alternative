@@ -50,10 +50,10 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /*
- * The scenes behind the top of each page. The tabs each open on fine lines in the manner of a contour map, about
- * something from their own world (the sun's warmth on Today, slow waves of sleep, a heart drawn in rings, the terrain on
- * Activity, rings round the watch), and every other page on a soft glow in its own colour. All are drawn in code from the theme's colours, so they suit every
- * theme, and fade into the page below.
+ * The scenes behind the top of each page. Today, Sleep, Heart and Watch open on light in space (a planet's rim at
+ * sunrise, bands of light under a star, two arcs meeting in a point, a halo round the watch), Activity on its contour
+ * map, and every other page on a soft glow in its own colour. All are drawn in code from the theme's colours, so they
+ * suit every theme, and fade into the page below.
  *
  * Kept light: the motion is slow, redrawn at most 30 times a second, only in the drawing step (no recomposition), only
  * while the scene is on screen, and not at all when the phone's animations are turned off.
@@ -64,26 +64,20 @@ val SkyRoom = 96.dp
 
 /** What a page opens on. */
 enum class Scene {
-    /** Today: fine lines round the sun, coloured by the hour (or one of the skies chosen in Look and units). */
+    /** Today: sunrise over a planet's rim, coloured by the hour (or one of the skies chosen in Look and units). */
     DAY,
-    /** Sleep: slow waves under a crescent moon and a few stars. */
+    /** Sleep: wide bands of light drifting under a star. */
     NIGHT,
-    /** Heart: a heart drawn in rings at the upper right, swelling a little on each beat. */
+    /** Heart: two arcs of light meeting at the upper right, where a star flares on each beat. */
     PULSE,
     /** Activity: contour lines, drifting slowly. */
     TERRAIN,
     /** Every other page: two soft glows in the page's colour. */
     GLOW,
-    /** Watch: rings round the watch, turning slowly. */
+    /** Watch: a halo round the watch, with a star travelling slowly round it. */
     WATCH,
 }
 
-
-/**
- * True to draw the tabs' light scenes (0.20.0); false keeps the 0.19 lines. Pictures turn it on while the new scenes are
- * being checked, so a build on its way to the phone keeps the old look until they're ready.
- */
-val LocalGlowScenes = staticCompositionLocalOf { false }
 
 /** The colour of the tab a page was opened from, so a page's glow matches where it belongs; null outside the tabs. */
 val LocalPageAccent = androidx.compose.runtime.compositionLocalOf<Color?> { null }
@@ -149,15 +143,11 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
     val style = LocalSceneStyle.current ?: look.style
     val pinnedHour = LocalSceneHour.current
     val inset = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
-    val glowOn = LocalGlowScenes.current
-    val sky = if (glowOn && LocalDaySky.current == null) DaySky.GLOW else daySky
     val tile = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.grain)
     val grain = remember(tile) { ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated)) }
     return this.onSizeChanged { height = it.height }.drawWithCache {
-        val glowing = glowOn && scene in setOf(Scene.NIGHT, Scene.PULSE, Scene.WATCH) || scene == Scene.DAY && sky == DaySky.GLOW
-        val lined = !glowing && (scene != Scene.DAY || sky == DaySky.LINES)
-        val drawn = if (lined && size.width >= 1f && size.height >= 1f) lineScene(scene, size.width, size.height, inset, focus) else null
-        val lineStars = if (drawn != null && scene == Scene.NIGHT) sleepStars(size.width, size.height, inset) else emptyList()
+        val glowing = scene == Scene.NIGHT || scene == Scene.PULSE || scene == Scene.WATCH || scene == Scene.DAY && daySky == DaySky.GLOW
+        val drawn = if (scene == Scene.DAY && daySky == DaySky.LINES && size.width >= 1f && size.height >= 1f) lineScene(scene, size.width, size.height, inset, focus) else null
         val contours = if (scene == Scene.TERRAIN) contourPaths(size.width, size.height, 24.dp.toPx()) else null
         val stylizer = if (style == SceneStyle.SMOOTH || size.width < 1f || size.height < 1f) null else Stylizer(style, size, 1.dp.toPx())
         // No grain on OLED Black, whose page stays black with its pixels off, as with the paper's own grain.
@@ -171,14 +161,9 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
                 Scene.PULSE -> drawHeartGlow(c, t, beats, inset, glowGrain)
                 Scene.WATCH -> drawWatchGlow(c, t, focus, glowGrain)
                 else -> Unit
-            } else if (drawn != null) when (scene) {
-                Scene.DAY -> drawTodayLines(c, t, hour, inset, drawn)
-                Scene.NIGHT -> drawSleepLines(c, t, inset, drawn, lineStars)
-                Scene.PULSE -> drawHeartLines(c, t, beats, inset, drawn)
-                Scene.WATCH -> drawWatchLines(c, t, drawn, focus)
-                else -> Unit
-            } else when (scene) {
-                Scene.DAY -> when (sky) {
+            } else if (drawn != null) drawTodayLines(c, t, hour, inset, drawn)
+            else when (scene) {
+                Scene.DAY -> when (daySky) {
                     DaySky.CLASSIC -> drawDay(c, t, hour)
                     DaySky.HORIZON -> drawHorizonSky(c, hour, t)
                     DaySky.RADIANT -> drawRadiantSky(c, hour, t)
@@ -254,7 +239,7 @@ private fun DrawScope.drawDay(c: Palette, t: Float, hour: Float) {
     drawCircle(body.copy(alpha = if (day) 0.95f else 0.7f), 6.dp.toPx(), at)
 }
 
-// Sleep, Heart and Watch, and Today's Lines sky, are drawn in LineScenes.kt.
+// Today, Sleep, Heart and Watch are drawn in GlowScenes.kt, and Today's Lines sky in LineScenes.kt.
 
 // ---- Activity ----
 

@@ -172,8 +172,8 @@ internal fun DrawScope.drawHeartGlow(c: Palette, t: Float, bpm: Int, top: Float,
         -70f to hex(0xFFFF3D5A, 0f), -24f to hex(0xFFFF4D4D, 0.34f), -8f to hex(0xFFFF7A59, 0.6f), -2f to hex(0xFFFFC2A8, 0.9f),
         0f to hex(0xFFFFFFFF, 1f), 4f to hex(0xFFFFD0E0, 0.65f), 20f to hex(0xFFC86BFF, 0.3f), 70f to hex(0xFF5B5BD6, 0.14f), 160f to hex(0xFF2A2C80, 0f),
     ) else listOf(
-        -70f to hex(0xFFE0303F, 0f), -24f to hex(0xFFE34646, 0.28f), -8f to hex(0xFFEE6A52, 0.5f), -2f to hex(0xFFF59A80, 0.7f),
-        0f to hex(0xFFFFFFFF, 0.9f), 4f to hex(0xFFF2A1C0, 0.5f), 20f to hex(0xFFB77AE8, 0.22f), 70f to hex(0xFF9A9AE6, 0.1f), 160f to hex(0xFFB0B0EA, 0f),
+        -70f to hex(0xFFE0303F, 0f), -24f to hex(0xFFE34646, 0.28f), -8f to hex(0xFFEE6A52, 0.5f), -2f to hex(0xFFF08A6E, 0.85f),
+        0f to hex(0xFFFFFFFF, 1f), 4f to hex(0xFFEC8FB4, 0.65f), 20f to hex(0xFFB77AE8, 0.3f), 70f to hex(0xFF9A9AE6, 0.1f), 160f to hex(0xFFB0B0EA, 0f),
     )
     lightLayer(c, top + 165 * d, grain) {
         val k = 0.9f + 0.1f * beat

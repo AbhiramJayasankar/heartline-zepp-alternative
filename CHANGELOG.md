@@ -2,6 +2,13 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.20.0 (2026-12-14)
+
+### Changed
+
+- **Today, Sleep, Heart and Watch open on light in space, with a soft film grain.** Today looks over a planet's rim at sunrise, with a star where the sun comes up, warm by day and violet by night. Sleep has wide bands of light drifting under a star, Heart two arcs of light that meet in a star that flares on each beat, and Watch a halo round the watch with a star travelling slowly round it. Layouts are unchanged, and every scene fades before the numbers. Activity keeps its map.
+- **Today's sky starts on Glow.** Lines, Hills, Sun rays, Clouds and Plain are still in Look and units.
+
 ## 0.19.0 (2026-12-14)
 
 ### Changed

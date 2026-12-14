@@ -8,9 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
-import dev.heartline.ui.components.LocalGlowScenes
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
@@ -83,7 +81,7 @@ class PageScreenshots(private val theme: ThemeMode) {
     @Test fun tabs() {
         val demo = demo()
         rule.mainClock.autoAdvance = false
-        rule.setContent { CompositionLocalProvider(LocalGlowScenes provides true) { HeartlineTheme(theme) { AppRoot(demo) } } }
+        rule.setContent { HeartlineTheme(theme) { AppRoot(demo) } }
         Tab.entries.forEachIndexed { i, tab ->
             // The tab's own click action, not a tap: a tap here only showed the press and left the old tab up.
             if (i > 0) rule.onNodeWithTag("tab-${tab.name}").performSemanticsAction(SemanticsActions.OnClick)
