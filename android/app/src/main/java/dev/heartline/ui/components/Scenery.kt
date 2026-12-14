@@ -57,6 +57,9 @@ import kotlin.math.sin
  * while the scene is on screen, and not at all when the phone's animations are turned off.
  */
 
+/** Extra room at the top of each tab, above its first line, so the scene shows before the content starts; inner pages get half. */
+val SkyRoom = 44.dp
+
 /** What a page opens on. */
 enum class Scene {
     /** Today: the sky at this hour, the sun (or moon) on its arc across the day. */
@@ -130,16 +133,17 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
     // Still frames chosen to look settled: the trace mid-sweep, the stars at varied brightness.
     val clock = rememberSceneClock(motion && onScreen, still = 2.4f)
     val beats = (bpm ?: 62).coerceIn(35, 190)
-    val context = LocalContext.current
     val look = rememberTodayLook()
     val daySky = LocalDaySky.current ?: look.sky
+    val style = LocalSceneStyle.current ?: look.style
     val pinnedHour = LocalSceneHour.current
     return this.onSizeChanged { height = it.height }.drawWithCache {
         val stars = if (scene == Scene.NIGHT) starField(size.width, size.height) else emptyList()
         val contours = if (scene == Scene.TERRAIN) contourPaths(size.width, size.height, 24.dp.toPx()) else null
+        val stylizer = if (style == SceneStyle.SMOOTH || size.width < 1f || size.height < 1f) null else Stylizer(style, size, 1.dp.toPx())
         onDrawBehind {
             val t = clock.floatValue
-            when (scene) {
+            val drawScene: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = { when (scene) {
                 Scene.DAY -> {
                     val hour = pinnedHour ?: LocalTime.now().let { it.hour + it.minute / 60f }
                     when (daySky) {
@@ -153,7 +157,8 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
                 Scene.PULSE -> drawPulse(c, t, beats)
                 Scene.TERRAIN -> drawTerrain(c, t, contours!!)
                 Scene.GLOW -> drawGlow(c, t, tint)
-            }
+            } }
+            if (stylizer == null) drawScene() else stylizer.draw(this, c.paper, c.isDark, drawScene)
         }
     }
 }

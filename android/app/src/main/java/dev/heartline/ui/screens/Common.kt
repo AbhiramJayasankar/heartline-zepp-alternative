@@ -121,6 +121,8 @@ fun Screen(
         // The page's top block, status bar included, over a soft glow in the page's colour.
         Column(Modifier.fillMaxWidth().scenery(Scene.GLOW, accent)) {
         if (!LocalStatusBarCovered.current) Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+        // Room for the page's glow to show above the title.
+        Spacer(Modifier.height(dev.heartline.ui.components.SkyRoom / 2))
         if (title != null || onBack != null) {
             Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 6.dp else Gutter, end = Gutter, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) {

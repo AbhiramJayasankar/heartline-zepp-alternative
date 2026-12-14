@@ -81,7 +81,7 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
 
     ScrollPage {
         // ---- Live ----
-        Column(Modifier.fillMaxWidth().scenery(Scene.PULSE, bpm = hr.bpm.takeIf { hr.streaming }).statusBarsPadding().padding(horizontal = Gutter).padding(top = 22.dp, bottom = 18.dp)) {
+        Column(Modifier.fillMaxWidth().scenery(Scene.PULSE, bpm = hr.bpm.takeIf { hr.streaming }).statusBarsPadding().padding(horizontal = Gutter).padding(top = 22.dp + dev.heartline.ui.components.SkyRoom, bottom = 18.dp)) {
             Text("Heart", style = HL.type.title.copy(fontSize = 42.sp, lineHeight = 44.sp), color = c.ink, modifier = Modifier.semantics { heading() })
             Gap(6)
             val todayDay by remember { controller.healthDay(LocalDate.now()) }.collectAsState(initial = null)

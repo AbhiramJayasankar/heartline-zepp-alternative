@@ -1,6 +1,7 @@
 package dev.heartline.ui.screens
 
 import dev.heartline.ui.components.Scene
+import dev.heartline.ui.components.SkyRoom
 import dev.heartline.ui.components.rememberTodayLook
 import dev.heartline.ui.components.scenery
 import androidx.compose.foundation.background
@@ -112,7 +113,7 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
 
     ScrollPage {
         // ---- Readiness hero ----
-        Column(Modifier.fillMaxWidth().scenery(Scene.DAY).statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp, bottom = 22.dp)) {
+        Column(Modifier.fillMaxWidth().scenery(Scene.DAY).statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp + SkyRoom, bottom = 22.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 ConnectionChip(conn, Modifier.weight(1f))
                 battery?.let { BatteryGlyph(it.level, it.charging) }
@@ -123,7 +124,8 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
             val readyColor = when { ready == null -> c.inkSoft; ready >= 70 -> c.ok; ready < 45 -> c.pulse; else -> c.ink }
             val readyDescription = if (ready == null) "Readiness not yet available" else "${t.readinessLabel} $ready out of 100, ${readinessWord(ready)}"
             val look = rememberTodayLook()
-            if (LocalReadinessDial.current ?: look.dial) {
+            val onDial = LocalReadinessDial.current ?: look.dial
+            if (onDial) {
                 ReadinessDial(ready, t?.readinessLabel ?: "Readiness",
                     Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 6.dp).clip(RoundedCornerShape(28.dp))
                         .clickable(onClickLabel = "How readiness is worked out", role = androidx.compose.ui.semantics.Role.Button) { nav.push(Route.Readiness()) }
@@ -137,14 +139,14 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
                     Text((t?.readinessLabel ?: "Readiness") + " · of 100 ›", style = HL.type.small, color = c.inkSoft)
                 }
             }
-            // What to do today and the three drivers, on a frosted sheet so they read over the hills.
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            // What to do today and the three drivers; with the dial they sit on a frosted sheet below it.
+            Column(if (!onDial) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
                 .background(c.paper.copy(alpha = if (c.isDark) 0.58f else 0.64f))
                 .border(1.dp, Color.White.copy(alpha = if (c.isDark) 0.07f else 0.5f), RoundedCornerShape(22.dp))
                 .padding(horizontal = 16.dp, vertical = 14.dp)) {
             Text(t?.recommendation ?: "Wear the watch tonight and take a heart check in the morning; readiness learns your baseline from both.",
                 style = HL.type.body.copy(fontSize = 17.sp, lineHeight = 25.sp), color = c.ink)
-            Gap(14)
+            Gap(if (onDial) 14 else 18)
             // The three drivers, each with a meter.
             val sleepScore = t?.sleepScore?.toDouble()?.let { it to date } ?: trends.latestOf("sleep_score")
             val strain = t?.strain?.let { it to date } ?: trends.latestOf("strain")

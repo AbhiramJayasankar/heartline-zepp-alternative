@@ -523,7 +523,7 @@ fun PreferencesScreen(controller: HeartlineController, nav: Navigator) {
     }
 }
 
-/** How the top of Today looks: its sky and whether readiness shows on the dial. Kept on the phone, apart from the watch settings. */
+/** How the backgrounds look: Today's sky, the drawing style for every page, and whether readiness shows on the dial. Kept on the phone, apart from the watch settings. */
 @Composable
 internal fun TodayLookOptions() {
     val context = LocalContext.current
@@ -534,6 +534,14 @@ internal fun TodayLookOptions() {
         listOf(DaySky.HORIZON to "Hills", DaySky.RADIANT to "Sun rays", DaySky.CLOUDS to "Clouds", DaySky.CLASSIC to "Plain"),
         look.sky,
         { look.setSky(context, it) },
+    )
+    Gap(18)
+    Text("Background style", style = HL.type.label, color = HL.colors.inkSoft)
+    Gap(6)
+    Segmented(
+        listOf(dev.heartline.ui.components.SceneStyle.SMOOTH to "Smooth", dev.heartline.ui.components.SceneStyle.DITHER to "Dithered", dev.heartline.ui.components.SceneStyle.ASCII to "ASCII"),
+        look.style,
+        { look.setStyle(context, it) },
     )
     Gap(8)
     val dial = look.dial

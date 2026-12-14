@@ -30,12 +30,14 @@ import kotlin.math.sin
  */
 enum class DaySky { CLASSIC, HORIZON, RADIANT, CLOUDS }
 
-/** The Today look chosen in Preferences, kept on the phone in its own small file. */
+/** How the backgrounds look, chosen in Look and units (Today's sky, the readiness dial, the drawing style), kept on the phone in its own small file. */
 object TodayLook {
     private const val FILE = "heartline_look"
     var sky by mutableStateOf(DaySky.HORIZON)
         private set
-    var dial by mutableStateOf(true)
+    var dial by mutableStateOf(false)
+        private set
+    var style by mutableStateOf(SceneStyle.SMOOTH)
         private set
     private var loaded = false
 
@@ -44,12 +46,18 @@ object TodayLook {
         loaded = true
         val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         sky = runCatching { DaySky.valueOf(p.getString("sky", null) ?: DaySky.HORIZON.name) }.getOrDefault(DaySky.HORIZON)
-        dial = p.getBoolean("dial", true)
+        dial = p.getBoolean("dial", false)
+        style = runCatching { SceneStyle.valueOf(p.getString("style", null) ?: SceneStyle.SMOOTH.name) }.getOrDefault(SceneStyle.SMOOTH)
     }
 
     fun setSky(context: Context, value: DaySky) {
         sky = value
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("sky", value.name).apply()
+    }
+
+    fun setStyle(context: Context, value: SceneStyle) {
+        style = value
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("style", value.name).apply()
     }
 
     fun setDial(context: Context, value: Boolean) {

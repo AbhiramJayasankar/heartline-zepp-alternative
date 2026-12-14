@@ -79,7 +79,7 @@ class TodayHeroScreenshots(private val theme: ThemeMode) {
             HeartlineTheme(theme) {
                 if (which == hours.size) {
                     Box(Modifier.fillMaxSize().background(HL.colors.paper)) { Column(Modifier.padding(20.dp)) { TodayLookOptions() } }
-                } else CompositionLocalProvider(LocalDaySky provides DaySky.HORIZON, LocalReadinessDial provides true, LocalSceneHour provides hours[which].second) {
+                } else CompositionLocalProvider(LocalDaySky provides DaySky.HORIZON, LocalReadinessDial provides false, LocalSceneHour provides hours[which].second) {
                     Box(Modifier.fillMaxSize().background(HL.colors.paper)) { OverviewScreen(demo, Navigator()) {} }
                 }
             }
