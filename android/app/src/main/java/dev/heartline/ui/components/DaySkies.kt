@@ -37,7 +37,7 @@ object TodayLook {
         private set
     var dial by mutableStateOf(false)
         private set
-    var style by mutableStateOf(SceneStyle.SMOOTH)
+    var style by mutableStateOf(SceneStyle.DITHER)
         private set
     private var loaded = false
 
@@ -47,7 +47,7 @@ object TodayLook {
         val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         sky = runCatching { DaySky.valueOf(p.getString("sky", null) ?: DaySky.HORIZON.name) }.getOrDefault(DaySky.HORIZON)
         dial = p.getBoolean("dial", false)
-        style = runCatching { SceneStyle.valueOf(p.getString("style", null) ?: SceneStyle.SMOOTH.name) }.getOrDefault(SceneStyle.SMOOTH)
+        style = runCatching { SceneStyle.valueOf(p.getString("style", null) ?: SceneStyle.DITHER.name) }.getOrDefault(SceneStyle.DITHER)
     }
 
     fun setSky(context: Context, value: DaySky) {

@@ -2,11 +2,11 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
-## Unreleased
+## 0.18.0 (2026-12-14)
 
 ### Changed
 
-- **Today opens on a landscape.** Rolling hills in four layers under the sky at this hour: stars and a crescent moon at night, the sun rising behind the hills with its glow, slow light rays when it's low, lit ridges and mist in the valleys. Readiness keeps its big number, and every page leaves more room for its scene at the top. Look and units lets you pick another sky (sun rays, clouds, or the plain one), draw the scenes dithered or as ASCII characters instead of smooth, and show readiness on a dial with its four bands instead of the number.
+- **Today opens on a landscape.** Rolling hills in four layers under the sky at this hour: stars and a crescent moon at night, the sun rising behind the hills with its glow, slow light rays when it's low, lit ridges and mist in the valleys. Readiness keeps its big number, and every page leaves more room for its scene at the top. Look and units lets you pick another sky (sun rays, clouds, or the plain one), draw the scenes smooth or as ASCII characters instead of the fine dither they now start in, and show readiness on a dial with its four bands instead of the number.
 - **Every page has a new look.** Each other tab opens on a scene from its own world: Sleep on a night sky with a crescent moon and slowly twinkling stars, Heart on ECG paper with a trace sweeping across it at your live heart rate, and Activity on a slowly drifting contour map. Every other page opens on a soft glow in the colour of the tab it belongs to. All of them are drawn from the theme's own colours, so they suit every theme, and fade into the page below.
 - **Cards are lit from above** by a fine edge instead of sitting flat, the Today tiles carry a soft light in their own colour, meters and rings shade toward their end, and the page has a fine paper grain (not on OLED Black, which stays black).
 - **The tab bar marks each tab in its own colour**: amber for Today, indigo for Sleep, red for Heart, green for Activity and blue for Watch.
@@ -14,6 +14,10 @@ Every Heartline release, newest first. Each entry is also the release's notes on
 
 ### Added
 
+- **A face editor on the Watch faces page.** Weave (digits or hands) and Cyber faces with live previews that move like the watch: pick the colours, how many complications and where they sit, and what each one shows. Each face keeps its own place on the watch, so sending it again replaces it.
+- **The always-on screen is set up the same way**: digits or hands, their colour and brightness, solid or outlined digits, the dashes faintly behind, and the complications with their own colour.
+- **Telemetry faces** in cyborg, lime and coral: digits, pulse and step rings, weekday, battery, date, sunrise, temperature and calories.
+- **Naps count in the sleep totals**: the two-week averages, the days that reached 7 hours, a 7-day sleep balance and a per-day bar chart with naps stacked on the night. A long or late nap gets a note that it can push the night back.
 - **A colour for the always-on screen's complications.** On a face's Always-on tab, with complications shown, "One colour" gives every complication the colour you pick on the spectrum, with a "Match the time" shortcut; "Each its own" keeps the face's colours. The colour goes to the watch with the face.
 
 ## 0.17.0 (2026-12-09)
