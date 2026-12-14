@@ -63,6 +63,13 @@ class BackgroundStyleScreenshots(private val theme: ThemeMode) {
 
     @After fun stop() = scope.cancel()
 
+    private fun settle() {
+        Snapshot.sendApplyNotifications()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+    }
+
     private fun shot(name: String) {
         Snapshot.sendApplyNotifications()
         rule.waitForIdle()
@@ -90,6 +97,7 @@ class BackgroundStyleScreenshots(private val theme: ThemeMode) {
         }
         SceneStyle.entries.forEachIndexed { i, s ->
             rule.runOnIdle { style = s }
+            settle()
             val tag = "${i + 1}-${s.name.lowercase()}"
             tab(Tab.TODAY); shot("$tag-a-today")
             tab(Tab.SLEEP); shot("$tag-b-sleep")
@@ -99,6 +107,7 @@ class BackgroundStyleScreenshots(private val theme: ThemeMode) {
             rule.runOnIdle { nav.push(Route.Readiness()) }
             shot("$tag-e-inner")
             rule.runOnIdle { nav.pop() }
+            settle()
         }
     }
 }
