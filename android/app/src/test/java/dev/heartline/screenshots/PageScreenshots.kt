@@ -94,7 +94,7 @@ class PageScreenshots(private val theme: ThemeMode) {
     @Test fun alwaysOnEditor() {
         val demo = demo()
         // Complications shown on the always-on screen, in one colour, so the new picker is open.
-        demo.faceDesigns.update { all -> all.mapValues { (_, d) -> d.copy(aod = d.aod.copy(complications = true, complicationColour = 0x7FD1FF)) } }
+        demo.faceDesigns.update { all -> all.mapValues { (_, d) -> d.copy(aod = d.aod.copy(complications = true, complicationColour = 0xFF7FD1FF.toInt())) } }
         rule.mainClock.autoAdvance = false
         rule.setContent { HeartlineTheme(theme) { WatchFaceEditScreen(demo, Navigator(), FaceStyle.entries.first().key) } }
         rule.onAllNodesWithText("Always-on").onFirst().performSemanticsAction(SemanticsActions.OnClick)
@@ -111,7 +111,7 @@ class PageScreenshots(private val theme: ThemeMode) {
     @Config(qualifiers = "w412dp-h1500dp-xhdpi")
     @Test fun alwaysOnEachColour() {
         val demo = demo()
-        val tints = listOf(0xFF7A59, 0x7FD1FF, 0x9BE15D, 0xF5C542, 0xC08CFF, 0xFF6FA8)
+        val tints = listOf(0xFFFF7A59, 0xFF7FD1FF, 0xFF9BE15D, 0xFFF5C542, 0xFFC08CFF, 0xFFFF6FA8).map { it.toInt() }
         demo.faceDesigns.update { all -> all.mapValues { (_, d) ->
             val slots = d.slots.entries.mapIndexed { i, (k, v) -> k to v.copy(colour = tints[i % tints.size]) }.toMap()
             d.copy(aod = d.aod.copy(complications = true, own = true, sides = d.sides, pills = d.pills, slots = slots, complicationColour = null))
