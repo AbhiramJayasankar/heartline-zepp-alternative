@@ -2,6 +2,12 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.24.1 (2026-12-15)
+
+### Fixed
+
+- **The Watch page's lines stay behind the watch.** They showed through the strap where it fades out and round the case's edge. They're grey now too, so the only colour is the little the watch face lets onto the page.
+
 ## 0.24.0 (2026-12-15)
 
 ### Changed

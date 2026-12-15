@@ -1,6 +1,9 @@
 package dev.heartline.ui.components
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -26,7 +29,7 @@ import kotlin.math.sin
  * The tabs' scenes drawn as fine lines, in the manner of Activity's contour map: a light wash of the tab's colour, one
  * soft glow, and 1 dp lines that fade out downward. Each tab has its own subject: lines curling into rings round the
  * sun on Today, slow waves of sleep under the moon, a heartbeat running through the lines on Heart, and a few calm
- * waves behind the watch on Watch. They're still pictures, drawn once for each size.
+ * grey waves behind the watch on Watch. They're still pictures, drawn once for each size.
  * Every set of lines fades out before the page's big number, so nothing behind it crosses a number or a control.
  */
 
@@ -199,13 +202,33 @@ internal fun DrawScope.drawHeartLines(c: Palette, t: Float, bpm: Int, top: Float
 }
 
 internal fun DrawScope.drawWatchLines(c: Palette, t: Float, contours: LineSet, focus: Rect?) {
-    wash(c, c.oxygen, 0.5f)
+    // In grey, not the page's colour: the watch face lets a little of its own colour onto the page, and that's the
+    // only colour here.
+    val tone = c.ink
+    wash(c, c.inkSoft, 0.35f)
     val box = focus ?: Rect(0f, 0f, size.width, size.height * 0.5f)
     val centre = box.center
     val r = max(box.width, box.height) * 0.85f
-    glow(c.oxygen, centre, r, if (c.isDark) 0.16f else 0.12f)
-    // The lines show most just behind the watch and fade out away from it, so the watch sits on them.
-    val a = (if (c.isDark) 0.40f else 0.30f) * 0.85f
-    val fade = Brush.radialGradient(0f to c.oxygen.copy(alpha = a), 0.55f to c.oxygen.copy(alpha = a * 0.6f), 1f to Color.Transparent, center = centre, radius = r)
+    val a = if (c.isDark) 0.22f else 0.20f
+    val fade = Brush.radialGradient(0f to tone.copy(alpha = a), 0.55f to tone.copy(alpha = a * 0.6f), 1f to Color.Transparent, center = centre, radius = r)
+    // The lines go into a layer of their own, and the watch's outline is cut out of it, so none show through the
+    // picture: its strap is see-through where it fades out at both ends, and the case's edge is soft.
+    drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint())
     drawPath(contours.lines, fade, style = Stroke(1.dp.toPx()))
+    if (focus != null) {
+        // The case circle (Hub.kt's BODY_* figures), a little wider, and a column for the strap and lugs that softens
+        // away past the picture's top and bottom edges.
+        val caseR = 0.41161f * box.width
+        val at = Offset(box.left + 0.50048f * box.width, box.top + 0.50045f * box.height)
+        drawCircle(Color.Black, caseR * 1.04f, at, blendMode = BlendMode.DstOut)
+        val sw = box.width * 0.56f
+        val soft = 28.dp.toPx()
+        val col = Rect(at.x - sw / 2, box.top - soft, at.x + sw / 2, box.bottom + soft)
+        val ends = Brush.verticalGradient(
+            0f to Color.Transparent, soft / col.height to Color.Black, 1f - soft / col.height to Color.Black, 1f to Color.Transparent,
+            startY = col.top, endY = col.bottom,
+        )
+        drawRoundRect(ends, col.topLeft, col.size, CornerRadius(sw * 0.18f), blendMode = BlendMode.DstOut)
+    }
+    drawContext.canvas.restore()
 }
