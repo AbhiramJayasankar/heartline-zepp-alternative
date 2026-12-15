@@ -8,15 +8,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.heartline.ui.theme.Palette
 import kotlin.math.PI
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -26,8 +23,9 @@ import kotlin.math.sin
 
 /*
  * The tabs' scenes drawn as fine lines, in the manner of Activity's contour map: a light wash of the tab's colour, one
- * soft glow, and 1 dp lines that fade out downward and drift slowly. Each tab has its own subject: the sun's warmth on
- * Today, slow waves of sleep under the moon, a heart drawn in rings on Heart, and rings round the watch on Watch.
+ * soft glow, and 1 dp lines that fade out downward. Each tab has its own subject: lines curling into rings round the
+ * sun on Today, slow waves of sleep under the moon, a heartbeat running through the lines on Heart, and lines flowing
+ * round the watch on Watch. They're still pictures, drawn once for each size.
  * Every set of lines fades out before the page's big number, so nothing behind it crosses a number or a control.
  */
 
@@ -85,13 +83,14 @@ internal fun Density.lineScene(scene: Scene, w: Float, h: Float, top: Float, foc
     val margin = 24.dp.toPx()
     val reach = lineReach(scene, h, top)
     return when (scene) {
-        // The sun's warmth: rings round the sun at the upper right that open out into broad curves across the sky.
+        // The sun's pull: level lines across the sky that curl into rings round the sun at the upper right.
         Scene.DAY -> {
-            val sx = w * 0.80f; val sy = top + 62 * d
-            lineGrid(w, reach, margin, 6f, List(9) { 0.15f + it * 0.23f }) { x, y ->
-                val u = x / (412 * d); val v = y / (340 * d)
-                val r = hypot(x - sx, y - sy) / d
-                2.2f * exp(-(r / 150f).pow(1.4f)) + 0.35f * sin(u * 4.1f + v * 2.3f + 0.4f) + 0.25f * cos(u * 2.2f - v * 3.4f)
+            val sx = w * 0.80f / d
+            val levels = generateSequence(-40f) { it + 15f }.takeWhile { it < reach / d + 200f }.toList()
+            lineGrid(w, reach, margin, 4f, levels) { x, y ->
+                val X = x / d; val Y = (y - top) / d
+                val r = hypot(X - sx, Y - 62f)
+                Y + 150f * exp(-(r / 70f) * (r / 70f)) + 8f * sin(X / 95f + 0.5f * sin(Y / 80f))
             }
         }
         // Slow waves, as calm as breathing in deep sleep.
@@ -102,63 +101,33 @@ internal fun Density.lineScene(scene: Scene, w: Float, h: Float, top: Float, foc
                 Y + 16f * sin(X / 70f + 0.8f * sin(Y / 90f)) + 7f * sin(X / 31f - Y / 53f + 1f)
             }
         }
-        // A heart at the upper right, drawn again and again a little larger each time, rounding out as it grows.
+        // A heartbeat running through the lines: each carries one beat, a little further along than the line above.
         Scene.PULSE -> {
-            val cx = w * 0.82f; val cy = top + 66 * d
-            val levels = generateSequence(0f) { it + 27f }.takeWhile { it < 900f }.toList()
-            lineGrid(w, reach, margin, 5f, levels) { x, y ->
-                val u0 = (x - cx) / d; val v0 = -(y - cy) / d
-                val rot = -0.25f
-                val u = cos(rot) * u0 - sin(rot) * v0; val v = sin(rot) * u0 + cos(rot) * v0
-                hypot(u, v) - 2.4f * heartRadius(atan2(v, u)) + 3f * sin(x / d / 60f + y / d / 80f)
+            val wd = w / d
+            val levels = generateSequence(-40f) { it + 16f }.takeWhile { it < reach / d + 60f }.toList()
+            lineGrid(w, reach, margin, 4f, levels) { x, y ->
+                val X = x / d; val Y = (y - top) / d
+                val u = X - (0.72f * wd + (Y - 60f) * 0.5f)
+                val beat = exp(-(u / 14f) * (u / 14f)) - 0.38f * exp(-((u - 29f) / 12.6f).pow(2)) - 0.18f * exp(-((u + 28f) / 9.8f).pow(2))
+                Y - 26f * exp(-maxOf(Y, 0f) / 300f) * beat + 4f * sin(X / 90f)
             }
         }
-        // Rings round the watch, faintly scalloped like a guilloché dial, from just outside the case outward.
+        // Lines flowing round the watch, as a stream flows round a stone.
         Scene.WATCH -> {
             val box = focus ?: Rect(0f, 0f, w, h)
-            val c = box.center
-            val start = min(box.width, box.height) / d * 0.46f
-            val levels = generateSequence(start) { it + 24f }.takeWhile { it < start + 420f }.toList()
-            // A square round the watch reaching past every corner, so the turning rings never show an edge.
-            val big = maxOf(hypot(c.x, c.y), hypot(w - c.x, c.y), hypot(c.x, h - c.y), hypot(w - c.x, h - c.y)) + margin
-            val n = (2 * big / (6 * d)).toInt().coerceIn(16, 200)
-            traceContours(c.x - big, c.y - big, 2 * big, 2 * big, n, n, levels, null, 0f) { x, y ->
-                val r = hypot(x - c.x, y - c.y) / d
-                r + 3f * sin(12f * atan2(y - c.y, x - c.x)) * ((r - start) / 60f).coerceIn(0f, 1f)
+            val cx = box.center.x / d; val cy = box.center.y / d
+            // Just outside the case (see Hub.kt), whose radius is 0.41161 of the watch picture's width.
+            val rr = 0.41161f * box.width / d * 1.05f
+            val levels = generateSequence(-((cy + 60f) / 18f).toInt() * 18f + 9f) { it + 18f }.takeWhile { it < reach / d + 120f - cy }.toList()
+            lineGrid(w, reach, margin, 5f, levels) { x, y ->
+                val X = x / d; val Y = y / d
+                val dx = X - cx; val dy = Y - cy
+                val r2 = dx * dx + dy * dy
+                (if (r2 > rr * rr) dy * (1f - rr * rr / r2) else 0f) + 5f * sin(X / 60f)
             }
         }
         else -> null
     }
-}
-
-/** The heart's outline (the classic parametric heart), as its distance from a point just above its middle at each angle, softened a little. */
-private val heartTable: FloatArray by lazy {
-    val n = 360
-    val raw = FloatArray(n) { -1f }
-    // Walk the curve finely and keep the farthest point in each degree.
-    val steps = 4000
-    for (s in 0 until steps) {
-        val t = s * 2.0 * PI / steps
-        val hx = 16 * sin(t).pow(3)
-        val hy = 13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t) - 1.5
-        val a = ((atan2(hy, hx) + PI) / (2 * PI) * n).toInt().coerceIn(0, n - 1)
-        raw[a] = maxOf(raw[a], hypot(hx, hy).toFloat())
-    }
-    // Fill any empty degree from its neighbours, then soften toward the mean so the cleft doesn't pinch.
-    for (i in 0 until n) if (raw[i] < 0) {
-        var k = 1
-        while (raw[(i + k) % n] < 0 && raw[(i - k + n) % n] < 0) k++
-        raw[i] = maxOf(raw[(i + k) % n], raw[(i - k + n) % n])
-    }
-    val mean = raw.average().toFloat()
-    FloatArray(n) { 0.75f * raw[it] + 0.25f * mean }
-}
-
-private fun heartRadius(angle: Float): Float {
-    val n = heartTable.size
-    val f = ((angle + PI.toFloat()) / (2 * PI.toFloat()) * n)
-    val i = f.toInt().mod(n); val k = f - f.toInt()
-    return heartTable[i] * (1 - k) + heartTable[(i + 1) % n] * k
 }
 
 /** How much a scene's colour shows against the page: more on dark themes, where it glows. */
@@ -194,9 +163,11 @@ internal fun DrawScope.drawTodayLines(c: Palette, t: Float, hour: Float, top: Fl
     val night = nightness(hour)
     val tone = lerp(c.warn, if (c.isDark) c.stageRem else c.stageDeep, night)
     wash(c, lerp(c.warn, c.stageDeep, night), 0.75f)
-    val sun = Offset(size.width * 0.80f, top + 62.dp.toPx())
-    glow(tone, sun, min(size.width * 0.5f, 180.dp.toPx()), if (c.isDark) 0.20f else 0.16f)
-    lines(c, contours, tone, lineReach(Scene.DAY, size.height, top), t)
+    // The glow sits in the middle of the rings, a little below where the lines are pulled from.
+    val sun = Offset(size.width * 0.80f, top + 86.dp.toPx())
+    glow(tone, sun, min(size.width * 0.4f, 120.dp.toPx()), if (c.isDark) 0.26f else 0.2f)
+    glow(tone, sun, 14.dp.toPx(), if (c.isDark) 0.55f else 0.4f)
+    lines(c, contours, tone, lineReach(Scene.DAY, size.height, top), t, drift = false)
 }
 
 internal fun DrawScope.drawSleepLines(c: Palette, t: Float, top: Float, contours: LineSet, stars: List<Offset>) {
@@ -226,18 +197,13 @@ internal fun Density.sleepStars(w: Float, h: Float, top: Float): List<Offset> {
 
 internal fun DrawScope.drawHeartLines(c: Palette, t: Float, bpm: Int, top: Float, contours: LineSet) {
     wash(c, c.pulse, 0.8f)
-    val at = Offset(size.width * 0.82f, top + 66.dp.toPx())
-    // The heart breathes with the beat: a quick swell on each beat that settles over the rest of it.
-    val phase = (t * bpm / 60f) % 1f
-    val swell = exp(-phase * 7f)
-    glow(c.pulse, at, min(size.width * 0.45f, 160.dp.toPx()) * (1f + 0.05f * swell), if (c.isDark) 0.24f else 0.18f)
-    scale(1f + 0.012f * swell, at) { lines(c, contours, c.pulse, lineReach(Scene.PULSE, size.height, top), t, drift = false) }
+    glow(c.pulse, Offset(size.width * 0.80f, top + 70.dp.toPx()), min(size.width * 0.45f, 160.dp.toPx()), if (c.isDark) 0.22f else 0.16f)
+    lines(c, contours, c.pulse, lineReach(Scene.PULSE, size.height, top), t, drift = false)
 }
 
 internal fun DrawScope.drawWatchLines(c: Palette, t: Float, contours: LineSet, focus: Rect?) {
     wash(c, c.oxygen, 0.6f)
     val centre = focus?.center ?: Offset(size.width / 2, size.height / 2)
     glow(c.oxygen, centre, min(size.width * 0.6f, size.height * 0.6f), if (c.isDark) 0.16f else 0.12f)
-    // The rings turn very slowly, a full turn in about ten minutes.
-    rotate(t * 0.6f, centre) { lines(c, contours, c.oxygen, size.height * 0.98f, t, drift = false, k = 0.8f) }
+    lines(c, contours, c.oxygen, size.height * 0.98f, t, drift = false, k = 0.85f)
 }

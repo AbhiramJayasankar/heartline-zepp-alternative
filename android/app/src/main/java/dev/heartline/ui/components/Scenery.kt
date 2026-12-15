@@ -51,12 +51,11 @@ import kotlin.math.sin
 
 /*
  * The scenes behind the top of each page. The tabs each open on fine lines in the manner of a contour map, about
- * something from their own world (the sun's warmth on Today, slow waves of sleep, a heart drawn in rings, the terrain on
- * Activity, rings round the watch), and every other page on a soft glow in its own colour. All are drawn in code from the theme's colours, so they suit every
- * theme, and fade into the page below.
+ * something from their own world (lines curling round the sun on Today, slow waves of sleep, a heartbeat running through
+ * the lines on Heart, the terrain on Activity, lines flowing round the watch), and every other page on a soft glow in its
+ * own colour. All are drawn in code from the theme's colours, so they suit every theme, and fade into the page below.
  *
- * Kept light: the motion is slow, redrawn at most 30 times a second, only in the drawing step (no recomposition), only
- * while the scene is on screen, and not at all when the phone's animations are turned off.
+ * Kept light: they're still pictures, drawn once for each size and theme, so nothing redraws while the page scrolls.
  */
 
 /** Extra room at the top of each tab, above its first line, so the scene shows before the content starts; inner pages get half. */
@@ -131,19 +130,15 @@ fun rememberTodayLook(): TodayLook {
 @Composable
 fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = null, focus: Rect? = null): Modifier {
     val c = HL.colors
-    val motion = rememberMotionAllowed()
-    val scroll = LocalPageScroll.current
-    var height by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val onScreen by remember(scroll) { derivedStateOf { scroll == null || scroll.value < height } }
-    // Still frames chosen to look settled: the trace mid-sweep, the stars at varied brightness.
-    val clock = rememberSceneClock(motion && onScreen, still = 2.4f)
+    // Still pictures, each drawn once at a moment chosen to look settled: nothing redraws while scrolling.
+    val clock = rememberSceneClock(false, still = 2.4f)
     val beats = (bpm ?: 62).coerceIn(35, 190)
     val look = rememberTodayLook()
     val daySky = LocalDaySky.current ?: look.sky
     val style = LocalSceneStyle.current ?: look.style
     val pinnedHour = LocalSceneHour.current
     val inset = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
-    return this.onSizeChanged { height = it.height }.drawWithCache {
+    return this.drawWithCache {
         val lined = scene != Scene.DAY || daySky == DaySky.LINES
         val drawn = if (lined && size.width >= 1f && size.height >= 1f) lineScene(scene, size.width, size.height, inset, focus) else null
         val lineStars = if (drawn != null && scene == Scene.NIGHT) sleepStars(size.width, size.height, inset) else emptyList()

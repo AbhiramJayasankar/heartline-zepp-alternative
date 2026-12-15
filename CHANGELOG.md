@@ -2,6 +2,13 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.23.0 (2026-12-15)
+
+### Changed
+
+- **The backgrounds hold still.** Every page's scene is a still picture now, drawn once, so nothing redraws while you scroll.
+- **New line scenes on Today, Heart and Watch**, in the style of Sleep and Activity. On Today the lines across the sky curl into rings round the sun, on Heart a heartbeat runs through the lines, a little further along on each one, and on Watch the lines flow round the watch like a stream round a stone. Sleep and Activity keep theirs.
+
 ## 0.22.0 (2026-12-15)
 
 ### Changed
