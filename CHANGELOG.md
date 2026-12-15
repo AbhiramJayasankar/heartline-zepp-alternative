@@ -2,6 +2,13 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.22.0 (2026-12-15)
+
+### Changed
+
+- **Back to the 0.19.0 line backgrounds on Today, Sleep, Heart and Watch**, in Activity's style. The light scenes of 0.20.0 and 0.21.0 made scrolling lag, so they're gone, along with the extra room at the top of the tabs and the Glow sky.
+- **The backgrounds redraw at about 20 frames a second instead of 30.** They move slowly, so it looks the same and leaves more for scrolling.
+
 ## 0.21.0 (2026-12-15)
 
 ### Changed

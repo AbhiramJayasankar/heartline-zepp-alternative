@@ -1,7 +1,7 @@
 package dev.heartline.ui.screens
 
 import dev.heartline.ui.components.Scene
-import dev.heartline.ui.components.tabRoom
+import dev.heartline.ui.components.SkyRoom
 import dev.heartline.ui.components.rememberTodayLook
 import dev.heartline.ui.components.scenery
 import androidx.compose.foundation.background
@@ -111,9 +111,9 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
     val goal = stepGoal(controller)
     val t = today
 
-    ScrollPage(trail = Scene.DAY, trailStart = 230.dp) {
+    ScrollPage {
         // ---- Readiness hero ----
-        Column(Modifier.fillMaxWidth().scenery(Scene.DAY).statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp + tabRoom(), bottom = 22.dp)) {
+        Column(Modifier.fillMaxWidth().scenery(Scene.DAY).statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp + SkyRoom, bottom = 22.dp)) {
             // Small lines over the sky are a step stronger than usual so they stay readable over the sun.
             val onSky = c.ink.copy(alpha = 0.8f)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

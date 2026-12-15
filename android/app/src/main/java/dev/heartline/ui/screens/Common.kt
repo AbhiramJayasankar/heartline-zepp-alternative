@@ -1,6 +1,5 @@
 package dev.heartline.ui.screens
 
-import dev.heartline.ui.components.pageTrail
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -77,13 +76,7 @@ val LocalPageRefresh = androidx.compose.runtime.compositionLocalOf<PageRefresh?>
 private val leftAt = java.util.WeakHashMap<ScrollState, Int>()
 
 @Composable
-fun ScrollPage(
-    state: ScrollState = LocalTabScroll.current ?: rememberScrollState(),
-    /** A tab's scene, to carry on down the page behind the cards, starting [trailStart] below the status bar. */
-    trail: Scene? = null,
-    trailStart: androidx.compose.ui.unit.Dp = 300.dp,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+fun ScrollPage(state: ScrollState = LocalTabScroll.current ?: rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     if (state === LocalTabScroll.current) {
         androidx.compose.runtime.DisposableEffect(state) { onDispose { leftAt[state] = state.value } }
         // Coming back to a tab: once its content is tall enough again, put it back where it was left.
@@ -98,7 +91,6 @@ fun ScrollPage(
     val alpha by animateFloatAsState(if (scrolled) 0.96f else 0f, label = "scrim")
     val refresh = LocalPageRefresh.current
     Box(Modifier.fillMaxSize()) {
-        if (trail != null) Box(Modifier.fillMaxSize().pageTrail(trail, state, trailStart))
         androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.components.LocalPageScroll provides state) {
             if (refresh == null) Column(Modifier.fillMaxSize().verticalScroll(state), content = content)
             else androidx.compose.material3.pulltorefresh.PullToRefreshBox(refresh.refreshing, refresh.onRefresh, Modifier.fillMaxSize()) {

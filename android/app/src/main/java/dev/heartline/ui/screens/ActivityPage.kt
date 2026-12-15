@@ -85,7 +85,7 @@ fun ActivityScreen(controller: HeartlineController, nav: Navigator) {
     val move = c.hue(Area.MOVE)
 
     ScrollPage {
-        Column(Modifier.fillMaxWidth().scenery(Scene.TERRAIN).statusBarsPadding().padding(horizontal = Gutter).padding(top = 22.dp + dev.heartline.ui.components.tabRoom(), bottom = 6.dp)) {
+        Column(Modifier.fillMaxWidth().scenery(Scene.TERRAIN).statusBarsPadding().padding(horizontal = Gutter).padding(top = 22.dp + dev.heartline.ui.components.SkyRoom, bottom = 6.dp)) {
             Text("Activity", style = HL.type.title.copy(fontSize = 42.sp, lineHeight = 44.sp), color = c.ink, modifier = Modifier.semantics { heading() })
             Gap(12)
             DateStepper(if (date == today) "Today" else if (date == today.minusDays(1)) "Yesterday" else date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)),
