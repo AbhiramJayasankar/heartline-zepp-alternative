@@ -17,6 +17,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
@@ -24,8 +25,8 @@ import kotlin.math.sin
 /*
  * The tabs' scenes drawn as fine lines, in the manner of Activity's contour map: a light wash of the tab's colour, one
  * soft glow, and 1 dp lines that fade out downward. Each tab has its own subject: lines curling into rings round the
- * sun on Today, slow waves of sleep under the moon, a heartbeat running through the lines on Heart, and lines flowing
- * round the watch on Watch. They're still pictures, drawn once for each size.
+ * sun on Today, slow waves of sleep under the moon, a heartbeat running through the lines on Heart, and a few calm
+ * waves behind the watch on Watch. They're still pictures, drawn once for each size.
  * Every set of lines fades out before the page's big number, so nothing behind it crosses a number or a control.
  */
 
@@ -112,18 +113,14 @@ internal fun Density.lineScene(scene: Scene, w: Float, h: Float, top: Float, foc
                 Y - 26f * exp(-maxOf(Y, 0f) / 300f) * beat + 4f * sin(X / 90f)
             }
         }
-        // Lines flowing round the watch, as a stream flows round a stone.
+        // A few calm waves passing behind the watch, only as far down as the watch reaches.
         Scene.WATCH -> {
-            val box = focus ?: Rect(0f, 0f, w, h)
-            val cx = box.center.x / d; val cy = box.center.y / d
-            // Just outside the case (see Hub.kt), whose radius is 0.41161 of the watch picture's width.
-            val rr = 0.41161f * box.width / d * 1.05f
-            val levels = generateSequence(-((cy + 60f) / 18f).toInt() * 18f + 9f) { it + 18f }.takeWhile { it < reach / d + 120f - cy }.toList()
-            lineGrid(w, reach, margin, 5f, levels) { x, y ->
+            val box = focus ?: Rect(0f, 0f, w, h * 0.5f)
+            val deep = min(h, box.bottom + 40.dp.toPx())
+            val levels = generateSequence(-40f) { it + 26f }.takeWhile { it < deep / d + 60f }.toList()
+            lineGrid(w, deep, margin, 6f, levels) { x, y ->
                 val X = x / d; val Y = y / d
-                val dx = X - cx; val dy = Y - cy
-                val r2 = dx * dx + dy * dy
-                (if (r2 > rr * rr) dy * (1f - rr * rr / r2) else 0f) + 5f * sin(X / 60f)
+                Y + 12f * sin(X / 110f + Y / 240f)
             }
         }
         else -> null
@@ -202,8 +199,13 @@ internal fun DrawScope.drawHeartLines(c: Palette, t: Float, bpm: Int, top: Float
 }
 
 internal fun DrawScope.drawWatchLines(c: Palette, t: Float, contours: LineSet, focus: Rect?) {
-    wash(c, c.oxygen, 0.6f)
-    val centre = focus?.center ?: Offset(size.width / 2, size.height / 2)
-    glow(c.oxygen, centre, min(size.width * 0.6f, size.height * 0.6f), if (c.isDark) 0.16f else 0.12f)
-    lines(c, contours, c.oxygen, size.height * 0.98f, t, drift = false, k = 0.85f)
+    wash(c, c.oxygen, 0.5f)
+    val box = focus ?: Rect(0f, 0f, size.width, size.height * 0.5f)
+    val centre = box.center
+    val r = max(box.width, box.height) * 0.85f
+    glow(c.oxygen, centre, r, if (c.isDark) 0.16f else 0.12f)
+    // The lines show most just behind the watch and fade out away from it, so the watch sits on them.
+    val a = (if (c.isDark) 0.40f else 0.30f) * 0.85f
+    val fade = Brush.radialGradient(0f to c.oxygen.copy(alpha = a), 0.55f to c.oxygen.copy(alpha = a * 0.6f), 1f to Color.Transparent, center = centre, radius = r)
+    drawPath(contours.lines, fade, style = Stroke(1.dp.toPx()))
 }

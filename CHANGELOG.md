@@ -2,6 +2,12 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.24.0 (2026-12-15)
+
+### Changed
+
+- **A simpler Watch background.** A few calm waves now pass behind the watch picture and fade out around it, in place of the lines that bent round it. They stop below the watch, so the rest of the page stays plain.
+
 ## 0.23.0 (2026-12-15)
 
 ### Changed

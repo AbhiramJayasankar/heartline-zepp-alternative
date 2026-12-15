@@ -52,7 +52,7 @@ import kotlin.math.sin
 /*
  * The scenes behind the top of each page. The tabs each open on fine lines in the manner of a contour map, about
  * something from their own world (lines curling round the sun on Today, slow waves of sleep, a heartbeat running through
- * the lines on Heart, the terrain on Activity, lines flowing round the watch), and every other page on a soft glow in its
+ * the lines on Heart, the terrain on Activity, calm waves behind the watch), and every other page on a soft glow in its
  * own colour. All are drawn in code from the theme's colours, so they suit every theme, and fade into the page below.
  *
  * Kept light: they're still pictures, drawn once for each size and theme, so nothing redraws while the page scrolls.
