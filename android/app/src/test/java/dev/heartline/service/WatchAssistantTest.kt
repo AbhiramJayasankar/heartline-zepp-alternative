@@ -322,6 +322,16 @@ class WatchAssistantTest {
         assertEquals(word, WatchAssistant.notificationChunks(word).joinToString(""))
     }
 
+    /** The watch's own ttsTextLimit caps the reply; one under the note's length made a negative cut and threw. */
+    @Test fun aTinyReplyLimitCutsInsteadOfThrowing() {
+        val text = "The watch may report a reply limit shorter than the note. ".repeat(3).trim()
+        for (limit in listOf(1, 10, 29, 40)) for (keep in listOf(false, true)) {
+            val (shown, rest) = WatchAssistant.splitReply(text, limit, keepLast = keep)
+            assertNotNull(shown)
+            assertTrue(rest.isNotEmpty())
+        }
+    }
+
     @Test fun textIsCleanedForTheWatch() {
         assertEquals("I don't have a preference - both are good.", WatchAssistant.watchText("I don’t have a preference — both are good."))
         assertEquals("Lettuce in!", WatchAssistant.watchText("Lettuce in! 🤔"))

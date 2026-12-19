@@ -122,6 +122,10 @@ class AlexaBridge(private val scope: CoroutineScope, private val watch: WatchCon
     private suspend fun newTurn() {
         generation++
         closeDecoder()
+        // Closing the decoder drains its last frames through [levels], which can still trip the old endpointer after
+        // closeDecoder cleared the flag; and when the watch ended the last session itself, closeDecoder had nothing
+        // to close here. Either way a stale stop would end this turn on its first voice packet.
+        stopRequested = false
         synchronized(pcm16) { pcm16.reset() }; down = 0; downN = 0
         active = true; replied = false; answered = false; stopSent = 0; voice = ByteArrayOutputStream(); packets = 0; pending.clear()
         started = System.currentTimeMillis(); name = "alexa-%d".format(started / 1000)

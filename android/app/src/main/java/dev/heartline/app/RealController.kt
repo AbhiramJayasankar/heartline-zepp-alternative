@@ -20,7 +20,6 @@ import dev.heartline.service.WatchService
 import dev.heartline.ui.theme.ThemeMode
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -623,212 +622,6 @@ class RealController(
     // ---- Weather on the watch, find phone, music controls ----
     private val phone = PhoneLinkController(context, scope, db, service) { ensureService() }
     override val weather = phone.weather
-    private val alexaLock = kotlinx.coroutines.sync.Mutex()
-    override val alexaSettings: StateFlow<dev.heartline.service.AlexaSettings> = db.meta.observe(dev.heartline.service.AlexaSettings.KEY)
-        .map { dev.heartline.service.AlexaSettings.parse(it) }.stateIn(scope, SharingStarted.Eagerly, dev.heartline.service.AlexaSettings())
-    override fun updateAlexaSettings(change: (dev.heartline.service.AlexaSettings) -> dev.heartline.service.AlexaSettings) {
-        scope.launch {
-            alexaLock.withLock {
-                val saved = dev.heartline.service.AlexaSettings.parse(db.meta.get(dev.heartline.service.AlexaSettings.KEY))
-                db.meta.set(dev.heartline.service.AlexaSettings.KEY, change(saved).clamped().json())
-            }
-        }
-    }
-    override val alexaTurns: StateFlow<List<dev.heartline.service.TurnRecord>> = db.meta.observe(dev.heartline.service.AlexaLog.KEY)
-        .map { dev.heartline.service.AlexaLog.parse(it) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
-    override fun clearAlexaTurns() { scope.launch { db.meta.set(dev.heartline.service.AlexaLog.KEY, "[]") } }
-    private class InsightsRun(val running: Boolean = false, val error: String? = null, val attempts: List<dev.heartline.service.InsightAttempt> = emptyList())
-    /** The AI providers, models and router every AI feature shares. */
-    private val ai get() = (context.applicationContext as dev.heartline.HeartlineApp).ai
-    private val insightsRun = MutableStateFlow(InsightsRun())
-    override val insights: StateFlow<InsightsUi> = db.meta.observe(dev.heartline.service.InsightReport.KEY)
-        .map { dev.heartline.service.InsightReport.parse(it) }
-        .combine(insightsRun) { report, r -> InsightsUi(report, r.running, r.error, r.attempts) }
-        .stateIn(scope, SharingStarted.Eagerly, InsightsUi())
-    override val insightsSettings: StateFlow<dev.heartline.service.InsightsSettings> = db.meta.observe(dev.heartline.service.InsightsSettings.KEY)
-        .map { dev.heartline.service.InsightsSettings.parse(it) }.stateIn(scope, SharingStarted.Eagerly, dev.heartline.service.InsightsSettings())
-    override fun setInsightsSettings(s: dev.heartline.service.InsightsSettings) { scope.launch { db.meta.set(dev.heartline.service.InsightsSettings.KEY, s.json()) } }
-    private fun masked(s: dev.heartline.service.ai.AiSetup) = s.copy(providers = s.providers.map { p -> p.copy(keys = p.keys.map { "…" + it.takeLast(4) }) })
-    override val aiSetup: StateFlow<dev.heartline.service.ai.AiSetup> = db.meta.observe(dev.heartline.service.ai.AiSetup.KEY)
-        .map { masked(dev.heartline.service.ai.AiSetup.parse(it) ?: ai.setup()) }.stateIn(scope, SharingStarted.Eagerly, dev.heartline.service.ai.AiSetup())
-    override val aiCatalog: StateFlow<dev.heartline.service.ai.AiCatalog> = db.meta.observe(dev.heartline.service.ai.AiCatalog.KEY)
-        .map { dev.heartline.service.ai.AiCatalog.parse(it) }.stateIn(scope, SharingStarted.Eagerly, dev.heartline.service.ai.AiCatalog())
-    override val aiActivity: StateFlow<List<dev.heartline.service.ai.AiAttempt>> = db.meta.observe(dev.heartline.service.ai.AiAttempt.KEY)
-        .map { dev.heartline.service.ai.AiAttempt.parseAll(it) }.stateIn(scope, SharingStarted.Eagerly, emptyList())
-    private fun aiProvider(id: String, change: (dev.heartline.service.ai.AiProvider) -> dev.heartline.service.ai.AiProvider) {
-        scope.launch { ai.update { s -> s.provider(id)?.let { s.withProvider(change(it)) } ?: s } }
-    }
-    override fun aiAddKey(provider: String, key: String) { key.trim().takeIf { it.isNotEmpty() }?.let { k -> aiProvider(provider) { it.copy(keys = (it.keys + k).distinct()) } } }
-    override fun aiRemoveKey(provider: String, index: Int) = aiProvider(provider) { it.copy(keys = it.keys.filterIndexed { i, _ -> i != index }) }
-    override fun aiMoveKey(provider: String, index: Int, up: Boolean) = aiProvider(provider) { p ->
-        val j = if (up) index - 1 else index + 1
-        if (index !in p.keys.indices || j !in p.keys.indices) p else p.copy(keys = p.keys.toMutableList().also { java.util.Collections.swap(it, index, j) })
-    }
-    override fun aiSaveProvider(id: String?, kind: dev.heartline.service.ai.ProviderKind, name: String, baseUrl: String): String {
-        val current = aiSetup.value
-        val pid = id ?: generateSequence(0) { it + 1 }.map { n -> name.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "custom" } + if (n == 0) "" else "$n" }
-            .first { c -> current.provider(c) == null }
-        scope.launch { ai.update { s ->
-            val old = s.provider(pid)
-            s.withProvider(old?.copy(name = name.trim().ifEmpty { old.name }, baseUrl = if (old.builtIn) old.baseUrl else baseUrl.trim().trimEnd('/').ifEmpty { old.baseUrl })
-                ?: dev.heartline.service.ai.AiProvider(pid, kind, name.trim().ifEmpty { pid }, baseUrl.trim().trimEnd('/').ifEmpty { dev.heartline.service.ai.AiProvider.defaultUrl(kind) }))
-        } }
-        return pid
-    }
-    override fun aiDeleteProvider(id: String) { scope.launch { ai.update { s ->
-        if (s.provider(id)?.builtIn != false) s
-        else s.copy(providers = s.providers.filter { it.id != id }, picked = s.picked.filter { it.provider != id },
-            sections = s.sections.mapValues { (_, v) -> v.copy(main = v.main?.takeIf { it.provider != id }, fallback1 = v.fallback1?.takeIf { it.provider != id },
-                fallback2 = v.fallback2?.takeIf { it.provider != id }) })
-    } } }
-    override fun aiSetPicked(ref: dev.heartline.service.ai.ModelRef, on: Boolean) { scope.launch { ai.update { s -> s.copy(picked = if (on) (s.picked + ref).distinct() else s.picked - ref) } } }
-    override fun aiSetSection(section: dev.heartline.service.ai.AiSection, setup: dev.heartline.service.ai.SectionSetup) {
-        scope.launch { ai.update { it.withSection(section, setup.copy(policy = setup.policy.clamped())) } }
-    }
-    override suspend fun aiRefreshModels(provider: String?) = withContext(Dispatchers.IO) { ai.refreshCatalog(provider) }
-    override suspend fun aiTestKeys(provider: String) = withContext(Dispatchers.IO) { ai.testKeys(provider) }
-    override suspend fun aiTrySection(section: dev.heartline.service.ai.AiSection): String = withContext(Dispatchers.IO) {
-        if (section == dev.heartline.service.ai.AiSection.VOICE) return@withContext testSpeech().substringBefore('\n')
-        val t0 = System.currentTimeMillis()
-        fun failures(list: List<dev.heartline.service.ai.AiAttempt>) = list.filter { !it.ok }.joinToString("\n") { a ->
-            "• ${a.model}" + (if (a.keyIndex >= 0) ", key ${a.keyIndex + 1}" else "") + ": " + (a.kind?.let { "${it.label}, " } ?: "") + (a.error ?: a.note ?: "") }
-        try {
-            val out = ai.router.run(section) { t ->
-                ai.api.chat(t.provider, t.key, t.model, dev.heartline.service.ai.ChatRequest("You are being tested. Reply with only the word OK.",
-                    listOf(dev.heartline.service.ai.ChatMsg.User("Test")), temperature = 0.0, maxTokens = 400), t.timeoutMs).text
-                    ?: throw dev.heartline.service.ai.badAnswer("${t.model} gave no answer")
-            }
-            val t = out.target
-            "\"${out.value.trim().take(60)}\" from ${t.provider.name}: ${t.model} (" + listOf("main model", "fallback 1", "fallback 2")[t.level] +
-                ", key ${t.keyIndex + 1}) in ${"%.1f".format((System.currentTimeMillis() - t0) / 1000.0)} s." +
-                failures(out.attempts).takeIf { it.isNotEmpty() }?.let { "\nOn the way:\n$it" }.orEmpty()
-        } catch (e: dev.heartline.service.ai.AiFailed) { "No model answered.\n" + failures(e.attempts) }
-    }
-
-    /** Heart checks for the insights, newest first (they aren't among the Alexa tools). */
-    private fun checksSummary(): String = checks.value.filter { !it.friend }.take(8).takeIf { it.isNotEmpty() }?.joinToString("\n", "## heart checks (HRV from a 1 to 5 minute rest recording, newest first)\n") { c ->
-        val t = java.time.Instant.ofEpochSecond(c.start).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM HH:mm", java.util.Locale.ENGLISH))
-        "$t: HRV (RMSSD) ${c.rmssd?.let { "%.0f ms".format(it) } ?: "not measured"}, heart rate ${c.hr?.let { "%.0f bpm".format(it) } ?: "-"}, rhythm ${c.rhythm.name.lowercase().replace('_', ' ')}"
-    }.orEmpty()
-
-    override fun refreshInsights(model: dev.heartline.service.ai.ModelRef?) = runInsights(auto = false, model)
-    private fun insightsWriter() = dev.heartline.service.HealthInsights(dev.heartline.service.HealthTools(this@RealController), ai, extra = { checksSummary() })
-    override suspend fun insightsPreview() = insightsWriter().preview()
-    private fun runInsights(auto: Boolean, model: dev.heartline.service.ai.ModelRef? = null) {
-        if (insightsRun.value.running) return
-        insightsRun.value = InsightsRun(running = true)
-        scope.launch {
-            val failure = try {
-                db.meta.set(dev.heartline.service.InsightReport.KEY, insightsWriter().generate(auto, model).json()); null
-            } catch (e: dev.heartline.service.InsightsFailed) { e
-            } catch (e: CancellationException) {
-                currentCoroutineContext().ensureActive()
-                dev.heartline.service.InsightsFailed(listOf(dev.heartline.service.InsightAttempt("heartline", "-", 0, "timed out")))
-            } catch (e: Exception) { dev.heartline.service.InsightsFailed(listOf(dev.heartline.service.InsightAttempt("heartline", "-", 0, e.message ?: e.toString()))) }
-            insightsRun.value = InsightsRun(false, failure?.message, failure?.attempts ?: emptyList())
-            if (auto) autoInsights.lastTry = System.currentTimeMillis()
-            if (failure != null) db.events.add("warn", "AI insights failed: ${failure.message}") else db.events.add("info", "AI insights written" + if (auto) " (daily)" else "")
-        }
-    }
-
-    /**
-     * Daily insights: from the set hour, if today's haven't been written, try; if every model fails (Gemini's free
-     * tier is often busy), try again every 30 minutes, up to 10 times a day.
-     */
-    private object autoInsights { var lastTry = 0L; var day = 0L; var tries = 0 }
-    private val autoInsightsJob = scope.launch {
-        while (true) {
-            delay(5 * 60_000L)
-            runCatching {
-                val s = insightsSettings.value
-                if (!s.auto || insightsRun.value.running) return@runCatching
-                val now = java.time.ZonedDateTime.now()
-                val today = now.toLocalDate().toEpochDay()
-                if (autoInsights.day != today) { autoInsights.day = today; autoInsights.tries = 0 }
-                val due = now.toLocalDate().atTime(s.autoHour, 0).atZone(now.zone).toEpochSecond()
-                val last = insights.value.report?.at ?: 0L
-                if (now.toEpochSecond() < due || last >= due || autoInsights.tries >= 10) return@runCatching
-                if (System.currentTimeMillis() - autoInsights.lastTry < 30 * 60_000L) return@runCatching
-                autoInsights.tries++; autoInsights.lastTry = System.currentTimeMillis()
-                runInsights(auto = true)
-            }
-        }
-    }
-    override val alexaTools: List<AlexaToolUi> by lazy {
-        testAssistant.allTools.map { t ->
-            val group = when {
-                t.name == "web_search" -> "Web"
-                t.name == "get_info" -> "Lookups"
-                t.name == "phone" -> "Phone"
-                else -> "Watch and Heartline actions"
-            }
-            AlexaToolUi(t.name, group, t.description, t.parameters.toString(2))
-        }
-    }
-    override suspend fun alexaPromptPreview(template: String): String = testAssistant.promptPreview(template)
-    override val alexaAlerts: StateFlow<List<AlexaAlertUi>> = db.meta.observe(dev.heartline.service.WatchAssistant.ALERTS)
-        .map { json ->
-            val now = java.time.ZonedDateTime.now()
-            dev.heartline.service.WatchAssistant.parseAlerts(json).filter { it.at > now.toEpochSecond() }.sortedBy { it.at }.map { a ->
-                AlexaAlertUi(a.id, when (a.kind) { dev.heartline.protocol.Alexa.ALERT_TIMER -> "Timer"; dev.heartline.protocol.Alexa.ALERT_ALARM -> "Alarm"; else -> "Reminder" },
-                    a.describe(now), a.at)
-            }
-        }.stateIn(scope, SharingStarted.Eagerly, emptyList())
-    override fun cancelAlexaAlert(id: Int) {
-        scope.launch {
-            val all = dev.heartline.service.WatchAssistant.parseAlerts(db.meta.get(dev.heartline.service.WatchAssistant.ALERTS))
-            val a = all.firstOrNull { it.id == id } ?: return@launch
-            db.meta.set(dev.heartline.service.WatchAssistant.ALERTS, org.json.JSONArray().apply { (all - a).forEach { put(it.json()) } }.toString())
-            // Reminders live in the watch's reminder slots, which the agenda sync rewrites; alarms and timers are deleted on the watch.
-            // The watch ignores deletes outside an Alexa conversation, so it's also queued for the next one.
-            if (a.kind != dev.heartline.protocol.Alexa.ALERT_REMINDER) {
-                dev.heartline.service.AlexaDeletes.queue(File(context.filesDir, "alexa"), a.kind, a.token)
-                action { it.send2021(dev.heartline.protocol.Endpoint2021.ALEXA, dev.heartline.protocol.Alexa.deleteAlert(a.kind, a.token)) }
-            }
-        }
-    }
-    override fun alexaRecording(name: String): Uri? {
-        val wav = File(File(context.filesDir, "alexa"), "$name.wav")
-        return if (wav.isFile) FileProvider.getUriForFile(context, "${context.packageName}.recordings", wav) else null
-    }
-    override val webSearch: StateFlow<WebSearchUi> = db.meta.observe(dev.heartline.service.WebSearchConfig.KEY)
-        .map { dev.heartline.service.WebSearchConfig.parse(it).let { c ->
-            WebSearchUi(c.tavilyKey.takeIf { k -> k.isNotBlank() }?.takeLast(4), c.exaKey.takeIf { k -> k.isNotBlank() }?.takeLast(4)) } }
-        .stateIn(scope, SharingStarted.Eagerly, WebSearchUi())
-    override fun setWebSearchKey(service: String, key: String) {
-        scope.launch {
-            val saved = dev.heartline.service.WebSearchConfig.parse(db.meta.get(dev.heartline.service.WebSearchConfig.KEY))
-            val next = if (service == "exa") saved.copy(exaKey = key.trim()) else saved.copy(tavilyKey = key.trim())
-            db.meta.set(dev.heartline.service.WebSearchConfig.KEY, next.json())
-        }
-    }
-    /** The same assistant the watch uses; the test buttons run it as a dry run. */
-    private val testAssistant by lazy { dev.heartline.service.watchAssistant(context, db, settings, this) }
-    /** The last Alexa recording through Gemini and then the answers model, without sending anything to the watch. */
-    private suspend fun testSpeech(): String = withContext(Dispatchers.IO) {
-        val wav = java.io.File(context.filesDir, "alexa").listFiles { f -> f.name.endsWith("-16k.wav") }?.maxByOrNull { it.lastModified() }
-            ?: return@withContext "No Alexa recording yet: ask the watch something first."
-        val d = wav.readBytes()
-        val pcm = ShortArray((d.size - 44) / 2) { i -> ((d[44 + 2 * i].toInt() and 255) or (d[45 + 2 * i].toInt() shl 8)).toShort() }
-        val started = System.nanoTime()
-        val heard = try { dev.heartline.service.VoiceToText(ai).transcribe(pcm, alexaSettings.value) } catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e);
-            return@withContext "Voice to text failed after ${"%.1f".format((System.nanoTime() - started) / 1e9)} s: ${e.message}"
-        }
-        "${heard.engine} heard \"${heard.text}\" (${"%.1f".format(pcm.size / 16_000.0)} s of audio, ${"%.1f".format((System.nanoTime() - started) / 1e9)} s).\n" + testAssistantAi(heard.text)
-    }
-    override suspend fun testAssistantAi(question: String): String {
-        val started = System.nanoTime()
-        val answer = testAssistant.answer(question, dryRun = true)
-        val ms = (System.nanoTime() - started) / 1_000_000
-        runCatching {
-            val a = answer.trace
-            val record = dev.heartline.service.TurnRecord(System.currentTimeMillis(), "Tried in the app (nothing sent to the watch)", question, null, null,
-                a?.prompt.orEmpty(), a?.memory ?: 0, a?.rounds?.toList().orEmpty(), answer.text ?: answer.summary,
-                if (answer.text != null) "Would show a reply" else "Would show a card", answer.error, ms, null)
-            db.meta.set(dev.heartline.service.AlexaLog.KEY, dev.heartline.service.AlexaLog.added(db.meta.get(dev.heartline.service.AlexaLog.KEY), record, alexaSettings.value.keepTurns))
-        }
-        return "The watch would show: ${answer.summary}\n${testAssistant.lastModel ?: "OpenRouter"} took ${"%.1f".format(ms / 1000.0)} s."
-    }
     override val phoneLink = phone.phoneLink
     override suspend fun searchPlaces(query: String): List<PlaceUi> = phone.searchPlaces(query)
     override fun setWeather(enabled: Boolean, place: PlaceUi?) = phone.setWeather(enabled, place)
@@ -845,6 +638,40 @@ class RealController(
     override fun setVibration(kind: String, profile: String, repeat: Int) = customize.setVibration(kind, profile, repeat)
     override fun tryVibration(kind: String, profile: String, repeat: Int) { customize.tryVibration(kind, profile, repeat) }
     override fun stopFindPhone() = phone.stopFindPhone()
+
+    // ---- AI, insights and the Alexa assistant ----
+    private val aiController = AiController(context, scope, db, settings, this, checks) { block -> action(block) }
+    override val alexaSettings = aiController.alexaSettings
+    override fun updateAlexaSettings(change: (dev.heartline.service.AlexaSettings) -> dev.heartline.service.AlexaSettings) = aiController.updateAlexaSettings(change)
+    override val alexaTurns = aiController.alexaTurns
+    override fun clearAlexaTurns() = aiController.clearAlexaTurns()
+    override val insights = aiController.insights
+    override val insightsSettings = aiController.insightsSettings
+    override fun setInsightsSettings(s: dev.heartline.service.InsightsSettings) = aiController.setInsightsSettings(s)
+    override fun refreshInsights(model: dev.heartline.service.ai.ModelRef?) = aiController.refreshInsights(model)
+    override suspend fun insightsPreview() = aiController.insightsPreview()
+    override val aiSetup = aiController.aiSetup
+    override val aiCatalog = aiController.aiCatalog
+    override val aiActivity = aiController.aiActivity
+    override fun aiAddKey(provider: String, key: String) = aiController.aiAddKey(provider, key)
+    override fun aiRemoveKey(provider: String, index: Int) = aiController.aiRemoveKey(provider, index)
+    override fun aiMoveKey(provider: String, index: Int, up: Boolean) = aiController.aiMoveKey(provider, index, up)
+    override fun aiSaveProvider(id: String?, kind: dev.heartline.service.ai.ProviderKind, name: String, baseUrl: String) = aiController.aiSaveProvider(id, kind, name, baseUrl)
+    override fun aiDeleteProvider(id: String) = aiController.aiDeleteProvider(id)
+    override fun aiSetPicked(ref: dev.heartline.service.ai.ModelRef, on: Boolean) = aiController.aiSetPicked(ref, on)
+    override fun aiSetSection(section: dev.heartline.service.ai.AiSection, setup: dev.heartline.service.ai.SectionSetup) = aiController.aiSetSection(section, setup)
+    override suspend fun aiRefreshModels(provider: String?) = aiController.aiRefreshModels(provider)
+    override suspend fun aiTestKeys(provider: String) = aiController.aiTestKeys(provider)
+    override suspend fun aiTrySection(section: dev.heartline.service.ai.AiSection) = aiController.aiTrySection(section)
+    /** Read through, so the assistant behind the tool list is still only built when the list is first asked for. */
+    override val alexaTools get() = aiController.alexaTools
+    override suspend fun alexaPromptPreview(template: String) = aiController.alexaPromptPreview(template)
+    override val alexaAlerts = aiController.alexaAlerts
+    override fun cancelAlexaAlert(id: Int) = aiController.cancelAlexaAlert(id)
+    override fun alexaRecording(name: String) = aiController.alexaRecording(name)
+    override val webSearch = aiController.webSearch
+    override fun setWebSearchKey(service: String, key: String) = aiController.setWebSearchKey(service, key)
+    override suspend fun testAssistantAi(question: String) = aiController.testAssistantAi(question)
 
     // ---- Alarms and calendar reminders ----
     private val agenda = AgendaController(context, scope, db)
@@ -868,7 +695,7 @@ class RealController(
     init { refreshBackground() }
 
     // ---- Workout capture ----
-    private val captureTask = CaptureController(scope, db, service, ai, { ensureService() }, File(context.filesDir, "raw"))
+    private val captureTask = CaptureController(scope, db, service, aiController.ai, { ensureService() }, File(context.filesDir, "raw"))
     override val captureRun = captureTask.run
     override val captures = captureTask.items
     override fun startCapture(label: String, minutes: Int, forFriend: Boolean, phoneGps: Boolean) { if (checkJob?.isActive != true) captureTask.start(label, minutes, forFriend, phoneGps) }

@@ -711,7 +711,8 @@ class WatchAssistant(
                 }
             }
             val note = " (full reply in notifications)"
-            val cut = cutAt(text, limit - note.length, bytes = true)
+            // A limit under the note's length (the watch's own ttsTextLimit can be anything) made a negative cut.
+            val cut = cutAt(text, (limit - note.length).coerceAtLeast(1), bytes = true)
             return (text.substring(0, cut).trimEnd() + note) to notificationChunks(text.substring(cut))
         }
 
