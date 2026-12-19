@@ -20,7 +20,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** One instance belongs to WatchService. Its own jobs, and commands sent through WatchService.command, run on the
- * service's serial dispatcher; a few commands come from the main thread (see the note above [replies]). */
+ * service's serial dispatcher (see the note above [replies]). */
 class WatchConnection(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -62,9 +62,9 @@ class WatchConnection(
     private val syncLock = Mutex()
     /** Raw data can keep streaming; defer alerts during command batches and history/firmware transfers. */
     val canNotify: Boolean get() = ready.value && !actions.isLocked && !syncLock.isLocked
-    // Not every caller goes through WatchService.command: the controllers call some commands (watch faces, A-GPS) from
-    // the main thread while notifications are routed on the service's dispatcher, so state both sides touch must be
-    // safe to share between threads.
+    // Commands should come through WatchService.command (the service's serial dispatcher), as the controllers' do. State
+    // that notifications and commands both touch stays safe to share between threads anyway, so a caller that slips
+    // past that rule can't corrupt it.
     private val replies = java.util.concurrent.ConcurrentHashMap<UUID, Channel<GattNotification>>()
     @Volatile private var client: GattClient? = null
     private var runner: Job? = null
@@ -756,7 +756,13 @@ class WatchConnection(
             if (f.busy) throw WatchBusyException()
             if (f.data.isEmpty()) break
             persistence.rawFetch(type.key, f.reply, f.start, f.data)
-            val rows = if (type == FetchType.RESTING_HR) parseRestingHeartRate(f.data) else parseHealth(type, f.data, f.start, now())
+            val rows = if (type == FetchType.RESTING_HR) {
+                // Whole six-byte records only: a cut-off last record would otherwise fail this type on every sync, since
+                // [since] never moves past it. The next sync asks again from the newest whole record.
+                val whole = f.data.size - f.data.size % 6
+                if (whole != f.data.size) log("warn", "Resting heart rate: dropped ${f.data.size - whole} trailing bytes")
+                parseRestingHeartRate(f.data.copyOf(whole))
+            } else parseHealth(type, f.data, f.start, now())
             if (rows.all { it.value == null } && !type.consumedOnTransfer) break
             persistence.health(rows)
             // An emptied-on-transfer buffer hands over one page per fetch (the event log: 50 events, while the watch

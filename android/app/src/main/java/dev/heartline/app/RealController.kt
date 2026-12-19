@@ -271,9 +271,11 @@ class RealController(
                     p.heightCm?.takeIf { it > 0 }?.let { it / 100 * 0.415 } ?: 0.72)
             } finally { perfLog("healthDay $date base", tp) }
         }.flowOn(Dispatchers.Default)
-        val isToday = date == LocalDate.now(zone)
-        combine(base, db.heartRate.observeRange(from.toDouble(), to - 1.0).throttleLatest(2_000), friends,
-            if (isToday) steps.map { it?.distanceM }.distinctUntilChanged() else flowOf(null)) { b, allLive, f, distance ->
+        // Whether the day is today is asked on each reading, not once: this flow is cached for the process's life, so one
+        // made today is reused tomorrow, when the watch's live distance belongs to another day. Past days never were today.
+        val distanceToday = if (date < LocalDate.now(zone)) flowOf(null)
+            else steps.map { if (date == LocalDate.now(zone)) it?.distanceM else null }.distinctUntilChanged()
+        combine(base, db.heartRate.observeRange(from.toDouble(), to - 1.0).throttleLatest(2_000), friends, distanceToday) { b, allLive, f, distance ->
             val live = allLive.filter { !f.covers(it.ts.toLong()) }
             buildHealthDay(date, from, b.day, live.map { HrPoint(it.ts.toLong(), it.bpm) }, b.values, b.maxHr, b.restingHr, b.caloriesActive, b.stride, distance)
                 .copy(awakeRestingHr = b.awakeRestingHr, naps = b.day.naps, spo2SetAside = b.spo2Aside.map { SeriesPoint(it.ts.toDouble(), it.value) })
@@ -327,7 +329,7 @@ class RealController(
     }
     override suspend fun zeppBrowserSignIn(): String = ensureService().agps.browserSignIn()
     override fun zeppSignOut() = launchAction { ensureService().agps.signOut() }
-    override fun updateAgps() = launchAction { ensureService().agps.update() }
+    override fun updateAgps() = launchAction { ensureService().let { s -> s.command { s.agps.update() } } }
     override fun setAgpsAuto(on: Boolean) = launchAction { ensureService().agps.setAuto(on) }
     @OptIn(ExperimentalCoroutinesApi::class)
     override val watchFace: StateFlow<dev.heartline.service.WatchFaceStatus> = service.flatMapLatest { it?.faces?.status ?: flowOf(dev.heartline.service.WatchFaceStatus()) }
@@ -340,7 +342,7 @@ class RealController(
     }.stateIn(scope, SharingStarted.Eagerly, null)
     override fun refreshWatchFace() {
         scope.launch {
-            try { service.value?.faces?.refreshCurrent() }
+            try { service.value?.let { s -> s.command { s.faces.refreshCurrent() } } }
             catch (e: Exception) { rethrowIfCancelled(e) }  // a busy or dropped link; the page asks again
         }
     }
@@ -364,7 +366,10 @@ class RealController(
     }
     override val sentFaceDesigns: StateFlow<Map<dev.heartline.service.FaceStyle, dev.heartline.service.FaceDesign>> =
         designs(dev.heartline.service.WatchFaceSender.SENT_KEY).stateIn(scope, SharingStarted.Eagerly, emptyMap())
-    override fun sendFaceDesign(style: dev.heartline.service.FaceStyle) = launchAction { ensureService().faces.sendDesign(faceDesigns.value.getValue(style)) }
+    override fun sendFaceDesign(style: dev.heartline.service.FaceStyle) = launchAction {
+        val design = faceDesigns.value.getValue(style)
+        ensureService().let { s -> s.command { s.faces.sendDesign(design) } }
+    }
 
     override suspend fun checkDetail(id: String): SessionUi? = withContext(Dispatchers.IO) {
         val c = db.checks.list().firstOrNull { it.start.toString() == id } ?: return@withContext null
@@ -383,6 +388,8 @@ class RealController(
         // A pause for Zepp holds through the app opening: the service starts, but doesn't connect until it ends.
         if (idle || keys.load() != null) { startupHandled = true; launchAction { ensureService(connect = !idle && !dev.heartline.service.LinkPause.active(context)) } }
     }
+    /** Whether a watch key is saved. Decrypting it is a keystore operation, so off the main thread, and the copy is wiped. */
+    private suspend fun hasWatchKey(): Boolean = withContext(Dispatchers.IO) { keys.load()?.also { it.fill(0) } != null }
     private suspend fun ensureService(connect: Boolean = false): WatchService {
         check(context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) { "Allow Bluetooth access first" }
         val intent = Intent(context, WatchService::class.java).apply { if (!connect) action = WatchService.IDLE }
@@ -396,7 +403,7 @@ class RealController(
     private fun action(block: suspend (WatchConnection) -> Unit) = launchAction { ensureService().command(block) }
     override fun connect() {
         suppressAutomaticConnection = false; startupHandled = true
-        launchAction { check(keys.load() != null && settings.watch.value.mac != null) { "Save the watch key and address first" }; ensureService(connect = true) }
+        launchAction { check(hasWatchKey() && settings.watch.value.mac != null) { "Save the watch key and address first" }; ensureService(connect = true) }
     }
     override fun disconnect() { suppressAutomaticConnection = true; cancelCheck(); action { it.disconnect() } }
     override val linkPausedUntil: StateFlow<Long?> = dev.heartline.service.LinkPause.until(context)
@@ -967,7 +974,7 @@ class RealController(
     fun forwardNotification(title: String, body: String, kind: NotificationKind, app: String, icon: Int = dev.heartline.protocol.WatchIcon.APP) {
         scope.launch {
             notifications.enqueue(listOf(dev.heartline.service.WatchNotification(title, body, kind, app, icon)))
-            if (service.value == null && !suppressAutomaticConnection && !dev.heartline.service.LinkPause.active(context) && settings.watch.value.mac != null && keys.load() != null) {
+            if (service.value == null && !suppressAutomaticConnection && !dev.heartline.service.LinkPause.active(context) && settings.watch.value.mac != null && hasWatchKey()) {
                 try { ensureService(connect = true) }
                 catch (e: Exception) { rethrowIfCancelled(e); db.events.add("warn", "Phone notification queued; couldn't start watch service: ${e.message}") }
             }
