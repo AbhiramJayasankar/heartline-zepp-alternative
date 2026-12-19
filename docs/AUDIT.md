@@ -18,7 +18,7 @@ built on the phone. The nine flat face previews (`assets/faces/*.png`, 618 KB) a
 were also unreachable. `watchfaces/build.py` now copies only the Telemetry faces (the ones the app still sends) and no
 previews into the app, so a rebuild won't bring them back. The faces' moving layers in `assets/faces/live/` stay.
 
-**Bugs fixed (18):**
+**Bugs fixed in the first round (18, 26 with the second round below):**
 - Watch link: a short heart-rate packet threw and dropped the connection; a reconnect could race the old connection's
   cleanup and close the new one; `replies` and connection flags were shared between threads without protection; quick
   sync told Health Connect to export even when nothing synced; `pauseLink(null)` connected from the main thread.
@@ -59,7 +59,36 @@ check. The most likely compile risk is the first use of `LifecycleResumeEffect` 
 - The three README screenshots (3.3 MB) would be 61% smaller as lossless WebP.
 - Git history is 41 MB, mostly old renders; only a history rewrite would shrink it, which is your call.
 
-The four area reports follow, as written during the audit.
+## Second round (same day)
+
+After the first round passed `./gradlew verify` on the pull request:
+
+- **Watch commands all go through the service.** Watch-face sends, the current-face read and A-GPS uploads now run
+  through `WatchService.command` on the service's serial dispatcher, like every other command. The thread-safety
+  changes in `WatchConnection` stay as a safety net.
+- **Resting heart rate sync no longer jams.** A transfer that ended in a cut-off record made the parser throw, and since
+  the sync window never moved past it, that type failed on every sync. Whole records are kept; the next sync asks
+  again from the newest one.
+- **Watch key checks off the main thread.** Checking for a saved key decrypts it through the Android keystore; that now
+  happens on the IO dispatcher and the copy is wiped.
+- **Yesterday's page no longer shows today's live distance.** Day flows are cached for the process's life, so one made
+  while its day was today kept adding the watch's live distance the next day.
+- **Alexa:** a stale stop flag could end the next question on its first voice packet.
+- **Long replies:** a watch reply limit under 31 bytes made the reply split throw (test:
+  `WatchAssistantTest.aTinyReplyLimitCutsInsteadOfThrowing`).
+- **Watch face drawing:** the digit and hand caches are locked like the always-on cache (the page and a face send draw
+  from two threads), and non-ASCII digits (dates in an Arabic locale) no longer crash a complication.
+- **Smaller files:** the AI providers, insights and Alexa block moved from `RealController` into `AiController.kt`
+  (RealController 1008 to 835 lines), and the demo capture builders moved into `DemoData.kt`. Pure moves; the
+  controller interface is unchanged.
+
+All three pushes passed `./gradlew verify` (every module's unit tests and lint) on the pull request.
+
+Still open: splitting `AiModelsScreens.kt`, `WatchScreens.kt` and `Hub.kt`; `startFromActivity` still decrypts the key on
+the main thread once at launch; per-day flows are never evicted; `HealthTools.r()` would throw on NaN (no source found);
+`ic_stat_heartline.xml` unused; README screenshots as WebP; git history size.
+
+The four area reports from the first round follow, as written during the audit.
 
 ---
 
