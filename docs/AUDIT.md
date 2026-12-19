@@ -18,7 +18,7 @@ built on the phone. The nine flat face previews (`assets/faces/*.png`, 618 KB) a
 were also unreachable. `watchfaces/build.py` now copies only the Telemetry faces (the ones the app still sends) and no
 previews into the app, so a rebuild won't bring them back. The faces' moving layers in `assets/faces/live/` stay.
 
-**Bugs fixed in the first round (18, 26 with the second round below):**
+**Bugs fixed in the first round (18, 24 with the six in the second round below):**
 - Watch link: a short heart-rate packet threw and dropped the connection; a reconnect could race the old connection's
   cleanup and close the new one; `replies` and connection flags were shared between threads without protection; quick
   sync told Health Connect to export even when nothing synced; `pauseLink(null)` connected from the main thread.
