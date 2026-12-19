@@ -44,7 +44,4 @@ class InsightRepository(private val db: HeartlineDatabase) {
         }.firstOrNull()
     }
     fun observeAll(): Flow<List<InsightSession>> = db.observe("insight_sessions") { list() }
-    fun observeHrvByDay(zone: ZoneId = ZoneId.systemDefault()): Flow<Map<LocalDate, Double>> =
-        db.observe("insight_sessions") { hrvByDay(zone) }
-    fun observeLatestRhythm(): Flow<RhythmReading?> = db.observe("insight_sessions") { latestRhythm() }
 }

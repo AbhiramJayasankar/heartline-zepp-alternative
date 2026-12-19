@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +48,6 @@ import dev.heartline.ui.components.Card
 import dev.heartline.ui.components.ChartBars
 import dev.heartline.ui.components.DateStepper
 import dev.heartline.ui.components.DayBars
-import dev.heartline.ui.components.DayTimeline
 import dev.heartline.ui.components.Fact
 import dev.heartline.ui.components.Heading
 import dev.heartline.ui.components.InteractiveChart
@@ -80,7 +78,7 @@ fun ActivityScreen(controller: HeartlineController, nav: Navigator) {
     val today = remember { LocalDate.now() }
     var epochDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
     val date = LocalDate.ofEpochDay(epochDay)
-    val day by remember(epochDay) { controller.healthDay(date) }.collectAsState(initial = null)
+    val day by remember(epochDay) { controller.healthDay(date) }.collectAsStateWithLifecycle(initialValue = null)
     val live by controller.steps.collectAsStateWithLifecycle()
     val trends by controller.trends.collectAsStateWithLifecycle()
     val goal = stepGoal(controller)

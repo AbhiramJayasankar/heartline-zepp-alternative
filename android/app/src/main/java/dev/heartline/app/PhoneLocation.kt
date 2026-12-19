@@ -24,7 +24,6 @@ import kotlin.coroutines.resume
  */
 class PhoneLocation(private val context: Context, private val db: HeartlineDatabase) {
     fun permitted(): Boolean = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    fun inBackground(): Boolean = context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     /**
      * Where the phone is now, or the last place saved, or null if it has never been found. A place found in the last

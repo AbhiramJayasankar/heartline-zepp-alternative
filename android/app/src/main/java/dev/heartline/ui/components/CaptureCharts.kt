@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import dev.heartline.app.CaptureActivityUi
 import dev.heartline.app.RecoveryPointUi
 import dev.heartline.app.RepUi
 import dev.heartline.app.SeriesPoint
@@ -108,23 +107,6 @@ fun PoincarePlot(pairs: List<Pair<Double, Double>>, modifier: Modifier = Modifie
         }
         drawLine(c.inkSoft, Offset(x(lo), y(lo)), Offset(x(hi), y(hi)), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
         pairs.forEach { (a, b) -> drawCircle(c.pulse.copy(alpha = 0.5f), 2.6.dp.toPx(), Offset(x(a.coerceIn(lo, hi)), y(b.coerceIn(lo, hi)))) }
-    }
-}
-
-/** The watch's own workouts as named bars on the capture's time axis. */
-@Composable
-fun ActivityBand(activities: List<CaptureActivityUi>, durationS: Int, modifier: Modifier = Modifier) {
-    val c = HL.colors
-    val tm = rememberTextMeasurer()
-    Canvas(modifier.fillMaxWidth().height(20.dp)) {
-        val w = size.width - 30.dp.toPx()
-        activities.forEach { a ->
-            val x0 = (a.start / durationS.coerceAtLeast(1)).toFloat() * w; val x1 = (a.end / durationS.coerceAtLeast(1)).toFloat() * w
-            drawRect(c.ink.copy(alpha = 0.10f), Offset(x0, 0f), Size((x1 - x0).coerceAtLeast(2f), size.height))
-            drawRect(c.ink, Offset(x0, 0f), Size(2.dp.toPx(), size.height))
-            val r = tm.measure(a.type, axisStyle.copy(color = c.ink))
-            if (r.size.width < x1 - x0 - 8.dp.toPx()) label(tm, a.type, x0 + 6.dp.toPx(), (size.height - r.size.height) / 2, c.ink)
-        }
     }
 }
 

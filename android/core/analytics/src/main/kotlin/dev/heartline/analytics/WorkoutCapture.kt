@@ -180,8 +180,7 @@ private fun captureCalories(hr: List<Int>, p: Profile): Int? {
     val sex = p.sex?.lowercase()?.takeIf { it == "male" || it == "female" } ?: return null
     if (hr.isEmpty()) return null
     // Keytel et al. (2005), sex-specific HR/weight/age equations, kJ/min -> kcal/second.
-    return hr.sumOf { h -> max(0.0, if (sex == "male") -55.0969 + .6309 * h + .1988 * weight + .2017 * age
-        else -20.4022 + .4472 * h - .1263 * weight + .074 * age) / (4.184 * 60) }.roundToInt()
+    return hr.sumOf { h -> max(0.0, keytelKjPerMin(h, sex == "male", weight, age)) / (4.184 * 60) }.roundToInt()
 }
 
 /** A cardio workout left running after the effort (e.g. the treadmill record kept open while lifting) only names

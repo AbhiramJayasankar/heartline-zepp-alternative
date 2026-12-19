@@ -4,9 +4,7 @@ import dev.heartline.app.FetchedWeather
 import dev.heartline.protocol.Alexa
 import dev.heartline.protocol.WatchWeather
 import dev.heartline.protocol.WeatherDay
-import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.async

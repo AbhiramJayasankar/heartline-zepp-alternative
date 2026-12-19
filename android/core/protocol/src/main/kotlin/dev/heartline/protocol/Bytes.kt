@@ -10,6 +10,8 @@ internal fun ByteArray.i16(i: Int) = u16(i).toShort().toInt()
 internal fun ByteArray.u32(i: Int): Long = (0..3).fold(0L) { v, n -> v or (u8(i + n).toLong() shl (8 * n)) }
 internal fun ByteArray.i32(i: Int) = u32(i).toInt()
 internal fun ByteArray.f32(i: Int) = Float.fromBits(i32(i)).toDouble()
+/** [v]'s low 32 bits, little-endian. */
+internal fun le32(v: Long) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
 internal fun ByteArray.hex(): String {
     val digits = "0123456789abcdef"
     return CharArray(size * 2).also { out ->

@@ -324,10 +324,6 @@ internal fun WorkoutUi.metresPerSecond(): DoubleArray? {
 }
 
 /**
- * A capture with the route and distance of the watch workouts within it, when it has no phone track of its own: each
- * workout's track and metres placed at its time in the capture.
- */
-/**
  * The watch workouts within a capture as they stand now, clipped to it, with their corrected distances: a capture is
  * often analysed before the watch hands over its workouts (it holds them back while one is running), so the list it
  * stored can miss some or carry a wandered GPS distance.
@@ -341,6 +337,10 @@ internal fun CaptureAnalysisUi.withWatchActivities(workouts: List<WorkoutUi>): C
     return if (found.isEmpty()) this else copy(activities = found)
 }
 
+/**
+ * A capture with the route and distance of the watch workouts within it, when it has no phone track of its own: each
+ * workout's track and metres placed at its time in the capture.
+ */
 internal fun CaptureAnalysisUi.withWatchTracks(workouts: List<WorkoutUi>): CaptureAnalysisUi {
     val n = durationS
     // The watch's own GPS over the capture, kept beside the phone's track to compare the two.

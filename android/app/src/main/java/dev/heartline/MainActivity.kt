@@ -14,7 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.heartline.ui.AppRoot
 import dev.heartline.ui.theme.HeartlineTheme
-import dev.heartline.ui.theme.ThemeMode
 
 class MainActivity : ComponentActivity() {
     private val callPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->

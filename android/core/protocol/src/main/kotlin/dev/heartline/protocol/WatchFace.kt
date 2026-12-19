@@ -36,13 +36,11 @@ object WatchFaceFile {
     }
 
     /** The face's id (bytes 18-21). */
-    fun faceId(face: ByteArray): Long = u32(face, 18)
+    fun faceId(face: ByteArray): Long = face.u32(18)
 
     /** The device id the face was made for (bytes 16-17). */
-    fun deviceId(face: ByteArray): Int = (face[16].toInt() and 0xFF) or ((face[17].toInt() and 0xFF) shl 8)
+    fun deviceId(face: ByteArray): Int = face.u16(16)
 
     /** `39 00 size32 id32`, sent on CONFIG before the file's description. */
-    fun sizeCommand(face: ByteArray): ByteArray = byteArrayOf(0x39, 0) + Agps.u32(face.size.toLong()) + face.copyOfRange(18, 22)
-
-    private fun u32(b: ByteArray, at: Int): Long = (0 until 4).fold(0L) { acc, i -> acc or ((b[at + i].toLong() and 0xFF) shl (8 * i)) }
+    fun sizeCommand(face: ByteArray): ByteArray = byteArrayOf(0x39, 0) + le32(face.size.toLong()) + face.copyOfRange(18, 22)
 }

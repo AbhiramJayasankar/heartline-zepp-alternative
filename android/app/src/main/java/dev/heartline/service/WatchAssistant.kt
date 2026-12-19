@@ -9,7 +9,6 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -668,11 +667,10 @@ class WatchAssistant(
          */
         const val REPLY_TEXT = 2000
 
-        /** What a model ends its reply with when it needs the user's answer: Heartline removes it and opens the watch's mic. */
-        const val LISTEN_TAG = "[listen]"
         /**
-         * The tag only at the end (after it, at most spaces, punctuation or emoji): a model that mentions [listen] in a
-         * sentence, explaining it, didn't ask for the mic (2026-11-09, that reopened it).
+         * What a model ends its reply with when it needs the user's answer ("[listen]"): Heartline removes it and opens
+         * the watch's mic. The tag counts only at the end (after it, at most spaces, punctuation or emoji): a model that
+         * mentions [listen] in a sentence, explaining it, didn't ask for the mic (2026-11-09, that reopened it).
          */
         private val LISTEN = Regex("""\**\[\s*listen\s*]\**(?=[^\p{L}\p{N}]*$)""", RegexOption.IGNORE_CASE)
 
@@ -773,9 +771,6 @@ class WatchAssistant(
         /** The next [time] after [t] (today or tomorrow). */
         fun next(t: ZonedDateTime, time: LocalTime): LocalDateTime =
             t.toLocalDate().atTime(time).let { if (it.isAfter(t.toLocalDateTime())) it else it.plusDays(1) }
-
-        /** Zepp sends alert times as the wall-clock time counted in seconds, i.e. UTC plus the zone offset. */
-        fun wallClock(at: LocalDateTime): Long = at.toEpochSecond(ZoneOffset.UTC)
 
         fun spoken(seconds: Int): String = listOfNotNull(
             (seconds / 3600).takeIf { it > 0 }?.let { "$it hour" + if (it > 1) "s" else "" },

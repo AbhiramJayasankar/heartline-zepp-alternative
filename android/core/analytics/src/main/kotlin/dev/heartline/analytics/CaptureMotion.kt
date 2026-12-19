@@ -29,7 +29,7 @@ internal fun captureMotion(rec: Recording, duration: Double): CaptureMotionResul
         val axisRms = accAxes.maxOf { rms(it.copyOfRange(a, b)) }
         if (rms < .03 && axisRms < .065) { bins += MotionBin(start, end, "rest", null); continue }
         val wa = max(0, ((start - 2.5) * FS).toInt()); val wb = min(n, ((end + 2.5) * FS).toInt())
-        val gait = period(hp.copyOfRange(wa, wb), 1.4, 3.5, bandScore = true)
+        val gait = period(hp.copyOfRange(wa, wb), 1.4, 3.5)
         if (rms >= .045 && gait != null && gait.score >= .25 && gait.fraction >= .15) {
             val cadence = (gait.hz * 60).roundToInt()
             bins += MotionBin(start, end, if (cadence > 140 || rms > .65) "running" else "walking", cadence)
@@ -132,8 +132,9 @@ private fun filterRuns(x: DoubleArray, lo: Double, hi: Double): DoubleArray {
     return out
 }
 
-/** Spectral concentration plus normalized autocorrelation rejects isolated impacts and unstructured motion. */
-private fun period(x: DoubleArray, lo: Double, hi: Double, bandScore: Boolean = false): Period? {
+/** Spectral concentration plus normalized autocorrelation (of the signal band-passed to [lo]..[hi]) rejects isolated
+ * impacts and unstructured motion. */
+private fun period(x: DoubleArray, lo: Double, hi: Double): Period? {
     if (x.size < FS * 4 || x.any { !it.isFinite() }) return null
     val y = detrend(x)
     val energy = y.sumOf { it * it }
@@ -149,7 +150,7 @@ private fun period(x: DoubleArray, lo: Double, hi: Double, bandScore: Boolean = 
     val radius = max(1, (.15 * nfft / FS).roundToInt())
     val fraction = (max(1, k - radius)..min(power.lastIndex, k + radius)).sumOf { power[it] } / total
     val lag = (FS / hz).roundToInt().coerceIn(1, y.size - 1)
-    val signal = if (bandScore) zeroPhase(y, butterworth(FS, lo, hi)) else y
+    val signal = zeroPhase(y, butterworth(FS, lo, hi))
     var ab = 0.0; var aa = 0.0; var bb = 0.0
     for (i in lag until signal.size) { ab += signal[i] * signal[i - lag]; aa += signal[i] * signal[i]; bb += signal[i - lag] * signal[i - lag] }
     return Period(hz, if (aa * bb == 0.0) 0.0 else ab / sqrt(aa * bb), fraction)

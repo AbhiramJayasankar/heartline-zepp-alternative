@@ -103,29 +103,6 @@ class InsightsTest {
         assertEquals(s, InsightsSettings.parse(s.json()))
     }
 
-    @Test fun geminiRequestAndAnswer() = runBlocking {
-        var url = ""; var headers = emptyMap<String, String>(); var body = JSONObject()
-        val g = GeminiText(post = { u, h, b ->
-            url = u; headers = h; body = JSONObject(b)
-            """{"candidates":[{"content":{"parts":[{"text":"thinking...","thought":true},{"text":"{\"a\":1}"}]},"finishReason":"STOP"}],
-               "usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":3},"modelVersion":"gemini-3.8-flash-001"}"""
-        })
-        val r = g.generate("k", "models/gemini-3.8-flash", "sys", "hi")
-        assertEquals("${GeminiText.BASE}/gemini-3.8-flash:generateContent", url)
-        assertEquals("k", headers["x-goog-api-key"])
-        assertEquals("sys", body.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text"))
-        assertEquals("application/json", body.getJSONObject("generationConfig").getString("responseMimeType"))
-        assertEquals("{\"a\":1}", r.text)
-        assertEquals("gemini-3.8-flash-001", r.model)
-        assertEquals(10, r.promptTokens)
-        val cut = GeminiText(post = { _, _, _ -> """{"candidates":[{"content":{"parts":[]},"finishReason":"MAX_TOKENS"}]}""" })
-        val lister = GeminiText(get = { _, _ -> """{"models":[{"name":"models/gemini-3.8-flash","supportedGenerationMethods":["generateContent"]},
-            {"name":"models/embedding-2","supportedGenerationMethods":["embedContent"]},{"name":"models/gemini-3.9-pro","supportedGenerationMethods":["generateContent","countTokens"]}]}""" })
-        assertEquals(listOf("gemini-3.9-pro", "gemini-3.8-flash"), lister.listModels("k"))
-        assertEquals("gemini-3.8-flash ran out of tokens before it answered", runCatching { cut.generate("k", "gemini-3.8-flash", "s", "u") }.exceptionOrNull()?.message)
-        assertTrue(runCatching { g.generate("", "m", "s", "u") }.exceptionOrNull()!!.message!!.contains("no Gemini key"))
-    }
-
     @Test
     fun everyHealthTopicAnswers() = runBlocking {
         // The assistant and the insights read health data through one tool: a topic listed but not answered is a

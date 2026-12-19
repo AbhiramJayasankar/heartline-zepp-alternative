@@ -66,10 +66,13 @@ fun parseBattery(data: ByteArray): BatteryInfo = BatteryInfo(
     parseWatchTime(data.drop(11).take(8).toByteArray())?.iso, data.hex(),
 )
 
-fun parseHeartRate(data: ByteArray): Int = if (data.u8(0) and 1 != 0) {
+/** 0 for a notification too short to hold a reading (protocol.parse_hr raises there; a bad packet must not drop the link). */
+fun parseHeartRate(data: ByteArray): Int = when {
+    data.size < 2 -> 0
     // int.from_bytes in protocol.parse_hr also accepts a one-byte u16 tail.
-    data.drop(1).take(2).foldIndexed(0) { n, v, b -> v or ((b.toInt() and 255) shl (8 * n)) }
-} else data.u8(1)
+    data.u8(0) and 1 != 0 -> if (data.size >= 3) data.u16(1) else data.u8(1)
+    else -> data.u8(1)
+}
 
 object HrCommands {
     val STOP_MANUAL: ByteArray get() = bytes(0x15, 2, 0)
@@ -91,4 +94,4 @@ val ALERT_OFF: ByteArray get() = bytes(0)
 fun workoutStatusName(data: ByteArray): String =
     if (data.size >= 2 && data[0].toInt() == 0x11) when (data[1].toInt() and 255) {
         2 -> "started"; 3 -> "paused"; 4 -> "resumed"; 5 -> "ended"; else -> "status %02x".format(data[1].toInt() and 255)
-    } else "unknown " + data.joinToString("") { "%02x".format(it) }
+    } else "unknown " + data.hex()

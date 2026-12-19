@@ -16,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.heartline.app.HeartlineController
 import dev.heartline.app.SeriesPoint
@@ -27,7 +26,6 @@ import dev.heartline.ui.components.InteractiveChart
 import dev.heartline.ui.components.MutedText
 import dev.heartline.ui.components.SectionTitle
 import dev.heartline.ui.components.Stat
-import dev.heartline.ui.components.paper
 import dev.heartline.ui.theme.HL
 import java.time.Instant
 import java.time.ZoneId

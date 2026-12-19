@@ -64,7 +64,8 @@ class RealController(
     private var bound = false
     private var checkJob: Job? = null
     private var buffers = SensorBuffers()
-    private val zone = ZoneId.systemDefault()
+    /** Read each time: the phone's time zone can change while the app runs (travel), and "today" must follow it. */
+    private val zone: ZoneId get() = ZoneId.systemDefault()
     var requestCallPermission: (() -> Unit)? = null
     private var suppressAutomaticConnection = false
     private var startupHandled = false
@@ -97,7 +98,7 @@ class RealController(
             combine(settings.theme, settings.units, settings.profile, settings.notificationForwarding, settings.onboardingDone) { theme, units, p, f, onboarded ->
                 PrefsUi(ThemeMode.valueOf(theme.name), units == Units.METRIC, ProfileUi(p.age, p.sex?.name?.lowercase(), p.weightKg, p.heightCm, p.maxHr, p.restingHr),
                     ForwardingUi(f.enabled, f.forwardCalls, f.allowedPackages, f.quietHoursStart?.div(60), f.quietHoursEnd?.div(60)), onboarded)
-            }.combine(settings.watch) { p, w -> p.copy(watchMac = w.mac, hasKey = keys.load() != null) }.collect { prefs.value = it }
+            }.combine(settings.watch) { p, w -> p.copy(watchMac = w.mac) }.collect { prefs.value = it }
         }
         scope.launch { settings.lastWrittenWatchSettings.collect { values ->
             watchSettings.value = SETTINGS.map { s -> WatchSettingUi(s.key, s.label, s.type, (values[s.key]?.let { settingValue(s.key, it) } ?: dev.heartline.protocol.settingDefault(s.key)), s.options.map { it.value to it.label }, s.min, s.max,
@@ -128,7 +129,7 @@ class RealController(
             }
         } }
         launch { w.battery.collect { b -> battery.value = b?.let { BatteryUi(it.level, it.charging, chargedLabel(it.lastChargeB ?: it.lastChargeA)) } } }
-        launch { w.deviceInfo.collect { i -> device.value = DeviceUi("Amazfit GTR 2e", settings.watch.value.mac.orEmpty(), i["software"], i["hardware"], i["serial"]) } }
+        launch { w.deviceInfo.collect { i -> device.value = DeviceUi("Amazfit GTR 2e", settings.watch.value.mac.orEmpty(), i["software"]) } }
         launch { w.heartRate.collect { h -> liveHr.update { it.copy(streaming = h.streaming, bpm = h.bpm, ts = h.ts) } } }
         launch { db.heartRate.observeSince(System.currentTimeMillis() / 1000.0 - 86400).combine(friends) { list, f -> list.filter { !f.covers(it.ts.toLong()) } }
             .collect { list -> liveHr.update { it.copy(recent = list.takeLast(600).map { HrPoint(it.ts.toLong(), it.bpm) }) } } }
@@ -343,14 +344,11 @@ class RealController(
             catch (e: Exception) { rethrowIfCancelled(e) }  // a busy or dropped link; the page asks again
         }
     }
-    override fun sendWatchFace(file: String) = launchAction { ensureService().faces.sendBuiltIn(file) }
-    override fun sendWatchFaceFile(uri: Uri) = launchAction { ensureService().faces.sendFile(uri) }
     override val watchFaces: StateFlow<dev.heartline.protocol.WatchFaceList> =
         db.meta.observe(dev.heartline.service.WatchFaceSender.LIST_KEY).map { stored ->
             dev.heartline.protocol.WatchFaceList.decode(stored)
                 ?: dev.heartline.protocol.WatchFaceList.fromEvents(db.events.recent(5000).reversed().map { it.msg })
         }.stateIn(scope, SharingStarted.Eagerly, dev.heartline.protocol.WatchFaceList())
-    override fun forgetWatchFace(id: Long) = launchAction { ensureService().faces.forget(id) }
     private fun designs(prefix: String) = db.meta.observeMatching(listOf(prefix)).map { m ->
         dev.heartline.service.FaceStyle.entries.mapNotNull { st -> dev.heartline.service.FaceDesign.decode(st, m[prefix + st.key])?.let { st to it } }.toMap()
     }
@@ -525,7 +523,7 @@ class RealController(
         if (!KeyStore.validateHex(hex)) return "The key must contain 32 hex characters"
         return try {
             val key = KeyStore.parseHex(hex); try { keys.save(key) } finally { key.fill(0) }
-            settings.setWatch(Watch(address, "Amazfit GTR 2e")); prefs.update { it.copy(hasKey = true, watchMac = address) }; null
+            settings.setWatch(Watch(address, "Amazfit GTR 2e")); prefs.update { it.copy(watchMac = address) }; null
         } catch (e: Exception) { e.message ?: "Unable to store the watch key" }
     }
     override fun finishOnboarding() { settings.setOnboardingDone(true); if (!suppressAutomaticConnection) connect() }
@@ -799,7 +797,8 @@ class RealController(
     }
     /** The same assistant the watch uses; the test buttons run it as a dry run. */
     private val testAssistant by lazy { dev.heartline.service.watchAssistant(context, db, settings, this) }
-    override suspend fun testSpeech(): String = withContext(Dispatchers.IO) {
+    /** The last Alexa recording through Gemini and then the answers model, without sending anything to the watch. */
+    private suspend fun testSpeech(): String = withContext(Dispatchers.IO) {
         val wav = java.io.File(context.filesDir, "alexa").listFiles { f -> f.name.endsWith("-16k.wav") }?.maxByOrNull { it.lastModified() }
             ?: return@withContext "No Alexa recording yet: ask the watch something first."
         val d = wav.readBytes()
@@ -904,7 +903,7 @@ class RealController(
         fun num(k: String) = if (j.isNull(k)) null else j.optDouble(k).takeIf { it.isFinite() }
         return OvernightSampleUi(p.ts, j.optString("night").takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             p.value, num("hr"), num("resp"), j.optDouble("quality", 0.0), j.optDouble("usable_s", 0.0), j.optString("reason").takeIf { it.isNotEmpty() && it != "null" },
-            j.optInt("attempt", 0), j.optInt("length_s", 0))
+            j.optInt("attempt", 0))
     }
     override val hrvCheck: StateFlow<HrvCheckUi?> = dev.heartline.service.OvernightHrv.running
     override fun stopHrvCheck() { dev.heartline.service.OvernightHrv.stopRunning() }

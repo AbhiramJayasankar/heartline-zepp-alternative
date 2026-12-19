@@ -30,12 +30,14 @@ internal fun keytelKcal(hr: List<Int>, profile: Profile, max: Int): Int? {
     var kcal = 0.0
     for (h in hr) {
         if (h < 0.6 * max) continue
-        val kj = if (sex == "male") -55.0969 + 0.6309 * h + 0.1988 * weight + 0.2017 * age
-            else -20.4022 + 0.4472 * h - 0.1263 * weight + 0.074 * age
-        kcal += max(0.0, kj / 4.184)
+        kcal += max(0.0, keytelKjPerMin(h, sex == "male", weight, age) / 4.184)
     }
     return rounded(kcal).toInt()
 }
+/** Keytel et al. (2005): energy spent at heart rate [h], kJ a minute, by the male or the female equation. */
+internal fun keytelKjPerMin(h: Int, male: Boolean, weightKg: Double, age: Int): Double =
+    if (male) -55.0969 + 0.6309 * h + 0.1988 * weightKg + 0.2017 * age
+    else -20.4022 + 0.4472 * h - 0.1263 * weightKg + 0.074 * age
 /**
  * Minutes of real activity in one day's minutes (time order). Reserve is max minus resting heart rate measured awake.
  * A minute counts, awake and worn, when any of these hold:

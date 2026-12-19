@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -58,11 +56,8 @@ import dev.heartline.app.NotifyKind
 import dev.heartline.app.Sensor
 import dev.heartline.app.WatchSettingUi
 import dev.heartline.ui.Navigator
-import dev.heartline.ui.Route
-import dev.heartline.ui.components.BatteryGlyph
 import dev.heartline.ui.components.ButtonStyle
 import dev.heartline.ui.components.CompassDial
-import dev.heartline.ui.components.ConnectionChip
 import dev.heartline.ui.components.LevelBar
 import dev.heartline.ui.components.LevelHistory
 import dev.heartline.ui.components.MutedText
@@ -77,7 +72,6 @@ import dev.heartline.ui.components.Stat
 import dev.heartline.ui.components.detrendPulse
 import dev.heartline.ui.components.paper
 import dev.heartline.ui.theme.HL
-import dev.heartline.ui.theme.ThemeMode
 import kotlin.math.roundToInt
 
 @Composable

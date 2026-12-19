@@ -37,7 +37,11 @@ class GeminiSpeech(private val client: OkHttpClient = OkHttpClient.Builder().rea
      */
     suspend fun transcribe(pcm: ShortArray, key: String, settings: AlexaSettings = AlexaSettings(), limit: Long = TIMEOUT_MS): Transcript {
         return try { transcribeWithin(pcm, key, settings, limit) }
-        catch (e: kotlinx.coroutines.TimeoutCancellationException) { throw IllegalStateException("Gemini sent no words back within ${limit / 1000} s") }
+        catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            // Only [limit] running out is a failure; a caller's own timeout (the AI router's) still cancels.
+            dev.heartline.ble.rethrowIfCancelled(e)
+            throw IllegalStateException("Gemini sent no words back within ${limit / 1000} s")
+        }
     }
 
     private suspend fun transcribeWithin(pcm: ShortArray, key: String, settings: AlexaSettings, limit: Long): Transcript = withTimeout(limit) {

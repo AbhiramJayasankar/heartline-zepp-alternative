@@ -39,13 +39,13 @@ object QuickLz {
     /** The plain face from a compressed one (a plain one comes back unchanged). */
     fun decompressFace(face: ByteArray): ByteArray {
         if (!isCompressedFace(face)) return face
-        val expected = u32(face, 32)
+        val expected = face.u32(32)
         val out = java.io.ByteArrayOutputStream(expected.toInt() + HEAD)
         out.write(face, 0, HEAD)
         var at = HEAD
         while (out.size() - HEAD + BLOCK <= expected) {
-            val total = u32(face, at + 1).toInt()
-            require(u32(face, at + 5) == BLOCK.toLong()) { "QuickLZ blocks must hold 4096 bytes" }
+            val total = face.u32(at + 1).toInt()
+            require(face.u32(at + 5) == BLOCK.toLong()) { "QuickLZ blocks must hold 4096 bytes" }
             out.write(decompressBlock(face.copyOfRange(at, at + total)))
             at += total
         }
@@ -126,8 +126,8 @@ object QuickLz {
     }
 
     fun decompressBlock(blk: ByteArray): ByteArray {
-        val total = u32(blk, 1).toInt()
-        val size = u32(blk, 5).toInt()
+        val total = blk.u32(1).toInt()
+        val size = blk.u32(5).toInt()
         if (blk[0] == 0x4E.toByte()) return blk.copyOfRange(9, 9 + size)
         require(blk[0] == 0x4F.toByte()) { "not a QuickLZ level 3 block" }
         val dst = ByteArray(size)
@@ -137,7 +137,7 @@ object QuickLz {
         val last = size - 1
         while (true) {
             if (cword == 1L) {
-                cword = u32(blk, s) or 0x80000000L
+                cword = blk.u32(s) or 0x80000000L
                 s += 4
             }
             if (cword and 1L == 1L) {
@@ -169,8 +169,6 @@ object QuickLz {
             }
         }
     }
-
-    private fun u32(b: ByteArray, at: Int): Long = (0 until 4).fold(0L) { acc, i -> acc or ((b[at + i].toLong() and 0xFF) shl (8 * i)) }
 
     /** A growable byte buffer that can patch bytes already written. */
     private class Bytes(capacity: Int) {

@@ -20,18 +20,13 @@ fun parseWorkoutRoute(details: ByteArray, summary: ByteArray): List<WorkoutRoute
     var altitude = summary.i32(20).takeUnless { it == -20000 }
     if (lon == 0L && lat == 0L) return emptyList()
     val samples = mutableListOf<RouteSample>()
-    var total = 0
-    var last = 0
     fun point(time: Int, coordinate: Coordinate? = null) {
         val previous = samples.lastOrNull()
         if (previous != null && previous.t == time && (coordinate == null || previous.coordinate == null || previous.coordinate == coordinate)) {
             if (coordinate != null) previous.coordinate = coordinate
         } else samples.add(RouteSample(time, coordinate))
     }
-    for (i in 0 until details.size - 7 step 8) {
-        val offset = details.u8(i + 1)
-        total += if (last <= offset) offset - last else offset
-        last = offset
+    forEachDetailRecord(details) { i, total ->
         when (details.u8(i)) {
             0 -> {
                 lon += details.i16(i + 2); lat += details.i16(i + 4)

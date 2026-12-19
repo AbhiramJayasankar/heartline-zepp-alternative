@@ -38,7 +38,7 @@ fun parseRaw(data: ByteArray): RawPacket {
     return when (val type = data.u8(0)) {
         0 -> RawPacket.Accel((0 until (data.size - 2) / 6).map { n ->
             val i = 2 + n * 6
-            fun g(k: Int) = pyRound(data.i16(i + k) / 4100.0, 3).toFloat()
+            fun g(k: Int) = pyRound(data.i16(i + k) / ACCEL_ONE_G.toDouble(), 3).toFloat()
             Vec3f(g(0), g(2), g(4))
         }, data.u8(1))
         1 -> RawPacket.Ppg(IntArray((data.size - 2) / 2) { data.u16(2 + 2 * it) }, data.u8(1))
@@ -51,8 +51,7 @@ fun parseRaw(data: ByteArray): RawPacket {
         }
         3 -> RawPacket.GpsText(buildString { for (i in 2 until data.size) append(if (data.u8(i) < 128) data.u8(i).toChar() else '\uFFFD') })
         5 -> RawPacket.Mic(data.u8(1), data.copyOfRange(2, data.size))
-        7 -> if (data.size >= 7) RawPacket.Timestamp(data.u8(2), data.u8(1),
-            (3..6).fold(0L) { value, i -> value or (data.u8(i).toLong() shl ((i - 3) * 8)) })
+        7 -> if (data.size >= 7) RawPacket.Timestamp(data.u8(2), data.u8(1), data.u32(3))
             else RawPacket.Unknown(type, data.size)
         else -> RawPacket.Unknown(type, data.size)
     }

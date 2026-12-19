@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -62,7 +61,6 @@ import dev.heartline.service.ai.ModelRef
 import dev.heartline.service.ai.Need
 import dev.heartline.service.ai.ProviderKind
 import dev.heartline.service.ai.RetryPolicy
-import dev.heartline.service.ai.SectionSetup
 import dev.heartline.ui.Icons
 import dev.heartline.ui.Navigator
 import dev.heartline.ui.Route
@@ -662,9 +660,3 @@ private fun AttemptRow(a: AiAttempt, setup: AiSetup, cat: AiCatalog) {
     HorizontalDivider(color = c.line)
 }
 
-@Composable
-private fun Code(text: String) {
-    SelectionContainer {
-        Text(text, style = mono.copy(color = HL.colors.ink, lineHeight = 17.sp), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HL.colors.raised).padding(10.dp))
-    }
-}

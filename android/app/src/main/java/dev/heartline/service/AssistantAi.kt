@@ -201,7 +201,5 @@ class AssistantAi(private val store: AiStore) {
             .replace("{ALERTS}", if (c.alerts.isEmpty()) "none" else c.alerts.joinToString("; ") { "id ${it.id}: ${it.describe(c.now)}" })
             .replace("{WORKOUT}", c.workout ?: "not running")
             .replace("{HEALTH}", c.health?.lines()?.filter { it.isNotBlank() }?.joinToString("\n") { "- $it" } ?: "- not available")
-
-        fun systemPrompt(c: AiContext): String = renderPrompt(DEFAULT_PROMPT, c)
     }
 }

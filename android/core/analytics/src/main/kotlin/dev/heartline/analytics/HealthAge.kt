@@ -46,13 +46,7 @@ object HealthAgeModel {
     }
 
     /** The median VO2max for [age] and [sex], straight between decade midpoints and flat beyond the ends. */
-    fun typicalVo2(age: Double, sex: String?): Double {
-        val t = table(sex)
-        if (age <= MIDS.first()) return t.first()
-        if (age >= MIDS.last()) return t.last()
-        val i = MIDS.indexOfLast { it <= age }
-        return t[i] + (t[i + 1] - t[i]) * (age - MIDS[i]) / (MIDS[i + 1] - MIDS[i])
-    }
+    fun typicalVo2(age: Double, sex: String?): Double = interp(age, MIDS, table(sex))
 
     /** Fitness age: the age whose median VO2max equals [vo2], 20 to 85 (the ends' slopes carry on past 25 and 75). */
     fun fitnessAge(vo2: Double, sex: String?): Double {
@@ -195,7 +189,7 @@ private fun score(input: HealthAgeInput): HealthAge? {
     val missing = ArrayList<String>()
 
     val fitness = ArrayList<AgeFactor>()
-    if (measured) fitness.add(AgeFactor("vo2", "VO2max", input.vo2max, "ml/kg/min", m.vo2Years(input.vo2max!!, age, input.sex), 1.0,
+    if (measured) fitness.add(AgeFactor("vo2", "VO2max", input.vo2max, "ml/kg/min", m.vo2Years(input.vo2max, age, input.sex), 1.0,
         "Typical at your age: ${"%.1f".format(m.typicalVo2(age, input.sex))}"))
     else missing.add(if (input.vo2Source == Vo2Source.HEART_RATES)
         "VO2max: only the heart-rate estimate so far, which is resting heart rate again. A GPS run or walk, or a treadmill set with speed and incline in the gym log, measures it."

@@ -30,13 +30,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.heartline.app.HeartlineController
 import dev.heartline.app.SeriesPoint
 import dev.heartline.app.SleepNightUi
 import dev.heartline.ui.Navigator
-import dev.heartline.ui.Route
 import dev.heartline.ui.components.AreaLabel
 import dev.heartline.ui.components.Card
 import dev.heartline.ui.components.ChartLine

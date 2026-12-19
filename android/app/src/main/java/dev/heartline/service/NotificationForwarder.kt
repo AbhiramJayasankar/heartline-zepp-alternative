@@ -31,16 +31,10 @@ class NotificationForwarder : NotificationListenerService() {
         if (quietNow(minute, config.quietHoursStart, config.quietHoursEnd)) return
         val style = runCatching { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(sbn.notification) }.getOrNull()
         val fresh = if (style != null && style.messages.isNotEmpty()) {
-            val messages = style.messages.map { m ->
-                val sender = m.person?.name?.toString()?.takeIf { it.isNotBlank() } ?: style.user.name?.toString().orEmpty()
-                val conversation = style.conversationTitle?.toString()?.takeIf { it.isNotBlank() && it != sender }
-                val heading = if (style.isGroupConversation && conversation != null) "$sender · $conversation" else sender.ifBlank { conversation.orEmpty() }
-                PhoneMessage(heading.ifBlank { sbn.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty() },
-                    m.text?.toString().orEmpty(), m.timestamp)
-            }
+            val messages = style.messages.map { m -> PhoneMessage(messageHeading(style, m, sbn.notification), m.text?.toString().orEmpty(), m.timestamp) }
             dedupe.newMessages(sbn.key, messages)
         } else {
-            val (title, text) = senderAndText(sbn.notification)
+            val (title, text) = titleAndText(sbn.notification)
             val at = sbn.notification.`when`.takeIf { it > 0 } ?: sbn.postTime
             if (dedupe.accept(sbn.key, at, title, text, SystemClock.elapsedRealtime())) listOf(PhoneMessage(title, text, at)) else emptyList()
         }
@@ -56,19 +50,19 @@ class NotificationForwarder : NotificationListenerService() {
 }
 
 /**
- * Who it is from and what they said. Chat apps (WhatsApp, Telegram, Messages) post a MessagingStyle notification whose
- * newest message carries the real sender; in a group the heading becomes "Sender · Group". Other apps use title/text.
+ * Who a chat message is from. Chat apps (WhatsApp, Telegram, Messages) post a MessagingStyle notification whose messages
+ * carry the real sender; in a group the heading becomes "Sender · Group". The notification's title when neither is known.
  */
-internal fun senderAndText(n: Notification): Pair<String, String> {
+private fun messageHeading(style: NotificationCompat.MessagingStyle, m: NotificationCompat.MessagingStyle.Message, n: Notification): String {
+    val sender = m.person?.name?.toString()?.takeIf { it.isNotBlank() } ?: style.user.name?.toString().orEmpty()
+    val conversation = style.conversationTitle?.toString()?.takeIf { it.isNotBlank() && it != sender }
+    val label = if (style.isGroupConversation && conversation != null) "$sender · $conversation" else sender.ifBlank { conversation.orEmpty() }
+    return label.ifBlank { n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty() }
+}
+
+/** Title and text of a notification without chat messages (the caller has already read those through [messageHeading]). */
+private fun titleAndText(n: Notification): Pair<String, String> {
     val extras = n.extras
-    val style = runCatching { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) }.getOrNull()
-    val last = style?.messages?.lastOrNull()
-    if (style != null && last != null) {
-        val sender = last.person?.name?.toString()?.takeIf { it.isNotBlank() } ?: style.user.name?.toString().orEmpty()
-        val conversation = style.conversationTitle?.toString()?.takeIf { it.isNotBlank() && it != sender }
-        val heading = if (style.isGroupConversation && conversation != null) "$sender · $conversation" else sender.ifBlank { conversation.orEmpty() }
-        return heading.ifBlank { extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty() } to last.text?.toString().orEmpty()
-    }
     val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
     val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
     return title to text

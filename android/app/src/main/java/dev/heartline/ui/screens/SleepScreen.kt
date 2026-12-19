@@ -5,7 +5,6 @@ import dev.heartline.ui.components.Scene
 import dev.heartline.ui.components.SceneArtworkHero
 import dev.heartline.ui.components.rememberScenePicture
 import dev.heartline.ui.components.scenery
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +32,6 @@ import dev.heartline.analytics.Nap
 import dev.heartline.app.MinuteState
 import dev.heartline.app.SleepNightUi
 import dev.heartline.ui.Navigator
-import dev.heartline.ui.Route
 import dev.heartline.ui.components.AreaLabel
 import dev.heartline.ui.components.BigValue
 import dev.heartline.ui.components.Card
@@ -61,8 +58,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val nightFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
-
 /**
  * One night in depth, picked by the morning it ended: time asleep and the sleep score, the stages through the night
  * against usual ranges, heart rate and blood oxygen while asleep, then two weeks of nights and how regular they are.
@@ -77,8 +72,8 @@ fun SleepScreen(controller: HeartlineController, nav: Navigator) {
     var picked by rememberSaveable { mutableStateOf<Long?>(null) }
     val epochDay = picked ?: (latestNight ?: today).toEpochDay()
     val date = LocalDate.ofEpochDay(epochDay)
-    val day by remember(epochDay) { controller.healthDay(date) }.collectAsState(initial = null)
-    val eve by remember(epochDay) { controller.healthDay(date.minusDays(1)) }.collectAsState(initial = null)
+    val day by remember(epochDay) { controller.healthDay(date) }.collectAsStateWithLifecycle(initialValue = null)
+    val eve by remember(epochDay) { controller.healthDay(date.minusDays(1)) }.collectAsStateWithLifecycle(initialValue = null)
     val trends by controller.trends.collectAsStateWithLifecycle()
     val sleepSeries = trends.seriesOf("sleep")
     val scoreSeries = trends.seriesOf("sleep_score")

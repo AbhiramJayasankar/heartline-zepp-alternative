@@ -1,11 +1,9 @@
 package dev.heartline.ui.screens
 
-import dev.heartline.ui.theme.raised
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import android.media.MediaPlayer
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
@@ -32,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -432,15 +428,6 @@ private fun AlertsPage(controller: HeartlineController, nav: Navigator) {
 
 // ---------------- Building blocks ----------------
 
-/** Monospaced, selectable text on a tinted panel: JSON, prompts, tool results. */
-@Composable
-private fun Code(text: String) {
-    SelectionContainer {
-        Text(text, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp, color = HL.colors.ink),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HL.colors.raised).padding(10.dp))
-    }
-}
-
 @Composable
 private fun Expandable(title: String, content: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -476,15 +463,6 @@ private fun DecimalSetting(title: String, detail: String, value: Double, range: 
         SettingLabel(title, detail)
         OutlinedTextField(text, { v -> text = v.filter { it.isDigit() || it == '.' }.take(5); text.toDoubleOrNull()?.takeIf { it in range && it != value }?.let(onChange) },
             singleLine = true, isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.width(160.dp))
-    }
-}
-
-@Composable
-private fun TextSetting(title: String, detail: String, value: String, onChange: (String) -> Unit) {
-    var text by remember(value) { mutableStateOf(value) }
-    Column(Modifier.padding(vertical = 8.dp)) {
-        SettingLabel(title, detail)
-        OutlinedTextField(text, { v -> text = v; if (v.isNotBlank()) onChange(v.trim()) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     }
 }
 

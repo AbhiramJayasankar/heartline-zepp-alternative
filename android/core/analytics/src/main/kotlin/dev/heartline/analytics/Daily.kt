@@ -47,7 +47,7 @@ internal data class NightHrv(val value: Double, val usual: Double, val z: Double
 internal fun nightHrv(value: Double?, base: List<Double>): NightHrv? {
     if (value == null || value <= 0 || base.isEmpty()) return null
     val logs = base.map { ln(it) }
-    val mu = average(logs)
+    val mu = logs.average()
     val sd = if (logs.size >= 2) sqrt(variance(logs.toDoubleArray())) else 0.0
     return NightHrv(value, exp(mu), (ln(value) - mu) / max(sd, HRV_LN_FLOOR), base.size)
 }
@@ -56,10 +56,9 @@ internal fun nightShare(nights: Int): Double = min(1.0, nights / 3.0)
 
 private data class DayWork(var row: DayResult, val awakeHr: List<Int>, val factors: MutableList<ReadinessFactor> = arrayListOf(), var sleepBase: Int? = null)
 private fun nonzero(v: Double?): Boolean = v != null && v != 0.0
-private fun average(values: List<Double>): Double = values.sum() / values.size
 private fun zScore(value: Double?, base: List<Double>, floor: Double): Double? {
     if (value == null || base.size < 3) return null
-    return (value - average(base)) / max(sqrt(variance(base.toDoubleArray())), floor)
+    return (value - base.average()) / max(sqrt(variance(base.toDoubleArray())), floor)
 }
 
 /** Inputs are in timestamp order, with states and valid HR prepared by the data layer (insights.py).
@@ -145,7 +144,7 @@ fun computeDaily(
         val baseRest = prev.mapNotNull { it.restingHr?.takeIf { v -> v != 0.0 } }
         val rhrText = row.restingHr?.let { if (ownHealth["resting_hr"]?.containsKey(d) == true) it.toString() else it.toLong().toString() }
         zScore(row.restingHr, baseRest, 2.0)?.let { z -> factor("Resting heart rate", -z, 0.30,
-            "$rhrText bpm vs your usual ${rounded(average(baseRest)).toLong()}", row.restingHr, average(baseRest), "bpm") }
+            "$rhrText bpm vs your usual ${rounded(baseRest.average()).toLong()}", row.restingHr, baseRest.average(), "bpm") }
         // Overnight HRV comes first, from the second night on: asleep HRV runs higher than awake, so each is only ever
         // compared with itself. Its weight grows to the full 0.35 over the first three earlier nights. Without it, the
         // day's awake HRV (heart checks and automatic daytime samples) against earlier days counts instead.
@@ -156,7 +155,7 @@ fun computeDaily(
             night.value, night.usual, "ms")
         val baseHrv = prev.mapNotNull { it.hrvRmssd?.takeIf { v -> v > 0 } }.map { ln(it) }
         if (night == null) zScore(row.hrvRmssd?.takeIf { it > 0 }?.let { ln(it) }, baseHrv, HRV_LN_FLOOR)?.let { z ->
-            val usual = exp(average(baseHrv))
+            val usual = exp(baseHrv.average())
             factor("HRV", z, 0.35, "Awake RMSSD ${rounded(row.hrvRmssd!!).toLong()} ms vs your usual ${rounded(usual).toLong()}", row.hrvRmssd, usual, "ms")
         }
         // The sleep score's HRV part is left out here: HRV already counts on its own.
@@ -174,7 +173,7 @@ fun computeDaily(
     }
     fun avg(key: (DayResult) -> Double?, n: Long): Double? {
         val values = rows.filterKeys { it > today.minusDays(n) }.values.mapNotNull { key(it.row) }
-        return values.takeIf { it.isNotEmpty() }?.let { rounded(average(it), 1) }
+        return values.takeIf { it.isNotEmpty() }?.let { rounded(it.average(), 1) }
     }
     val rhr7 = avg({ it.restingHr }, 7)
     // Uth's formula wants resting heart rate measured awake and lying still; sleeping heart rate runs lower and would
@@ -184,8 +183,8 @@ fun computeDaily(
     val acute = trimps.filterKeys { it > today.minusDays(7) }.values.toList()
     val chronic = trimps.filterKeys { it > today.minusDays(28) }.values.toList()
     val haveDays = java.time.temporal.ChronoUnit.DAYS.between(first, today) + 1
-    val acwr = if (haveDays >= 21 && acute.isNotEmpty() && chronic.isNotEmpty() && average(chronic) > 0)
-        rounded(average(acute) / average(chronic), 2) else null
+    val acwr = if (haveDays >= 21 && acute.isNotEmpty() && chronic.isNotEmpty() && chronic.average() > 0)
+        rounded(acute.average() / chronic.average(), 2) else null
     val twork = rows[today]
     val trow = twork?.row
     val doneWork = rows.values.lastOrNull { it.row.readiness != null }
@@ -211,11 +210,11 @@ private fun makeAlerts(
     val t = rows[today]
     val prev = rows.filterKeys { it >= today.minusDays(28) && it < today }.values
     val baseRest = prev.mapNotNull { it.restingHr?.takeIf { v -> v != 0.0 } }
-    if (nonzero(t?.restingHr) && baseRest.size >= 3 && t!!.restingHr!! >= average(baseRest) + 5) {
+    if (nonzero(t?.restingHr) && baseRest.size >= 3 && t!!.restingHr!! >= baseRest.average() + 5) {
         val baseHrv = prev.mapNotNull { it.hrvRmssd?.takeIf { v -> v != 0.0 } }
-        val down = nonzero(t.hrvRmssd) && baseHrv.isNotEmpty() && t.hrvRmssd!! < 0.85 * average(baseHrv)
+        val down = nonzero(t.hrvRmssd) && baseHrv.isNotEmpty() && t.hrvRmssd!! < 0.85 * baseHrv.average()
         val text = if (health["resting_hr"]?.containsKey(today) == true) t.restingHr.toString() else t.restingHr.toLong().toString()
-        out.add(Alert("warn", "Resting heart rate is up", "$text bpm, ${rounded(t.restingHr - average(baseRest)).toLong()} above your usual" +
+        out.add(Alert("warn", "Resting heart rate is up", "$text bpm, ${rounded(t.restingHr - baseRest.average()).toLong()} above your usual" +
             (if (down) " and HRV is down." else ".") + " Hard training, alcohol, poor sleep or an oncoming illness can all do this."))
     }
     t?.sleepMinutes?.let { if (it < 360) out.add(Alert(if (it < 300) "warn" else "info", "Short night", "${it / 60} h ${it % 60} min of sleep.")) }

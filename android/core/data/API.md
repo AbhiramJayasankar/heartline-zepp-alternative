@@ -24,7 +24,6 @@ class HeartRateRepository(db: HeartlineDatabase) {
     suspend fun range(from: Double, to: Double): List<HrSample>
     suspend fun stats(since: Double): HrStats
     fun observeSince(ts: Double): Flow<List<HrSample>>
-    fun observeStats(since: Double): Flow<HrStats>
 }
 
 class ActivityRepository(db: HeartlineDatabase) {
@@ -36,7 +35,6 @@ class ActivityRepository(db: HeartlineDatabase) {
     suspend fun minutes(from: Double, to: Double): List<ActivityMinute>
     suspend fun summary(from: Double, to: Double): ActivitySummary
     fun observeRange(from: Double, to: Double): Flow<List<ActivityRow>>
-    fun observeSummary(from: Double, to: Double): Flow<ActivitySummary>
 }
 
 class HealthRepository(db: HeartlineDatabase) {
@@ -95,8 +93,6 @@ class InsightRepository(db: HeartlineDatabase) {
     suspend fun hrvByDay(zone: ZoneId = ZoneId.systemDefault()): Map<LocalDate, Double>
     suspend fun latestRhythm(): RhythmReading?
     fun observeAll(): Flow<List<InsightSession>>
-    fun observeHrvByDay(zone: ZoneId = ZoneId.systemDefault()): Flow<Map<LocalDate, Double>>
-    fun observeLatestRhythm(): Flow<RhythmReading?>
 }
 
 class AppSettings(context: Context) : AutoCloseable {
@@ -108,7 +104,6 @@ class AppSettings(context: Context) : AutoCloseable {
     val notificationForwarding: StateFlow<NotificationForwarding>
     val rawSensorDefaultSelection: StateFlow<Set<RawSensor>>
     val onboardingDone: StateFlow<Boolean>
-    val autoSyncIntervalMinutes: StateFlow<Long>
     fun setTheme(value: Theme)
     fun setUnits(value: Units)
     fun setProfile(value: Profile)
@@ -118,7 +113,6 @@ class AppSettings(context: Context) : AutoCloseable {
     fun setNotificationForwarding(value: NotificationForwarding)
     fun setRawSensorDefaultSelection(value: Set<RawSensor>)
     fun setOnboardingDone(value: Boolean)
-    fun setAutoSyncIntervalMinutes(value: Long)
     override fun close()
 }
 

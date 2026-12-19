@@ -31,6 +31,7 @@ class WatchService : Service() {
     lateinit var faces: WatchFaceSender
         private set
     private lateinit var calls: CallForwarder
+    private lateinit var phoneTrack: PhoneTrackRecorder
     private lateinit var agenda: WatchAgendaSync
     inner class LocalBinder : Binder() { val service get() = this@WatchService }
     private val binder = LocalBinder()
@@ -40,8 +41,9 @@ class WatchService : Service() {
         watch = WatchConnection(this, scope, app.watchStore)
         // A pause that outlived the service (restarted by the system) still ends on time.
         LinkPause.until(this).value?.let { until -> pauseJob = scope.launch { resumeAt(until) } }
+        phoneTrack = PhoneTrackRecorder(this, scope)
         captureRunner = CaptureRunner(scope, app.db, watch, app.settings, java.io.File(filesDir, "raw"),
-            PhoneTrackRecorder(this, scope)) { on -> usingLocation = on; startForeground(ID, notification(status), foregroundTypes()) }
+            phoneTrack) { on -> usingLocation = on; startForeground(ID, notification(status), foregroundTypes()) }
         agps = AgpsUpdater(this, app.db, watch, scope)
         scope.launch { runCatching { agps.load() } }
         faces = WatchFaceSender(this, app.db, watch)
@@ -216,7 +218,6 @@ class WatchService : Service() {
         }
     }
 
-    /** The profile as the watch's user info, once age, height and weight are set; the birthday is 1 January of the birth year. */
     /** Once: workout starts and ends from saved event logs (version 2 replaces rows stored 5:30 h late, read as UTC). */
     private suspend fun backfillWatchWorkouts() {
         if (app.db.meta.get("watch_workout_backfill") == "2") return
@@ -267,6 +268,7 @@ class WatchService : Service() {
         }
     }
 
+    /** The profile as the watch's user info, once age, height and weight are set; the birthday is 1 January of the birth year. */
     private fun userInfo(p: dev.heartline.data.model.Profile): ByteArray? {
         val age = p.age ?: return null; val h = p.heightCm ?: return null; val w = p.weightKg ?: return null
         if (age !in 5..120 || h !in 50.0..250.0 || w !in 20.0..300.0) return null
@@ -286,7 +288,13 @@ class WatchService : Service() {
     @Volatile private var status = "Starting"
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Opening the app starts the service again; the notification keeps the status it already shows.
-        startForeground(ID, notification(status), foregroundTypes())
+        try { startForeground(ID, notification(status), foregroundTypes()) }
+        catch (e: RuntimeException) {
+            // Android 14+ refuses a connected-device service without the Bluetooth permission (a sticky restart after the
+            // permission was taken away), and Android 12+ can refuse a start from the background. Stop instead of crashing.
+            android.util.Log.w("Heartline", "Watch service could not run in the foreground", e)
+            stopSelf(); return START_NOT_STICKY
+        }
         if (intent?.action == FindPhone.STOP) { phoneFeatures.stopFindPhone(); return START_STICKY }
         if (intent?.action != IDLE && !LinkPause.active(this) && KeyStore(this).load() != null && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
             app.settings.watch.value.mac?.let { mac -> scope.launch { watch.connect(mac) } }
@@ -303,7 +311,8 @@ class WatchService : Service() {
         val mac = app.settings.watch.value.mac
         if (minutes == null) {
             LinkPause.set(this, null)
-            if (mac != null) watch.connect(mac)
+            // On the service's dispatcher, like every other connect: this is called from the main thread.
+            if (mac != null) scope.launch { watch.connect(mac) }
             return
         }
         val until = System.currentTimeMillis() + minutes * 60_000L
@@ -347,6 +356,9 @@ class WatchService : Service() {
         runCatching { unregisterReceiver(clockChanged) }
         agenda.close()
         calls.close()
+        // The phone's GPS listener and its thread outlive the service otherwise; a capture that was recording resumes
+        // the phone's GPS when the service starts again (CaptureRunner).
+        runCatching { phoneTrack.stop() }
         // Keep the dispatcher alive until ATT and recording resources have been closed.
         scope.launch { try { phoneFeatures.close(); watch.disconnect() } finally { scope.cancel() } }
         super.onDestroy()

@@ -1,13 +1,11 @@
 package dev.heartline.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,11 +19,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.heartline.app.BandTimeUi
 import dev.heartline.app.HealthDayUi
 import dev.heartline.app.HeartlineController
@@ -50,13 +50,11 @@ import dev.heartline.ui.components.ChartRange
 import dev.heartline.ui.components.InteractiveChart
 import dev.heartline.ui.components.LegendDot
 import dev.heartline.ui.components.MutedText
-import dev.heartline.ui.components.Panel
 import dev.heartline.ui.components.SectionTitle
 import dev.heartline.ui.components.Stat
 import dev.heartline.ui.components.ZoneBars
 import dev.heartline.ui.components.fmtHm
 import dev.heartline.ui.components.fmtInt
-import dev.heartline.ui.components.paper
 import dev.heartline.ui.theme.HL
 import dev.heartline.ui.theme.Palette
 import java.time.LocalDate
@@ -64,8 +62,6 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 enum class DayMetric(val title: String) { HEART("Heart rate"), STRESS("Stress"), BODY("SpO2 and temperature") }
-
-private val dayFmt = DateTimeFormatter.ofPattern("EEEE d MMMM")
 
 /** Zepp's stress bands, coloured from calm blue to red. */
 fun stressColor(name: String, c: Palette): Color = when (name) { "Relaxed" -> c.sleepLight; "Normal" -> c.ok; "Medium" -> c.warn; else -> c.pulse }
@@ -76,8 +72,8 @@ fun spo2Color(name: String, c: Palette): Color = when (name) { "Normal" -> c.ok;
 fun DayScreen(controller: HeartlineController, metric: DayMetric, epochDay: Long, nav: Navigator) {
     val date = LocalDate.ofEpochDay(epochDay)
     val today = LocalDate.now()
-    val d by remember(epochDay) { controller.healthDay(date) }.collectAsState(initial = null)
-    val trends by controller.trends.collectAsState()
+    val d by remember(epochDay) { controller.healthDay(date) }.collectAsStateWithLifecycle(initialValue = null)
+    val trends by controller.trends.collectAsStateWithLifecycle()
     fun series(key: String) = trends?.series?.firstOrNull { it.key == key }?.takeIf { s -> s.points.any { it.value != null } }
     // Its own scroll, shared through LocalTabScroll so a link's focus (a Trends card) can scroll to a section.
     val scroll = androidx.compose.foundation.rememberScrollState()
@@ -89,7 +85,7 @@ fun DayScreen(controller: HeartlineController, metric: DayMetric, epochDay: Long
         if (day == null) { MutedText("Loading…"); return@Screen }
         when (metric) {
             DayMetric.HEART -> HeartDay(day, nav)
-            DayMetric.STRESS -> { StressDay(day); series("stress")?.let { TwoWeeks(it, nav, HL.colors.warn) } }
+            DayMetric.STRESS -> { StressDay(day); series("stress")?.let { TwoWeeks(it, HL.colors.warn) } }
             DayMetric.BODY -> BodyDay(day, live = date == today, onRefresh = controller::refreshTemperature, nav = nav, spo2 = series("spo2"), temp = series("temp"))
         }
         Gap(28)
@@ -101,7 +97,7 @@ fun DayScreen(controller: HeartlineController, metric: DayMetric, epochDay: Long
 
 /** A metric's last two weeks under its day: one value a day against your usual, then latest, average, range and every day. */
 @Composable
-private fun TwoWeeks(s: dev.heartline.app.TrendSeries, nav: Navigator, color: Color) {
+private fun TwoWeeks(s: dev.heartline.app.TrendSeries, color: Color) {
     Gap(20)
     dev.heartline.ui.components.Card(padding = 14.dp) {
         Text("${s.title}, last ${s.points.size} days", style = HL.type.label, color = HL.colors.inkSoft)
@@ -282,8 +278,15 @@ private fun stressLevel(avg: Int?): String = when { avg == null -> "–"; avg < 
 @Composable
 private fun BodyDay(d: HealthDayUi, live: Boolean, onRefresh: () -> Unit, nav: Navigator, spo2: dev.heartline.app.TrendSeries?, temp: dev.heartline.app.TrendSeries?) {
     val c = HL.colors
-    // While today's page is open, fetch the newest temperature every minute (the service otherwise does every 5 minutes).
-    if (live) LaunchedEffect(Unit) { while (true) { onRefresh(); delay(60_000) } }
+    // While today's page is open and on screen, fetch the newest temperature every minute (the service otherwise does
+    // every 5 minutes). Paused with the app, so a page left open in the background doesn't keep asking the watch.
+    if (live) {
+        val scope = rememberCoroutineScope()
+        LifecycleResumeEffect(Unit) {
+            val job = scope.launch { while (true) { onRefresh(); delay(60_000) } }
+            onPauseOrDispose { job.cancel() }
+        }
+    }
     FocusTitle(nav, "spo2", "Blood oxygen (SpO2)"); Gap(2)
     if (d.spo2.isEmpty()) MutedText("No SpO2 readings this day. The watch records SpO2 during sleep and when you measure on the watch.")
     else {
@@ -300,7 +303,7 @@ private fun BodyDay(d: HealthDayUi, live: Boolean, onRefresh: () -> Unit, nav: N
         Gap(14); BandBar(d.spo2Bands) { spo2Color(it, c) }
         Gap(8); MutedText("Wrist SpO2 is a wellness estimate. Brief dips during sleep are common; repeated readings under 90% are worth mentioning to a doctor.")
     }
-    spo2?.let { TwoWeeks(it, nav, c.sleepDeep) }
+    spo2?.let { TwoWeeks(it, c.sleepDeep) }
     Gap(18); FocusTitle(nav, "temp", "Temperature"); Gap(2)
     if (live) d.temperature.lastOrNull()?.let { p -> TemperatureNow(p, onRefresh); Gap(14) }
     if (d.temperature.isEmpty()) MutedText("No temperature readings this day.")
@@ -319,7 +322,7 @@ private fun BodyDay(d: HealthDayUi, live: Boolean, onRefresh: () -> Unit, nav: N
             " Skin temperature only uses readings taken on your wrist: a heart rate that minute, or the two sensors apart. Readings off the wrist, in the first 10 minutes after putting it back on, and one-off spikes are set aside (grey)" +
             (if (d.temperatureSetAside.isNotEmpty()) "; ${d.temperatureSetAside.size} this day." else "."))
     }
-    temp?.let { TwoWeeks(it, nav, c.warn) }
+    temp?.let { TwoWeeks(it, c.warn) }
 }
 
 /** The newest reading and how old it is; the watch writes its temperature records with a delay of its own. */

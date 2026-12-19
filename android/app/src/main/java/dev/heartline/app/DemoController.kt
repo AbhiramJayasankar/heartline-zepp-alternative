@@ -8,8 +8,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -30,9 +28,9 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
     private val rnd = Random(7)
     private fun now() = System.currentTimeMillis() / 1000
 
-    override val connection = MutableStateFlow(ConnectionUi(LinkState.CONNECTED, since = now() - 754, rssi = -58))
+    override val connection = MutableStateFlow(ConnectionUi(LinkState.CONNECTED, since = now() - 754))
     override val battery = MutableStateFlow<BatteryUi?>(BatteryUi(68, false, "31 Oct, 04:10"))
-    override val device = MutableStateFlow<DeviceUi?>(DeviceUi("Amazfit GTR 2e", "C1:2A:3B:4C:5D:6E", "V1.7.3.1", "V0.72.19.17", "PVXB00 0000000000"))
+    override val device = MutableStateFlow<DeviceUi?>(DeviceUi("Amazfit GTR 2e", "C1:2A:3B:4C:5D:6E", "V1.7.3.1"))
     override val liveHr = MutableStateFlow(LiveHrUi(streaming = false, bpm = 72, ts = now() - 30, recent = demoHr()))
     override val steps = MutableStateFlow<StepsUi?>(StepsUi(6412, 4630, 288))
     override val sync = MutableStateFlow(SyncUi(lastActivity = now() - 300, lastHealth = now() - 300))
@@ -49,7 +47,7 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
         EventUi(now() - 754, false, false, "Connected and authenticated"),
         EventUi(now() - 760, true, false, "Watch not found, retrying scan"),
     ))
-    override val prefs = MutableStateFlow(PrefsUi(profile = ProfileUi(age = 27, sex = "male", weightKg = 70.0, heightCm = 175.0), onboarded = true, hasKey = true, watchMac = "C1:2A:3B:4C:5D:6E"))
+    override val prefs = MutableStateFlow(PrefsUi(profile = ProfileUi(age = 27, sex = "male", weightKg = 70.0, heightCm = 175.0), onboarded = true, watchMac = "C1:2A:3B:4C:5D:6E"))
 
     private var hrJob: Job? = null
     private var rawJob: Job? = null
@@ -129,13 +127,7 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
     override val currentWatchFace = MutableStateFlow<Long?>(61013L)
     override fun refreshWatchFace() {}
     override val lastHeartRate = MutableStateFlow<Int?>(64)
-    override fun sendWatchFace(file: String) {
-        val name = dev.heartline.service.WatchFaceSender.BUILT_IN.first { it.file == file }.name
-        watchFace.value = dev.heartline.service.WatchFaceStatus(message = "$name is on the watch")
-    }
-    override fun sendWatchFaceFile(uri: Uri) { watchFace.value = dev.heartline.service.WatchFaceStatus(message = "Your watch face is on the watch") }
     override val watchFaces = MutableStateFlow(dev.heartline.protocol.WatchFaceList(listOf(61001L, 61011L, 61012L, 61021L), 4))
-    override fun forgetWatchFace(id: Long) { watchFaces.update { it.removed(id) } }
     override val faceDesigns = MutableStateFlow(dev.heartline.service.FaceStyle.entries.associateWith { dev.heartline.service.FaceDesigns.default(it) })
     override fun setFaceDesign(design: dev.heartline.service.FaceDesign) { faceDesigns.update { it + (design.style to design) } }
     override val sentFaceDesigns = MutableStateFlow<Map<dev.heartline.service.FaceStyle, dev.heartline.service.FaceDesign>>(emptyMap())
@@ -196,7 +188,7 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
     override fun setForwarding(update: ForwardingUi) = prefs.update { it.copy(forwarding = update) }
     override fun saveWatchKey(mac: String, keyHex: String): String? {
         if (!Regex("[0-9a-fA-F]{32}").matches(keyHex.trim().removePrefix("0x"))) return "The key is 32 hex characters, like 7ff5d4a1…"
-        prefs.update { it.copy(hasKey = true, watchMac = mac) }
+        prefs.update { it.copy(watchMac = mac) }
         return null
     }
     override fun finishOnboarding() = prefs.update { it.copy(onboarded = true) }
@@ -272,7 +264,6 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
         webSearch.update { if (service == "exa") it.copy(exaEnd = end) else it.copy(tavilyEnd = end) }
     }
     override suspend fun testAssistantAi(question: String) = "The watch would show: Alarm set for Sat 9:30 AM. (sets a watch alarm)\nOpenRouter took 0.9 s."
-    override suspend fun testSpeech() = "Gemini heard \"Set an alarm for 9:30 a.m.\" (3.4 s of audio, 0.6 s).\nThe watch would show: Alarm set for Sat 9:30 AM. (sets a watch alarm)"
     override fun setWeather(enabled: Boolean, place: PlaceUi?) = weather.update { it.copy(enabled = enabled, place = place ?: it.place, useLocation = if (place != null) false else it.useLocation) }
     override fun setWeatherLocation(use: Boolean) = weather.update { it.copy(useLocation = use) }
     override fun refreshWeather() = weather.update { it.copy(updatedAt = now(), sentToWatchAt = now()) }

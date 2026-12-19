@@ -33,16 +33,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.heartline.analytics.LiveCheck
 import dev.heartline.ui.theme.HL
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private const val STRIP_S = 10.0
@@ -256,13 +252,6 @@ private fun DrawScope.timeAxis(tm: TextMeasurer, from: Double, to: Double, w: Fl
         if (px > 10f && px < w - 10f) label(tm, if (t >= 60 && step >= 30) "%d:%02d".format(t.toInt() / 60, t.toInt() % 60) else "${t.roundToInt()} s", px, y, c, center = true)
         t += step
     }
-}
-
-/** A step giving about [targets] round ticks (1, 2, 2.5, 5 × 10ⁿ) across [span]. */
-private fun roundStep(span: Double, targets: Int): Double {
-    val raw = span / targets
-    val mag = 10.0.pow(floor(log10(raw)))
-    return listOf(1.0, 2.0, 2.5, 5.0, 10.0).map { it * mag }.first { it >= raw }
 }
 
 private fun signed(v: Double) = when {

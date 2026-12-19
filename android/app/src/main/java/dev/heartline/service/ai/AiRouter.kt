@@ -1,6 +1,5 @@
 package dev.heartline.service.ai
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -64,9 +63,6 @@ class AiRouter(
     /** Keys rest per model: Gemini's quotas are per model, and a paid OpenRouter model still works when the free ones are spent. */
     private fun keyId(p: AiProvider, key: String, model: String) = "${p.id}|${key.hashCode()}|$model"
 
-    /** When [key] can be used for [model] again, if it is resting. */
-    fun restingUntil(p: AiProvider, key: String, model: String): Long? = resting[keyId(p, key, model)]?.takeIf { it > clock() }
-
     /**
      * [from] starts further down the chain (a conversation that already fell back stays there). [deadlineMs] (a clock
      * time) stops trying once passed. [only] asks that one model instead of the chain. [once] makes a single request
@@ -103,7 +99,12 @@ class AiRouter(
                         attempts += AiAttempt(t0, section.key, p.id, ref.model, index, key.takeLast(4), level, clock() - t0, waitedMs = waited)
                         lastGood[p.id] = key
                         return AiOutcome(v, target, attempts)
-                    } catch (e: TimeoutCancellationException) { AiError("no answer within ${pol.timeoutS} s", FailKind.TIMEOUT) }
+                    } catch (e: TimeoutCancellationException) {
+                        // Only this request's own timeout is a failure to sort; a caller's timeout ending the whole run
+                        // must stop it, not move on to the next key or model.
+                        dev.heartline.ble.rethrowIfCancelled(e)
+                        AiError("no answer within ${pol.timeoutS} s", FailKind.TIMEOUT)
+                    }
                     catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e); AiErrors.of(e) }
                     attempts += AiAttempt(t0, section.key, p.id, ref.model, index, key.takeLast(4), level, clock() - t0, err.kind, err.message, waited)
                     waited = 0

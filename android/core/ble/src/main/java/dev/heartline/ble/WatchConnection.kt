@@ -19,7 +19,8 @@ import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** One instance belongs to WatchService. All commands run on the service's serial dispatcher. */
+/** One instance belongs to WatchService. Its own jobs, and commands sent through WatchService.command, run on the
+ * service's serial dispatcher; a few commands come from the main thread (see the note above [replies]). */
 class WatchConnection(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -50,30 +51,30 @@ class WatchConnection(
     private val gpsState = MutableStateFlow<GpsState?>(null)
     val gps = gpsState.asStateFlow()
     private val watchEvents = MutableSharedFlow<ByteArray>(extraBufferCapacity = 64)
-    private val workoutEvents = MutableSharedFlow<ByteArray>(extraBufferCapacity = 16)
     private val decoder2021 = Chunked2021Decoder()
     private var handle2021 = 0
     private val messages2021 = MutableSharedFlow<Message2021>(extraBufferCapacity = 256)
     /** Complete messages the watch sends on the 2021 chunked channel (Alexa is endpoint 0x0011). */
     val chunked2021: SharedFlow<Message2021> = messages2021
-    /** Raw workout-status notifications from the watch (see [workoutStatusName]); for starting captures automatically. */
-    val workoutStatus: SharedFlow<ByteArray> = workoutEvents
     val deviceEvents = watchEvents.asSharedFlow()
     private val actions = Mutex()
     private val sends2021 = Mutex()
     private val syncLock = Mutex()
     /** Raw data can keep streaming; defer alerts during command batches and history/firmware transfers. */
     val canNotify: Boolean get() = ready.value && !actions.isLocked && !syncLock.isLocked
-    private val replies = mutableMapOf<UUID, Channel<GattNotification>>()
-    private var client: GattClient? = null
+    // Not every caller goes through WatchService.command: the controllers call some commands (watch faces, A-GPS) from
+    // the main thread while notifications are routed on the service's dispatcher, so state both sides touch must be
+    // safe to share between threads.
+    private val replies = java.util.concurrent.ConcurrentHashMap<UUID, Channel<GattNotification>>()
+    @Volatile private var client: GattClient? = null
     private var runner: Job? = null
     private var ping: Job? = null
     private var watchdog: Job? = null
     private var callEnd: Job? = null
-    private var recording: RawRecording? = null
-    private var wantConnected = false
-    private var wantHr = false
-    private var wantRaw = false
+    @Volatile private var recording: RawRecording? = null
+    @Volatile private var wantConnected = false
+    @Volatile private var wantHr = false
+    @Volatile private var wantRaw = false
     private var mac: String? = null
     private val quietReconnects = QuietReconnects()
     private var reconnectNotice: Job? = null
@@ -91,7 +92,11 @@ class WatchConnection(
     fun connect(mac: String) {
         wantConnected = true; this.mac = mac
         if (runner?.isActive == true) return
+        // A runner that is still stopping (a disconnect cancelled it, or the disconnect itself was cancelled) must finish
+        // first: its cleanup closes and clears [client], which would otherwise close the new runner's connection.
+        val stopping = runner
         runner = scope.launch {
+            stopping?.join()
             var failures = 0
             var lastError: String? = null
             while (isActive && wantConnected) {
@@ -199,8 +204,10 @@ class WatchConnection(
             } catch (e: CancellationException) { if (e !is TimeoutCancellationException) throw e }
             catch (e: Exception) { log("warn", "Stopping streams: ${e.message}") }
         }
-        runner?.cancelAndJoin(); runner = null
-        link.value = ConnectionStatus()
+        val stopping = runner
+        stopping?.cancelAndJoin()
+        // connect() may have started a new runner while this one was stopping; that one stays.
+        if (runner === stopping) { runner = null; link.value = ConnectionStatus() }
         log("info", "Disconnected")
     }
     /** The watch uses a random static address (top two bits set); a plain getRemoteDevice assumes a public one. */
@@ -247,7 +254,6 @@ class WatchConnection(
             }
             Uuids.WORKOUT_STATUS -> {
                 log("info", "Watch workout ${workoutStatusName(n.value)} (${n.value.joinToString("") { "%02x".format(it) }})")
-                workoutEvents.tryEmit(n.value.copyOf())
             }
             Uuids.BATTERY -> runCatching { parseBattery(n.value) }.getOrNull()?.takeIf { it.level in 0..100 }?.let { batteryState.value = it }
             Uuids.DEVICE_EVENT -> {
@@ -268,7 +274,7 @@ class WatchConnection(
     }
     private suspend fun <T> route(uuids: Set<UUID>, block: suspend (Channel<GattNotification>) -> T): T {
         val channel = Channel<GattNotification>(Channel.UNLIMITED)
-        check(uuids.none { it in replies }) { "A transfer is already listening" }
+        check(uuids.none { replies.containsKey(it) }) { "A transfer is already listening" }
         uuids.forEach { replies[it] = channel }
         try { return block(channel) } finally { uuids.forEach { replies.remove(it) }; channel.close() }
     }
@@ -735,10 +741,12 @@ class WatchConnection(
      */
     suspend fun syncQuick(types: List<FetchType> = QUICK_TYPES) = syncLock.withLock {
         requireClient()
+        var synced = 0
         // A refusal during a workout just waits for the next quick sync.
-        for (type in types) optional("Sync ${type.key}") { try { syncHealthType(type) } catch (e: WatchBusyException) { return@optional } }
+        for (type in types) optional("Sync ${type.key}") { try { syncHealthType(type); synced++ } catch (e: WatchBusyException) { return@optional } }
         persistence.lastHealth(FetchType.TEMPERATURE.key)?.let { log("info", "Quick sync: newest temperature reading is %d min old".format((now() - it) / 60)) }
-        onSuccessfulSync?.invoke()
+        // Successful transfers only ([onSuccessfulSync]): a quick sync where every type failed or was refused exports nothing new.
+        if (synced > 0) onSuccessfulSync?.invoke()
     }
     private suspend fun syncHealthType(type: FetchType) {
         var since = SyncPolicy.healthSince(persistence.lastHealth(type.key), now())
