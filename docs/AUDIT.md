@@ -8,6 +8,7 @@ goal: less bloat, less dead code, and fixes for real bugs, without changing how 
 | | Before | After |
 |---|---|---|
 | App `res/` + `assets/` | 10.13 MB | 5.31 MB (−4.82 MB, −48%) |
+| Debug APK (Screenshots workflow artifact, zipped) | 26.07 MB | 22.08 MB (−3.99 MB, −15%) |
 | Kotlin unit tests (core/analytics + core/protocol, run locally) | 403 passing | 407 passing |
 | Diff | | about +360 / −930 lines across ~120 files |
 
@@ -37,6 +38,8 @@ Each new bug fix in the pure-Kotlin modules and the AI router has a unit test.
 `SeriesChart`, `ActivityBand`, `Hypnogram`, `DayTimeline` and more), three controller methods, unused Ui fields, the
 `GeminiText` client, four unused repository observers, the never-read auto-sync setting, six private copies of
 little-endian byte helpers, and 88 unused imports. Duplicated formatters and chart tick code merged into one each.
+
+**Build check:** the Screenshots workflow passed on this branch (it compiles every module, draws every page in each theme and builds the debug APK). Its screenshot bundle is within 2 KB of main's, a sign the pages draw the same; the pictures themselves couldn't be compared from here. `./gradlew verify` (all app unit tests and lint) runs only on a pull request or on main.
 
 **Not verified here:** the Android modules can't build in this environment, so `core/ble`, `core/data` and `app`
 changes were checked by reading every call site. CI (`./gradlew verify`) and the Screenshots workflow are the build
