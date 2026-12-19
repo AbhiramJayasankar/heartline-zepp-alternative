@@ -65,7 +65,7 @@ internal fun traceContours(x0: Float, y0: Float, w: Float, h: Float, nx: Int, ny
 }
 
 /** A grid about [cellDp] dp square over the scene's top [reach] px (and its margin), for the line scenes. */
-private fun Density.lineGrid(w: Float, reach: Float, margin: Float, cellDp: Float, levels: List<Float>, f: (Float, Float) -> Float): LineSet {
+internal fun Density.lineGrid(w: Float, reach: Float, margin: Float, cellDp: Float, levels: List<Float>, f: (Float, Float) -> Float): LineSet {
     val cell = cellDp.dp.toPx()
     val gw = w + 2 * margin; val gh = reach + 2 * margin
     return traceContours(-margin, -margin, gw, gh, (gw / cell).toInt().coerceIn(8, 160), (gh / cell).toInt().coerceIn(8, 220), levels, null, margin, f)
@@ -133,12 +133,12 @@ internal fun Density.lineScene(scene: Scene, w: Float, h: Float, top: Float, foc
 /** How much a scene's colour shows against the page: more on dark themes, where it glows. */
 private fun Palette.lineStrength(k: Float = 1f) = (if (isDark) 0.30f else 0.17f) * k
 
-private fun DrawScope.wash(c: Palette, colour: Color, k: Float) {
+internal fun DrawScope.wash(c: Palette, colour: Color, k: Float) {
     val top = lerp(c.paper, colour, c.lineStrength(k))
     drawRect(Brush.verticalGradient(0f to top, 0.5f to top.copy(alpha = top.alpha * 0.55f), 1f to Color.Transparent))
 }
 
-private fun DrawScope.glow(colour: Color, at: Offset, r: Float, alpha: Float) {
+internal fun DrawScope.glow(colour: Color, at: Offset, r: Float, alpha: Float) {
     if (r > 0) drawCircle(Brush.radialGradient(listOf(colour.copy(alpha = alpha), Color.Transparent), at, r), r, at)
 }
 
@@ -151,7 +151,7 @@ private fun DrawScope.lines(c: Palette, contours: LineSet, colour: Color, reach:
 }
 
 /** How far into the night [hour] is: 0 by day (7 to 17), 1 by night (21 to 5), easing between. */
-private fun nightness(hour: Float): Float = when {
+internal fun nightness(hour: Float): Float = when {
     hour < 5f -> 1f
     hour < 7f -> 1f - (hour - 5f) / 2f
     hour < 17f -> 0f
@@ -211,24 +211,7 @@ internal fun DrawScope.drawWatchLines(c: Palette, t: Float, contours: LineSet, f
     val r = max(box.width, box.height) * 0.85f
     val a = if (c.isDark) 0.22f else 0.20f
     val fade = Brush.radialGradient(0f to tone.copy(alpha = a), 0.55f to tone.copy(alpha = a * 0.6f), 1f to Color.Transparent, center = centre, radius = r)
-    // The lines go into a layer of their own, and the watch's outline is cut out of it, so none show through the
-    // picture: its strap is see-through where it fades out at both ends, and the case's edge is soft.
-    drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint())
+    // Plainly behind the watch picture, which covers them: they run on behind it with no gap round its edge, and
+    // show softly through where the strap fades out at both ends.
     drawPath(contours.lines, fade, style = Stroke(1.dp.toPx()))
-    if (focus != null) {
-        // The case circle (Hub.kt's BODY_* figures), a little wider, and a column for the strap and lugs that softens
-        // away past the picture's top and bottom edges.
-        val caseR = 0.41161f * box.width
-        val at = Offset(box.left + 0.50048f * box.width, box.top + 0.50045f * box.height)
-        drawCircle(Color.Black, caseR * 1.04f, at, blendMode = BlendMode.DstOut)
-        val sw = box.width * 0.56f
-        val soft = 28.dp.toPx()
-        val col = Rect(at.x - sw / 2, box.top - soft, at.x + sw / 2, box.bottom + soft)
-        val ends = Brush.verticalGradient(
-            0f to Color.Transparent, soft / col.height to Color.Black, 1f - soft / col.height to Color.Black, 1f to Color.Transparent,
-            startY = col.top, endY = col.bottom,
-        )
-        drawRoundRect(ends, col.topLeft, col.size, CornerRadius(sw * 0.18f), blendMode = BlendMode.DstOut)
-    }
-    drawContext.canvas.restore()
 }

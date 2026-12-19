@@ -1,9 +1,15 @@
 package dev.heartline.ui.screens
 
+import dev.heartline.ui.components.DaySky
+import dev.heartline.ui.components.LocalDaySky
+import dev.heartline.ui.components.LocalSceneHour
+import dev.heartline.ui.components.Pictures
 import dev.heartline.ui.components.Scene
 import dev.heartline.ui.components.SkyRoom
+import dev.heartline.ui.components.rememberScenePicture
 import dev.heartline.ui.components.rememberTodayLook
 import dev.heartline.ui.components.scenery
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,7 +20,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -32,7 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +57,7 @@ import dev.heartline.app.Impact
 import dev.heartline.app.LinkState
 import dev.heartline.app.MinuteState
 import dev.heartline.app.TrendsUi
+import dev.heartline.ui.Icons
 import dev.heartline.ui.Navigator
 import dev.heartline.ui.Route
 import dev.heartline.ui.Tab
@@ -53,7 +66,6 @@ import dev.heartline.ui.components.BatteryGlyph
 import dev.heartline.ui.components.BigValue
 import dev.heartline.ui.components.ButtonStyle
 import dev.heartline.ui.components.Card
-import dev.heartline.ui.components.ConnectionChip
 import dev.heartline.ui.components.DayTimeline
 import dev.heartline.ui.components.Delta
 import dev.heartline.ui.components.Heading
@@ -71,8 +83,7 @@ import dev.heartline.ui.theme.Area
 import dev.heartline.ui.theme.HL
 import dev.heartline.ui.theme.hue
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+import java.time.LocalTime
 import kotlin.math.roundToInt
 
 /** The step goal set on the watch (Watch settings), else Zepp's default. */
@@ -104,6 +115,12 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
     val steps by controller.steps.collectAsStateWithLifecycle()
     val sync by controller.sync.collectAsStateWithLifecycle()
     val insights by controller.insights.collectAsStateWithLifecycle()
+    val capturing by controller.captureRun.collectAsStateWithLifecycle()
+    val checking by controller.hrvCheck.collectAsStateWithLifecycle()
+    val manualCheck by controller.checkRun.collectAsStateWithLifecycle()
+    val ringing by controller.phoneLink.collectAsStateWithLifecycle()
+    val hasFloatingBanner = !ringing.findPhoneRinging &&
+        (capturing != null || checking != null || manualCheck?.let { it.result == null && it.error == null } == true)
     val date = remember { LocalDate.now() }
     val day by remember(date) { controller.healthDay(date) }.collectAsState(initial = null)
     // Overnight readings (SpO2, temperature) often land on the day before; fall back to it.
@@ -113,52 +130,142 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
 
     ScrollPage {
         // ---- Readiness hero ----
-        Column(Modifier.fillMaxWidth().scenery(Scene.DAY).statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp + SkyRoom, bottom = 22.dp)) {
-            // Small lines over the sky are a step stronger than usual so they stay readable over the sun.
-            val onSky = c.ink.copy(alpha = 0.8f)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                ConnectionChip(conn, Modifier.weight(1f), textColor = onSky)
-                battery?.let { BatteryGlyph(it.level, it.charging) }
-            }
-            Gap(16)
-            Text(date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)), style = HL.type.label, color = onSky)
-            val ready = t?.readiness
-            val readyColor = when { ready == null -> c.inkSoft; ready >= 70 -> c.ok; ready < 45 -> c.pulse; else -> c.ink }
-            val readyDescription = if (ready == null) "Readiness not yet available" else "${t.readinessLabel} $ready out of 100, ${readinessWord(ready)}"
-            val look = rememberTodayLook()
-            val onDial = LocalReadinessDial.current ?: look.dial
-            if (onDial) {
-                ReadinessDial(ready, t?.readinessLabel ?: "Readiness",
-                    Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 6.dp).clip(RoundedCornerShape(28.dp))
-                        .clickable(onClickLabel = "How readiness is worked out", role = androidx.compose.ui.semantics.Role.Button) { nav.push(Route.Readiness()) }
-                        .semantics(mergeDescendants = true) { contentDescription = readyDescription })
-            } else Row(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "How readiness is worked out", role = androidx.compose.ui.semantics.Role.Button) { nav.push(Route.Readiness()) }
-                .semantics(mergeDescendants = true) { contentDescription = readyDescription },
-                verticalAlignment = Alignment.Bottom) {
-                Text(ready?.toString() ?: "–", style = HL.type.hero, color = readyColor)
-                Column(Modifier.padding(start = 12.dp, bottom = 14.dp)) {
-                    Text(if (ready == null) "Readiness" else readinessWord(ready), style = HL.type.section, color = c.ink)
-                    Text((t?.readinessLabel ?: "Readiness") + " · of 100 ›", style = HL.type.small, color = onSky)
+        val onSky = c.ink.copy(alpha = 0.8f)
+        val look = rememberTodayLook()
+        val daySky = LocalDaySky.current ?: look.sky
+        val sceneHour = LocalSceneHour.current ?: LocalTime.now().let { it.hour + it.minute / 60f }
+        val seaPicture = if (daySky == DaySky.SEA) rememberScenePicture(Pictures.today(t?.readiness, sceneHour)) else null
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .then(if (seaPicture == null) Modifier.scenery(Scene.DAY, readiness = t?.readiness) else Modifier),
+        ) {
+            if (seaPicture != null) {
+                // Today sea uses the full taller asset from page top with ContentScale.Fit (bypassing scenery's reach crop)
+                // and blends into paper across its lower half so the readiness score and drivers stay readable.
+                val ratio = (seaPicture.width.toFloat() / seaPicture.height.toFloat()).coerceAtLeast(0.1f)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(ratio)
+                        .testTag("today-hero-art"),
+                ) {
+                    Image(
+                        bitmap = seaPicture,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (c.isDark) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .fillMaxHeight(0.45f)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        0.55f to c.paper.copy(alpha = 0.55f),
+                                        1f to c.paper,
+                                    ),
+                                ),
+                        )
+                    } else {
+                        // Light sea: start a smooth paper wash below the sky/status area so dark score and driver labels
+                        // stay readable over deeper sea tones while leaving the upper sky and pill area untouched.
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .fillMaxHeight(0.68f)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        0.28f to c.paper.copy(alpha = 0.45f),
+                                        0.62f to c.paper.copy(alpha = 0.78f),
+                                        1f to c.paper,
+                                    ),
+                                ),
+                        )
+                    }
                 }
             }
-            // What to do today and the three drivers; with the dial they sit on a frosted sheet below it.
-            Column(if (!onDial) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                .background(c.paper.copy(alpha = if (c.isDark) 0.58f else 0.64f))
-                .border(1.dp, Color.White.copy(alpha = if (c.isDark) 0.07f else 0.5f), RoundedCornerShape(22.dp))
-                .padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Text(t?.recommendation ?: "Wear the watch tonight and take a heart check in the morning; readiness learns your baseline from both.",
-                style = HL.type.body.copy(fontSize = 17.sp, lineHeight = 25.sp), color = c.ink)
-            Gap(if (onDial) 14 else 18)
-            // The three drivers, each with a meter.
-            val sleepScore = t?.sleepScore?.toDouble()?.let { it to date } ?: trends.latestOf("sleep_score")
-            val strain = t?.strain?.let { it to date } ?: trends.latestOf("strain")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                // A night that may still be going on shows straight away, marked "so far" until it is settled.
-                val sleepSoFar = t?.lastNight?.ongoing == true && sleepScore?.second == date
-                Driver("Sleep", sleepScore?.first?.roundToInt()?.toString() ?: "–", "/100", (sleepScore?.first ?: 0.0) / 100, c.hue(Area.SLEEP), sleepScore?.second?.takeIf { it != date }, Modifier.weight(1f), if (sleepSoFar) "so far" else null) { nav.push(Route.Readiness("sleep_score")) }
-                Driver("Strain", strain?.first?.let { "%.1f".format(it) } ?: "–", "/21", (strain?.first ?: 0.0) / 21, c.pulse, strain?.second?.takeIf { it != date }, Modifier.weight(1f)) { nav.push(Route.Readiness("strain")) }
-                Driver("Battery", t?.bodyBattery?.toString() ?: "–", "/100", (t?.bodyBattery ?: 0) / 100.0, c.ok, null, Modifier.weight(1f), if (t?.bodyBattery == null) "after a night's sleep" else null) { nav.push(Route.Readiness("battery")) }
+            // Status cluster sits top-right under the status bar, and drops just below any active floating banner
+            // within the sky strip so it never collides with the banner or shifts the hero anchor below.
+            val lightSeaStatus = seaPicture != null && !c.isDark
+            Row(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(horizontal = Gutter)
+                    .padding(top = if (hasFloatingBanner) 76.dp else 10.dp)
+                    .then(
+                        if (lightSeaStatus) {
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(c.paper.copy(alpha = 0.62f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .testTag("today-status-cluster"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val connected = conn.state == LinkState.CONNECTED
+                val watchDescription = when (conn.state) {
+                    LinkState.CONNECTED -> "Watch connected"
+                    LinkState.SCANNING -> "Watch disconnected, looking for watch"
+                    LinkState.CONNECTING -> "Watch disconnected, connecting"
+                    LinkState.AUTHENTICATING -> "Watch disconnected, unlocking"
+                    LinkState.ERROR -> "Watch disconnected, not reachable"
+                    LinkState.DISCONNECTED -> "Watch disconnected"
+                }
+                Icon(
+                    imageVector = if (connected) Icons.watchConnected else Icons.watchDisconnected,
+                    contentDescription = watchDescription,
+                    tint = if (conn.state == LinkState.ERROR) c.pulse else onSky,
+                    modifier = Modifier.size(18.dp).testTag("today-watch-status"),
+                )
+                battery?.let { BatteryGlyph(it.level, it.charging) }
             }
+
+            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp + SkyRoom, bottom = 22.dp)) {
+                val ready = t?.readiness
+                val readyColor = when { ready == null -> c.inkSoft; ready >= 70 -> c.ok; ready < 45 -> c.pulse; else -> c.ink }
+                val readyDescription = if (ready == null) "Readiness not yet available" else "${t.readinessLabel} $ready out of 100, ${readinessWord(ready)}"
+                val onDial = LocalReadinessDial.current ?: look.dial
+                Box(Modifier.fillMaxWidth().testTag("today-hero-anchor")) {
+                    if (onDial) {
+                        ReadinessDial(ready,
+                            Modifier.align(Alignment.Center).padding(top = 4.dp, bottom = 6.dp).clip(RoundedCornerShape(28.dp))
+                                .clickable(onClickLabel = "How readiness is worked out", role = androidx.compose.ui.semantics.Role.Button) { nav.push(Route.Readiness()) }
+                                .semantics(mergeDescendants = true) { contentDescription = readyDescription })
+                    } else Row(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "How readiness is worked out", role = androidx.compose.ui.semantics.Role.Button) { nav.push(Route.Readiness()) }
+                        .semantics(mergeDescendants = true) { contentDescription = readyDescription },
+                        verticalAlignment = Alignment.Bottom) {
+                        Text(ready?.toString() ?: "–", style = HL.type.hero, color = readyColor)
+                        Column(Modifier.padding(start = 12.dp, bottom = 14.dp)) {
+                            Text(if (ready == null) "Readiness" else readinessWord(ready), style = HL.type.section, color = c.ink)
+                        }
+                    }
+                }
+                if (!onDial) Gap(14)
+                // The three drivers; with the dial they sit on a frosted sheet below it.
+                Column(if (!onDial) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(c.paper.copy(alpha = if (c.isDark) 0.58f else 0.64f))
+                    .padding(horizontal = 16.dp, vertical = 14.dp)) {
+                val sleepScore = t?.sleepScore?.toDouble()?.let { it to date } ?: trends.latestOf("sleep_score")
+                val strain = t?.strain?.let { it to date } ?: trends.latestOf("strain")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // A night that may still be going on shows straight away, marked "so far" until it is settled.
+                    val sleepSoFar = t?.lastNight?.ongoing == true && sleepScore?.second == date
+                    Driver("Sleep", sleepScore?.first?.roundToInt()?.toString() ?: "–", "/100", (sleepScore?.first ?: 0.0) / 100, c.hue(Area.SLEEP), sleepScore?.second?.takeIf { it != date }, Modifier.weight(1f), if (sleepSoFar) "so far" else null) { nav.push(Route.Readiness("sleep_score")) }
+                    Driver("Strain", strain?.first?.let { "%.1f".format(it) } ?: "–", "/21", (strain?.first ?: 0.0) / 21, c.pulse, strain?.second?.takeIf { it != date }, Modifier.weight(1f)) { nav.push(Route.Readiness("strain")) }
+                    Driver("Battery", t?.bodyBattery?.toString() ?: "–", "/100", (t?.bodyBattery ?: 0) / 100.0, c.ok, null, Modifier.weight(1f), if (t?.bodyBattery == null) "after a night's sleep" else null) { nav.push(Route.Readiness("battery")) }
+                }
+                }
             }
         }
 
@@ -377,7 +484,7 @@ private fun Driver(label: String, value: String, unit: String, fraction: Double,
 /** A tappable tile for one area of health. */
 @Composable
 private fun Tile(title: String, color: Color, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Card(modifier, onClick = onClick, onClickLabel = "Open $title", padding = 14.dp, glow = color) {
+    Card(modifier, onClick = onClick, onClickLabel = "Open $title", padding = 14.dp) {
         AreaLabel(title, color)
         Gap(6)
         content()

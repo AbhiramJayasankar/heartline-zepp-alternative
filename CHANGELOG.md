@@ -2,6 +2,29 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.25.0 (2026-12-19)
+
+### Added
+
+- **Each tab's header is a 3D scene drawn from your day.** The pictures were rendered in Blender and ship with the app, so nothing is drawn live and they cost no battery.
+  - **Today:** a sea that is calm when your readiness is 75 or more, choppier from 55 to 74, and rough below 55. It changes six times a day: late night, sunrise, morning, afternoon, sunset and early night.
+  - **Heart:** crimson mountain ranges, gentle under 70 bpm, steeper from 70 to 90 and rugged above 90.
+  - **Activity:** a path up a green hill. It is just starting below 35% of your step goal, halfway up from 35%, and reaches a cairn on the summit when you hit the goal.
+  - **Sleep:** a moonlit mountain lake. Below a score of 60 it is clouded and rippled, from 60 to 79 the moon is out, and from 80 the water is still under a clear, starry sky.
+  - **Watch:** a dark, softly lit fabric behind the watch.
+  - In **Look and units**, "Heart's scene" switches Heart back to the line drawing, and Today's sky offers Sea alongside the older styles.
+- **Live checks and captures float as a pill at the top of the page.** An HRV check shows "HRV Check running" with its progress ring. A workout shows "Capturing a Run", "Capturing a Walk" or "Capturing a Gym Session" with the time, your heart rate and a Stop button that ends and analyses it, as the workout page does. The page no longer shifts down to make room.
+
+### Changed
+
+- **The tab bar floats over the page** as a rounded capsule, and pages scroll behind it.
+- **Cards, panels and bars are flat again.** The gradients, glows and borders are gone. The Sleep, Strain and Battery bars on Today are plain solid bars.
+
+### Fixed
+
+- **The Watch page's lines run right up to the watch.** They were cut away round it, leaving a dark gap by the lugs and strap. Now they pass behind the watch picture and show faintly through the strap where it fades out.
+- **Sleep's title sits where the other tabs' do.** The line under it ("The night that ended on the morning you pick") is gone, so the day switch no longer moves down when you switch from Activity or Heart.
+
 ## 0.24.1 (2026-12-15)
 
 ### Fixed

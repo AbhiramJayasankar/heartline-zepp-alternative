@@ -1,6 +1,9 @@
 package dev.heartline.ui.screens
 
+import dev.heartline.ui.components.Pictures
 import dev.heartline.ui.components.Scene
+import dev.heartline.ui.components.SceneArtworkHero
+import dev.heartline.ui.components.rememberScenePicture
 import dev.heartline.ui.components.scenery
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -29,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -85,8 +88,18 @@ fun ActivityScreen(controller: HeartlineController, nav: Navigator) {
     val move = c.hue(Area.MOVE)
 
     ScrollPage {
-        Column(Modifier.fillMaxWidth().scenery(Scene.TERRAIN).statusBarsPadding().padding(horizontal = Gutter).padding(top = 22.dp + dev.heartline.ui.components.SkyRoom, bottom = 6.dp)) {
-            Text("Activity", style = HL.type.title.copy(fontSize = 42.sp, lineHeight = 44.sp), color = c.ink, modifier = Modifier.semantics { heading() })
+        val headerSteps = if (date == today) maxOf(live?.steps ?: 0, day?.stepsTotal ?: 0) else day?.stepsTotal ?: 0
+        val heroPicture = rememberScenePicture(Pictures.activity(headerSteps, goal))
+        if (heroPicture != null) {
+            SceneArtworkHero(heroPicture, testTag = "activity-hero-art")
+        }
+        val headerModifier = if (heroPicture != null) {
+            Modifier.fillMaxWidth().padding(horizontal = Gutter).padding(top = 14.dp, bottom = 6.dp)
+        } else {
+            Modifier.fillMaxWidth().scenery(Scene.TERRAIN).heroFallbackTopPadding().padding(horizontal = Gutter).padding(bottom = 6.dp)
+        }
+        Column(headerModifier) {
+            Text("Activity", style = HL.type.title.copy(fontSize = 42.sp, lineHeight = 44.sp), color = c.ink, modifier = Modifier.semantics { heading() }.testTag("activity-hero-heading"))
             Gap(12)
             DateStepper(if (date == today) "Today" else if (date == today.minusDays(1)) "Yesterday" else date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)),
                 date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)), onPrev = { epochDay-- }, onNext = { epochDay++ }, nextEnabled = date < today)

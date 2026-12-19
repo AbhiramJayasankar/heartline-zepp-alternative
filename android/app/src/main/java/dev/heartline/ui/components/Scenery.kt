@@ -1,7 +1,14 @@
 package dev.heartline.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
@@ -14,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -21,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -33,8 +42,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.dp
 import dev.heartline.R
@@ -123,12 +134,64 @@ fun rememberTodayLook(): TodayLook {
     return remember(context) { TodayLook.apply { load(context) } }
 }
 
+/** Resolves the first bundled drawable from [pictures] that exists in this build, or null to fall back to drawn scenes. */
+@Composable
+fun rememberScenePicture(pictures: List<String>?): ImageBitmap? {
+    if (pictures.isNullOrEmpty()) return null
+    val ctx = LocalContext.current
+    val res = ctx.resources
+    val pkg = ctx.packageName
+    val id = remember(pictures, res, pkg) {
+        pictures.firstNotNullOfOrNull { name ->
+            @Suppress("DiscouragedApi")
+            res.getIdentifier(name, "drawable", pkg).takeIf { it != 0 }
+        } ?: 0
+    }
+    return if (id != 0) ImageBitmap.imageResource(id) else null
+}
+
+/**
+ * Dedicated full-width, original-aspect-ratio artwork region for Sleep, Heart, and Activity when a rendered picture
+ * resolves: starts at the page top behind the status bar and any pinned top banner overlay, fits the entire image
+ * without cropping, and leaves the artwork unmasked except for a gentle bottom-edge blend into [HL.colors.paper].
+ */
+@Composable
+fun SceneArtworkHero(picture: ImageBitmap, modifier: Modifier = Modifier, testTag: String? = null) {
+    val ratio = (picture.width.toFloat() / picture.height.toFloat()).coerceAtLeast(0.1f)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .aspectRatio(ratio)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+    ) {
+        Image(
+            bitmap = picture,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        val paper = HL.colors.paper
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.14f)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, paper))),
+        )
+    }
+}
+
 /**
  * Draws [scene] behind this element (the page's top block, status bar included), tinted by [tint] where the scene has
  * no colour of its own. [bpm] paces the heart monitor's beats.
  */
 @Composable
-fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = null, focus: Rect? = null): Modifier {
+fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = null, focus: Rect? = null,
+                     /** Today's readiness, for how calm the sea is. */ readiness: Int? = null,
+                     /** Heart: the picked day's heart rate (epoch seconds, bpm); its latest sets how rugged the ridges are. */
+                     hr: List<Pair<Long, Float>> = emptyList(),
+                     /** Rendered pictures this page would show, best first (see [Pictures]); the first the app has is drawn. */
+                     pictures: List<String>? = null): Modifier {
     val c = HL.colors
     // Still pictures, each drawn once at a moment chosen to look settled: nothing redraws while scrolling.
     val clock = rememberSceneClock(false, still = 2.4f)
@@ -138,11 +201,15 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
     val style = LocalSceneStyle.current ?: look.style
     val pinnedHour = LocalSceneHour.current
     val inset = WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
+    // A rendered picture for this page, when the page names one and the app has it.
+    val picture = rememberScenePicture(pictures)
     return this.drawWithCache {
-        val lined = scene != Scene.DAY || daySky == DaySky.LINES
+        val heartScene = look.heart
+        val lined = (scene != Scene.DAY || daySky == DaySky.LINES) && !(scene == Scene.PULSE && heartScene != HeartScene.LINES)
         val drawn = if (lined && size.width >= 1f && size.height >= 1f) lineScene(scene, size.width, size.height, inset, focus) else null
         val lineStars = if (drawn != null && scene == Scene.NIGHT) sleepStars(size.width, size.height, inset) else emptyList()
         val contours = if (scene == Scene.TERRAIN) contourPaths(size.width, size.height, 24.dp.toPx()) else null
+        val ridgeRange = if (scene == Scene.PULSE && !lined && size.width >= 1f) ridgeRange(inset, ridgeLevel(bpm ?: hr.lastOrNull()?.second?.toInt())) else null
         val stylizer = if (style == SceneStyle.SMOOTH || size.width < 1f || size.height < 1f) null else Stylizer(style, size, 1.dp.toPx())
         onDrawBehind {
             val t = clock.floatValue
@@ -160,14 +227,17 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
                         DaySky.HORIZON -> drawHorizonSky(c, hour, t)
                         DaySky.RADIANT -> drawRadiantSky(c, hour, t)
                         DaySky.CLOUDS -> drawCloudSky(c, hour, t)
+                        DaySky.SEA -> drawCalmSea(c, hour, inset, readiness)
                         DaySky.LINES -> Unit
                     }
                 }
+                Scene.PULSE -> drawRidges(c, inset, ridgeRange!!)
                 Scene.TERRAIN -> drawTerrain(c, t, contours!!)
                 Scene.GLOW -> drawGlow(c, t, tint)
                 else -> Unit
             } }
-            if (stylizer == null) drawScene() else stylizer.draw(this, c.paper, c.isDark, drawScene)
+            if (picture != null) drawPicture(c, picture, inset + (if (scene == Scene.DAY) 214 else 250).dp.toPx(), focus.takeIf { scene == Scene.WATCH })
+            else if (stylizer == null) drawScene() else stylizer.draw(this, c.paper, c.isDark, drawScene)
         }
     }
 }

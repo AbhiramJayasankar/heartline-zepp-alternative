@@ -7,29 +7,42 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.heartline.app.HeartlineController
@@ -52,7 +65,6 @@ import dev.heartline.ui.screens.WorkoutScreen
 import dev.heartline.ui.theme.HL
 import dev.heartline.ui.theme.hue
 import dev.heartline.ui.components.paperGrain
-import androidx.compose.ui.draw.drawBehind
 
 /** The colour each tab is marked in on the bar: its part of health's hue. */
 @Composable
@@ -180,47 +192,65 @@ fun AppRoot(controller: HeartlineController, nav: Navigator = remember { Navigat
 
     Scaffold(
         containerColor = c.paper,
-        // Screens draw behind the status bar themselves (full-bleed headers); only the bottom bar is inset here.
+        // Screens draw behind the status bar themselves (full-bleed headers), and main tabs scroll behind the floating capsule.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (top == null) {
-                // A hairline over the bar, and each tab marked in its own colour.
-                val edge = c.line
-                NavigationBar(Modifier.drawBehind { drawLine(edge, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1f) },
-                    containerColor = c.paper, tonalElevation = 0.dp) {
-                    Tab.entries.forEach { t ->
-                        val hue = t.hue()
-                        NavigationBarItem(
-                            selected = tab == t,
-                            onClick = { nav.forgetReturn(); tab = t },
-                            icon = { Icon(t.icon, contentDescription = null, modifier = Modifier.size(24.dp)) },
-                            alwaysShowLabel = true,
-                            modifier = Modifier.testTag("tab-${t.name}"),
-                            label = { Text(t.label, style = HL.type.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = hue, selectedTextColor = c.ink, indicatorColor = hue.copy(alpha = if (c.isDark) 0.18f else 0.14f),
-                                unselectedIconColor = c.inkSoft, unselectedTextColor = c.inkSoft,
-                            ),
-                        )
-                    }
-                }
+                FloatingTabBar(tab) { t -> nav.forgetReturn(); tab = t }
             }
         },
     ) { inner ->
-        Box(Modifier.fillMaxSize().paperGrain().padding(inner).then(if (top != null) Modifier.navigationBarsPadding() else Modifier)) {
-            Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().paperGrain().then(if (top != null) Modifier.navigationBarsPadding() else Modifier)) {
             val ringing by controller.phoneLink.collectAsStateWithLifecycle()
             val capturing by controller.captureRun.collectAsStateWithLifecycle()
             val checking by controller.hrvCheck.collectAsStateWithLifecycle()
-            val covered = ringing.findPhoneRinging || (capturing != null && top != Route.Capture) || checking != null
-            dev.heartline.ui.screens.FindPhoneBanner(controller)
-            if (top != Route.Capture) dev.heartline.ui.screens.CaptureBanner(controller) { nav.push(Route.Capture) }
-            dev.heartline.ui.screens.HrvCheckBanner(controller) { night -> nav.stack.clear(); tab = if (night) Tab.SLEEP else Tab.HEART }
-            androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.screens.LocalStatusBarCovered provides covered,
-                dev.heartline.ui.components.LocalPageAccent provides tab.hue()) {
-            // No size animation: the area shrinks when the tab bar comes back, and while it animated, the page (taller than
-            // its space) was centred in it, so going back started it half the bar's height too high and slid it down.
-            AnimatedContent(targetState = top ?: tab, transitionSpec = { (fadeIn() togetherWith fadeOut()) using null }, label = "screen") { target ->
+            val manualCheck by controller.checkRun.collectAsStateWithLifecycle()
+            val showCapture = capturing != null && top != Route.Capture
+            val showManualCheck = manualCheck?.let { it.result == null && it.error == null } == true && top != Route.CheckRun
+            val hasFloatingBanner = showCapture || checking != null || showManualCheck
+            // Main tabs overlay floating pills over the full-bleed hero below the status bar so the hero never shifts;
+            // detail routes and find-phone fall back to in-flow placement so back buttons and titles are never covered.
+            val inFlowBanners = ringing.findPhoneRinging || (top != null && hasFloatingBanner)
+            val covered = ringing.findPhoneRinging || inFlowBanners
+            val showFloatingOverlay = !inFlowBanners && hasFloatingBanner
+            var floatingBannerHeightPx by remember { mutableIntStateOf(0) }
+            val floatingBannerHeight = if (showFloatingOverlay) with(LocalDensity.current) { floatingBannerHeightPx.toDp() } else 0.dp
+
+            @Composable
+            fun ActiveBanners(modifier: Modifier = Modifier) {
+                Column(modifier) {
+                    dev.heartline.ui.screens.FindPhoneBanner(controller)
+                    val pills = @Composable {
+                        if (showCapture) dev.heartline.ui.screens.CaptureBanner(controller) { nav.push(Route.Capture) }
+                        if (showManualCheck) dev.heartline.ui.screens.ManualCheckBanner(controller) {
+                            if (top != Route.CheckRun) {
+                                nav.stack.removeAll { it == Route.CheckRun }
+                                nav.push(Route.CheckRun)
+                            }
+                        }
+                        dev.heartline.ui.screens.HrvCheckBanner(controller) { night -> nav.stack.clear(); tab = if (night) Tab.SLEEP else Tab.HEART }
+                    }
+                    if (!ringing.findPhoneRinging) {
+                        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(top = 4.dp)) {
+                            pills()
+                        }
+                    } else {
+                        pills()
+                    }
+                }
+            }
+
+            Column(Modifier.fillMaxSize()) {
+                if (inFlowBanners) ActiveBanners(Modifier.fillMaxWidth())
+                androidx.compose.runtime.CompositionLocalProvider(
+                    dev.heartline.ui.screens.LocalStatusBarCovered provides covered,
+                    dev.heartline.ui.screens.LocalFloatingBannerHeight provides floatingBannerHeight,
+                    dev.heartline.ui.screens.LocalBottomBarPadding provides inner.calculateBottomPadding(),
+                    dev.heartline.ui.components.LocalPageAccent provides tab.hue(),
+                ) {
+                // No size animation: the area shrinks when the tab bar comes back, and while it animated, the page (taller than
+                // its space) was centred in it, so going back started it half the bar's height too high and slid it down.
+                AnimatedContent(targetState = top ?: tab, modifier = Modifier.weight(1f).fillMaxWidth(), transitionSpec = { (fadeIn() togetherWith fadeOut()) using null }, label = "screen") { target ->
                 val stateKey = if (target is Tab) "tab:${target.name}" else "route:${nav.stack.lastIndexOf(target).coerceAtLeast(0)}:$target"
                 saved.SaveableStateProvider(stateKey) {
                 Column(Modifier.fillMaxSize()) {
@@ -282,8 +312,84 @@ fun AppRoot(controller: HeartlineController, nav: Navigator = remember { Navigat
                     }
                 }
                 }
+                }
             }
             }
+            if (showFloatingOverlay) {
+                ActiveBanners(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .onSizeChanged { floatingBannerHeightPx = it.height },
+                )
+            }
+        }
+    }
+}
+
+/** Inset floating rounded capsule holding the five main tabs, with system bottom inset. */
+@Composable
+private fun FloatingTabBar(tab: Tab, onSelect: (Tab) -> Unit) {
+    val c = HL.colors
+    val surfaceColor = if (c.isDark) c.surface.copy(alpha = 0.92f) else c.surface.copy(alpha = 0.94f)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 400.dp).testTag("floating-tab-bar"),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+            color = surfaceColor,
+            border = androidx.compose.foundation.BorderStroke(0.75.dp, c.line.copy(alpha = 0.7f)),
+            shadowElevation = 10.dp,
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 5.dp, vertical = 4.dp)
+                    .selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Tab.entries.forEach { t ->
+                    val selected = tab == t
+                    val hue = t.hue()
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                            .background(if (selected) hue.copy(alpha = if (c.isDark) 0.22f else 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+                            .selectable(
+                                selected = selected,
+                                onClick = { onSelect(t) },
+                                role = androidx.compose.ui.semantics.Role.Tab,
+                            )
+                            .testTag("tab-${t.name}")
+                            .padding(horizontal = 2.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            t.icon,
+                            contentDescription = null,
+                            tint = if (selected) hue else c.inkSoft,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            t.label,
+                            style = if (selected) HL.type.tag else HL.type.caption,
+                            color = if (selected) c.ink else c.inkSoft,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }

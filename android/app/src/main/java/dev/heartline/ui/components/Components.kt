@@ -156,7 +156,6 @@ fun Panel(modifier: Modifier = Modifier, wash: Boolean = false, padding: Padding
             .fillMaxWidth()
             .clip(shape)
             .background(if (wash) c.raised else c.surface)
-            .then(if (wash) Modifier else Modifier.sheen(shape))
             .padding(padding),
         content = content,
     )

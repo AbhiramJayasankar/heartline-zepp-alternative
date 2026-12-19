@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -104,13 +105,18 @@ fun WatchHubScreen(controller: HeartlineController, nav: Navigator) {
     val connected = conn.state == LinkState.CONNECTED
     val busy = conn.state in setOf(LinkState.SCANNING, LinkState.CONNECTING, LinkState.AUTHENTICATING)
 
-    // Where the watch sits in the top block, for the rings drawn round it there.
+    // Match the case in WatchFace, excluding the strap and buttons.
     var top by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     var watch by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
-    val watchBox = top?.takeIf { it.isAttached }?.let { t -> watch?.takeIf { it.isAttached }?.let { t.localBoundingBoxOf(it, clipBounds = false) } }
+    val watchBox = top?.takeIf { it.isAttached }?.let { t ->
+        watch?.takeIf { it.isAttached }?.let {
+            val body = t.localBoundingBoxOf(it, clipBounds = false)
+            Rect(body.topLeft + Offset(body.width * BODY_CX, body.height * BODY_CY), body.width * BODY_CASE_R)
+        }
+    }
 
     ScrollPage {
-        Column(Modifier.fillMaxWidth().scenery(Scene.WATCH, focus = watchBox).onGloballyPositioned { top = it }) {
+        Column(Modifier.fillMaxWidth().scenery(Scene.WATCH, focus = watchBox, pictures = dev.heartline.ui.components.Pictures.watch()).onGloballyPositioned { top = it }) {
             WatchHeader("Watch")
             Column(Modifier.fillMaxWidth().padding(horizontal = Gutter)) {
                 // ---- The watch ----

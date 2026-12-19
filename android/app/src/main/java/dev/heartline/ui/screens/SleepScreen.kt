@@ -1,6 +1,9 @@
 package dev.heartline.ui.screens
 
+import dev.heartline.ui.components.Pictures
 import dev.heartline.ui.components.Scene
+import dev.heartline.ui.components.SceneArtworkHero
+import dev.heartline.ui.components.rememberScenePicture
 import dev.heartline.ui.components.scenery
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -82,9 +85,18 @@ fun SleepScreen(controller: HeartlineController, nav: Navigator) {
     val night = day?.sleep
 
     ScrollPage {
-        Column(Modifier.fillMaxWidth().scenery(Scene.NIGHT).statusBarsPadding().padding(horizontal = Gutter).padding(top = 22.dp + dev.heartline.ui.components.SkyRoom, bottom = 6.dp)) {
-            Text("Sleep", style = HL.type.title.copy(fontSize = 42.sp, lineHeight = 44.sp), color = c.ink, modifier = Modifier.semantics { heading() })
-            MutedText("The night that ended on the morning you pick.")
+        val headerScore = scoreSeries?.points?.firstOrNull { it.date == date }?.value?.roundToInt()
+        val heroPicture = rememberScenePicture(Pictures.sleep(headerScore))
+        if (heroPicture != null) {
+            SceneArtworkHero(heroPicture, testTag = "sleep-hero-art")
+        }
+        val headerModifier = if (heroPicture != null) {
+            Modifier.fillMaxWidth().padding(horizontal = Gutter).padding(top = 14.dp, bottom = 6.dp)
+        } else {
+            Modifier.fillMaxWidth().scenery(Scene.NIGHT).heroFallbackTopPadding().padding(horizontal = Gutter).padding(bottom = 6.dp)
+        }
+        Column(headerModifier) {
+            Text("Sleep", style = HL.type.title.copy(fontSize = 42.sp, lineHeight = 44.sp), color = c.ink, modifier = Modifier.semantics { heading() }.testTag("sleep-hero-heading"))
             Gap(12)
             DateStepper(if (date == today) "Last night" else date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)),
                 "Night of ${date.minusDays(1).format(DateTimeFormatter.ofPattern("EEE d", Locale.ENGLISH))} → ${date.format(DateTimeFormatter.ofPattern("EEE d", Locale.ENGLISH))}",

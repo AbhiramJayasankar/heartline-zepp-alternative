@@ -1,6 +1,7 @@
 package dev.heartline.ui.screens
 
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.semantics
 import android.content.Intent
@@ -531,9 +532,18 @@ internal fun TodayLookOptions() {
     Text("Today's sky", style = HL.type.label, color = HL.colors.inkSoft)
     Gap(6)
     Segmented(
-        listOf(DaySky.LINES to "Lines", DaySky.HORIZON to "Hills", DaySky.RADIANT to "Sun rays", DaySky.CLOUDS to "Clouds", DaySky.CLASSIC to "Plain"),
+        listOf(DaySky.SEA to "Sea", DaySky.LINES to "Lines", DaySky.HORIZON to "Hills", DaySky.RADIANT to "Sun rays", DaySky.CLOUDS to "Clouds", DaySky.CLASSIC to "Plain"),
         look.sky,
         { look.setSky(context, it) },
+        Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+    )
+    Gap(18)
+    Text("Heart's scene", style = HL.type.label, color = HL.colors.inkSoft)
+    Gap(6)
+    Segmented(
+        listOf(dev.heartline.ui.components.HeartScene.RIDGES to "Your day", dev.heartline.ui.components.HeartScene.LINES to "Lines"),
+        look.heart,
+        { look.setHeart(context, it) },
     )
     Gap(18)
     Text("Background style", style = HL.type.label, color = HL.colors.inkSoft)

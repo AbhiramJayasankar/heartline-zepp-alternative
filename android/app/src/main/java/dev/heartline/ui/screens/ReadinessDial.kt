@@ -74,7 +74,7 @@ private val BANDS = listOf(0f to 50f, 50f to 65f, 65f to 80f, 80f to 100f)
  * disc in the middle. The arc sweeps up and the number counts up when the page opens, unless motion is off.
  */
 @Composable
-internal fun ReadinessDial(ready: Int?, label: String, modifier: Modifier) {
+internal fun ReadinessDial(ready: Int?, modifier: Modifier) {
     val c = HL.colors
     val motion = rememberMotionAllowed()
     val target = (ready ?: 0).coerceIn(0, 100).toFloat()
@@ -159,7 +159,6 @@ internal fun ReadinessDial(ready: Int?, label: String, modifier: Modifier) {
             Text(if (ready == null) "–" else score.roundToInt().toString(), style = HL.type.hero.copy(fontSize = 104.sp, lineHeight = 92.sp), color = c.ink)
             Text(if (ready == null) "Readiness" else readinessWord(ready), style = HL.type.bodyStrong.copy(fontSize = 15.sp), color = if (ready == null) c.inkSoft else lerp(tone, c.ink, if (c.isDark) 0f else 0.25f),
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(tone.copy(alpha = if (c.isDark) 0.2f else 0.16f)).padding(horizontal = 12.dp, vertical = 3.dp))
-            Text("$label of 100 ›", style = HL.type.caption, color = c.inkSoft, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
@@ -186,30 +185,16 @@ private fun gradeBrush(c: Palette, centre: Offset): Brush {
     return Brush.sweepGradient(*stops.toTypedArray(), center = centre)
 }
 
-/**
- * A driver's meter to match the dial: a recessed groove, the fill graded into [colour] with a soft glow, and a small
- * bright dot where it ends.
- */
+/** A driver's meter: a plain track with a flat fill in [colour]. */
 @Composable
 internal fun DriverMeter(fraction: Float, colour: Color, modifier: Modifier = Modifier) {
     val c = HL.colors
     val target = fraction.coerceIn(0f, 1f)
     val f by animateFloatAsState(target, tween(900, easing = FastOutSlowInEasing), label = "driver")
     Canvas(modifier.fillMaxWidth().height(12.dp).semantics { progressBarRangeInfo = ProgressBarRangeInfo(target, 0f..1f) }) {
-        val h = 7.dp.toPx(); val y = (size.height - h) / 2
+        val h = 6.dp.toPx(); val y = (size.height - h) / 2
         val r = CornerRadius(h / 2, h / 2)
-        drawRoundRect(c.ink.copy(alpha = if (c.isDark) 0.18f else 0.09f), Offset(0f, y), Size(size.width, h), r)
-        drawRoundRect(Color.Black.copy(alpha = if (c.isDark) 0.25f else 0.06f), Offset(0f, y), Size(size.width, h * 0.45f), r)
-        if (f > 0.005f) {
-            val w = (size.width * f).coerceAtLeast(h)
-            val fill = Brush.horizontalGradient(listOf(colour.copy(alpha = 0.45f), colour), startX = 0f, endX = w)
-            drawRoundRect(colour.copy(alpha = 0.22f), Offset(0f, y - 2.dp.toPx()), Size(w, h + 4.dp.toPx()), CornerRadius(h, h))
-            drawRoundRect(fill, Offset(0f, y), Size(w, h), r)
-            drawRoundRect(Color.White.copy(alpha = if (c.isDark) 0.22f else 0.35f), Offset(h / 2, y + 1.dp.toPx()), Size((w - h).coerceAtLeast(0f), 1.2.dp.toPx()), CornerRadius(1f, 1f))
-            val end = Offset(w - h / 2, size.height / 2)
-            drawCircle(colour.copy(alpha = 0.35f), 6.dp.toPx(), end)
-            drawCircle(Color.White, 3.6.dp.toPx(), end)
-            drawCircle(colour, 3.6.dp.toPx(), end, style = Stroke(1.6.dp.toPx()))
-        }
+        drawRoundRect(c.ink.copy(alpha = if (c.isDark) 0.14f else 0.08f), Offset(0f, y), Size(size.width, h), r)
+        if (f > 0.005f) drawRoundRect(colour, Offset(0f, y), Size((size.width * f).coerceAtLeast(h), h), r)
     }
 }

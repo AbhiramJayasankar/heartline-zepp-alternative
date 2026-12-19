@@ -80,35 +80,17 @@ import kotlin.math.min
 /** Rounded surface for a block of content; tappable cards read as one button with [onClickLabel] to screen readers. */
 @Composable
 fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onClickLabel: String? = null, tint: Color? = null,
-         padding: Dp = 16.dp, glow: Color? = null, content: @Composable ColumnScope.() -> Unit) {
+         padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     val c = HL.colors
     val shape = RoundedCornerShape(dev.heartline.ui.theme.Radius.card)
-    // [glow]: a soft light of that colour in the upper corner, so a tile carries its part of health's colour.
-    val glowAlpha = if (c.isDark) 0.20f else 0.12f
     Column(
+        // Flat: one plain surface, no border or light on it.
         modifier.fillMaxWidth().clip(shape).background(tint ?: c.surface)
-            .then(if (glow != null) Modifier.drawBehind {
-                val at = Offset(size.width, 0f); val r = maxOf(size.width, size.height) * 0.9f
-                drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = glowAlpha), Color.Transparent), at, r), r, at)
-            } else Modifier)
-            .sheen(shape)
             .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick) else Modifier)
             .semantics(mergeDescendants = onClick != null) {}
             .padding(padding),
         content = content,
     )
-}
-
-/**
- * A hairline round a raised block, lit from above: brightest along the top edge and gone by the bottom, so cards read
- * as lifted off the page without a drop shadow (cheaper to draw, and calmer on a long page).
- */
-@Composable
-fun Modifier.sheen(shape: androidx.compose.ui.graphics.Shape): Modifier {
-    val c = HL.colors
-    val edge = if (c.isDark) Color.White.copy(alpha = 0.085f) else c.line
-    val brush = remember(edge) { Brush.verticalGradient(listOf(edge, edge.copy(alpha = 0f))) }
-    return this.border(1.dp, brush, shape)
 }
 
 /** Section heading (a screen-reader heading) with an optional text action on the right. */
@@ -167,7 +149,7 @@ fun Meter(fraction: Float, color: Color, modifier: Modifier = Modifier, height: 
     Box(
         modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50)).background(track)
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f); if (description != null) contentDescription = description },
-    ) { Box(Modifier.fillMaxWidth(f).height(height).clip(RoundedCornerShape(50)).background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.55f), color)))) }
+    ) { Box(Modifier.fillMaxWidth(f).height(height).clip(RoundedCornerShape(50)).background(color)) }
 }
 
 /** A ring gauge, filled clockwise from the top, with content in the middle. */
@@ -183,12 +165,7 @@ fun Ring(fraction: Float, color: Color, modifier: Modifier = Modifier, size: Dp 
             val s = stroke.toPx(); val inset = s / 2
             val arc = Size(this.size.width - s, this.size.height - s)
             drawArc(c.line, -90f, 360f, false, Offset(inset, inset), arc, style = Stroke(s, cap = StrokeCap.Round))
-            // The filled part brightens toward its end, a sweep from the top round to where it stops.
-            if (f > 0f) rotate(-90f) {
-                val end = f.coerceIn(0.01f, 0.999f)
-                val sweep = Brush.sweepGradient(0f to color.copy(alpha = 0.5f), end to color, 1f to color.copy(alpha = 0.5f), center = center)
-                drawArc(sweep, 0f, 360f * f, false, Offset(inset, inset), arc, style = Stroke(s, cap = StrokeCap.Round))
-            }
+            if (f > 0f) drawArc(color, -90f, 360f * f, false, Offset(inset, inset), arc, style = Stroke(s, cap = StrokeCap.Round))
         }
         content()
     }
@@ -232,8 +209,7 @@ fun Note(text: String, modifier: Modifier = Modifier, color: Color = HL.colors.i
 @Composable
 fun DateStepper(title: String, subtitle: String?, onPrev: () -> Unit, onNext: () -> Unit, nextEnabled: Boolean, modifier: Modifier = Modifier) {
     val c = HL.colors
-    // A little see-through, so the page's scene shows faintly behind it.
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(c.surface.copy(alpha = 0.82f)).sheen(RoundedCornerShape(50)),
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(c.surface),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Earlier", role = Role.Button, onClick = onPrev)
             .semantics { contentDescription = "Earlier" }, contentAlignment = Alignment.Center) {
