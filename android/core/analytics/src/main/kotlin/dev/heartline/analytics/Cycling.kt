@@ -149,8 +149,3 @@ private fun rideOver(n: Int, metres: DoubleArray, hr: IntArray, altM: DoubleArra
         splits, bouts,
     )
 }
-
-/** Riding (as [Gait.RUN]) or stopped ([Gait.STILL]) each second, for the lap finder's per-lap stretches. */
-fun RideSummary.gaitPerSecond(n: Int): Array<Gait> = Array(n) { Gait.STILL }.also { k ->
-    for (b in bouts) if (b.riding) for (t in max(0, b.start) until min(n, b.end)) k[t] = Gait.RUN
-}

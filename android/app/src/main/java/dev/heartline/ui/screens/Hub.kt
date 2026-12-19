@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import dev.heartline.ui.components.scenery
@@ -53,11 +53,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.asImageBitmap
-import kotlin.math.roundToInt
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.heartline.app.HeartlineController
 import dev.heartline.app.LinkState
@@ -78,7 +77,7 @@ import dev.heartline.ui.theme.THEMES
 import dev.heartline.ui.theme.ThemeMode
 import dev.heartline.ui.theme.paletteFor
 import kotlinx.coroutines.delay
-import java.time.LocalTime
+import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -307,8 +306,13 @@ private fun WatchFace(controller: HeartlineController, level: Int?, connected: B
     val context = androidx.compose.ui.platform.LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
-    // The face can be changed on the watch (hold the face), so ask again every minute while this page is open.
-    LaunchedEffect(connected) { while (connected) { controller.refreshWatchFace(); delay(60_000) } }
+    // The face can be changed on the watch (hold the face), so ask again every minute while this page is open and on
+    // screen: paused with the app, so a Watch tab left open in the background doesn't keep asking the watch.
+    val askScope = rememberCoroutineScope()
+    LifecycleResumeEffect(connected) {
+        val asking = if (connected) askScope.launch { while (true) { controller.refreshWatchFace(); delay(60_000) } } else null
+        onPauseOrDispose { asking?.cancel() }
+    }
     val faceId by controller.currentWatchFace.collectAsStateWithLifecycle()
     val style = dev.heartline.service.FaceStyle.byId(faceId)
     val sentDesigns by controller.sentFaceDesigns.collectAsStateWithLifecycle()

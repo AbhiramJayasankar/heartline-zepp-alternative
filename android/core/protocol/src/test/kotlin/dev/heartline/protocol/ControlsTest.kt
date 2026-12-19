@@ -60,6 +60,14 @@ class ControlsTest {
             assertEquals(row["payload"], notificationPayload(row["title"].str(), row["body"].str(), kind, max = max).hex())
         }
     }
+    @Test fun overlongAppNameIsCutInsteadOfThrowing() {
+        // A name longer than the payload left the text a negative room (NegativeArraySizeException).
+        val payload = notificationPayload("Hi", "there", app = "Ä".repeat(2000))
+        assertTrue(payload.size <= NOTIFICATION_MAX)
+        assertEquals(0, payload.last().toInt())
+        assertTrue(payload.toString(Charsets.UTF_8).contains("Hi\u0000there"))
+        strictUtf8(payload.copyOfRange(payload.size - 1 - NOTIFICATION_MAX / 4, payload.size - 1))
+    }
     @Test fun utf8CutAtEachCharacterWidthAndTitleLimit() {
         for (glyph in listOf("é", "中", "🙂")) for (n in 990..1010) {
             val payload = notificationPayload("T", "x".repeat(n) + glyph.repeat(5))

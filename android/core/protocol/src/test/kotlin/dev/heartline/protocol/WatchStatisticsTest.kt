@@ -34,6 +34,13 @@ class WatchStatisticsTest {
         assertEquals("end", watchWorkoutMarks(listOf(end)).single().extra["event"])
     }
 
+    @Test fun garbledSessionTimeIsSkippedNotThrown() {
+        // LocalDateTime.ofEpochSecond threw DateTimeException for a varint past year 999,999,999, failing the whole sync.
+        val events = listOf(Long.MAX_VALUE, 253_402_300_800L, -5L).map { WatchStatEvent(0x0801, 0, it, mapOf(80 to 52L)) }
+        assertEquals(emptyList(), watchWorkoutMarks(events, ZoneId.of("Asia/Kolkata")))
+        assertEquals(1, watchWorkoutMarks(listOf(WatchStatEvent(0x0801, 0, 253_402_300_799L, emptyMap())), ZoneId.of("UTC")).size)
+    }
+
     @Test fun statisticsKeepsRawAndAddsMarks() {
         // Through the fetch dispatcher, as the sync calls it (it used to skip the decoding).
         val rows = parseHealth(FetchType.STATISTICS, frame, null, 1793700000)

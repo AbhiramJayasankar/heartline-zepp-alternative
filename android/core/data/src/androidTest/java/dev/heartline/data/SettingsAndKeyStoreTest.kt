@@ -36,7 +36,7 @@ class SettingsAndKeyStoreTest {
             s.setLastWrittenWatchSetting("screen", "10")
             s.setNotificationForwarding(forwarding)
             s.setRawSensorDefaultSelection(setOf(RawSensor.PPG, RawSensor.MICROPHONE))
-            s.setOnboardingDone(true); s.setAutoSyncIntervalMinutes(15)
+            s.setOnboardingDone(true)
             assertEquals(Theme.DARK, s.theme.value)
             assertEquals(profile, s.profile.value)
         }
@@ -49,9 +49,8 @@ class SettingsAndKeyStoreTest {
             assertEquals(forwarding, s.notificationForwarding.value)
             assertEquals(setOf(RawSensor.PPG, RawSensor.MICROPHONE), s.rawSensorDefaultSelection.value)
             assertTrue(s.onboardingDone.value)
-            assertEquals(15L, s.autoSyncIntervalMinutes.value)
             s.setProfile(Profile()); s.setNotificationForwarding(NotificationForwarding())
-            s.setRawSensorDefaultSelection(emptySet()); s.setAutoSyncIntervalMinutes(0)
+            s.setRawSensorDefaultSelection(emptySet())
             assertEquals(Profile(), s.profile.value)
             assertEquals(NotificationForwarding(), s.notificationForwarding.value)
             assertTrue(s.rawSensorDefaultSelection.value.isEmpty())
@@ -60,7 +59,6 @@ class SettingsAndKeyStoreTest {
 
     @Test fun validatesSettingsAndAuthHex() {
         AppSettings(context).use { s ->
-            assertThrows(IllegalArgumentException::class.java) { s.setAutoSyncIntervalMinutes(-1) }
             assertThrows(IllegalArgumentException::class.java) { s.setProfile(Profile(weightKg = Double.NaN)) }
             assertThrows(IllegalArgumentException::class.java) { s.setNotificationForwarding(NotificationForwarding(quietHoursStart = 60)) }
             assertThrows(IllegalArgumentException::class.java) {

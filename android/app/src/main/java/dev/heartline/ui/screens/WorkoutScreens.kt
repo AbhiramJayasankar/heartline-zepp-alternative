@@ -1,11 +1,9 @@
 package dev.heartline.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,7 +42,6 @@ import dev.heartline.ui.components.Stat
 import dev.heartline.ui.components.clock
 import dev.heartline.ui.components.fmtHm
 import dev.heartline.ui.components.fmtInt
-import dev.heartline.ui.components.paper
 import dev.heartline.ui.theme.HL
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -65,7 +62,6 @@ internal fun StatGrid(items: List<Triple<String, String, String?>>) {
 }
 
 internal fun pace(sPerKm: Double?): String = sPerKm?.takeIf { it in 60.0..3600.0 }?.let { "%d:%02d".format(it.toInt() / 60, it.toInt() % 60) } ?: "–"
-internal fun one(v: Double?): String = v?.let { "%.1f".format(it) } ?: "–"
 
 // ---- Capture: start and live ----
 

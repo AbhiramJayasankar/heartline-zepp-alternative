@@ -41,9 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import kotlinx.coroutines.flow.first
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import dev.heartline.ui.Icons
@@ -55,6 +53,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import dev.heartline.ui.theme.raised
 
 val Gutter = 20.dp
 
@@ -71,13 +75,13 @@ val LocalBottomBarPadding = androidx.compose.runtime.compositionLocalOf { 0.dp }
 class PageRefresh(val refreshing: Boolean, val onRefresh: () -> Unit)
 val LocalPageRefresh = androidx.compose.runtime.compositionLocalOf<PageRefresh?> { null }
 
+/** Where each tab was left, kept apart from its ScrollState, which clamps to the top while a returning tab is still loading. */
+private val leftAt = java.util.WeakHashMap<ScrollState, Int>()
+
 /**
  * A full-height scrolling page. Headers may draw behind the status bar at rest; once the page scrolls,
  * a paper scrim fades in under the status bar so content never runs into the clock and icons.
  */
-/** Where each tab was left, kept apart from its ScrollState, which clamps to the top while a returning tab is still loading. */
-private val leftAt = java.util.WeakHashMap<ScrollState, Int>()
-
 @Composable
 fun ScrollPage(state: ScrollState = LocalTabScroll.current ?: rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     if (state === LocalTabScroll.current) {
@@ -211,7 +215,7 @@ fun Modifier.heroFallbackTopPadding(extraTop: androidx.compose.ui.unit.Dp = 22.d
 fun Gap(h: Int = 16) = Spacer(Modifier.height(h.dp))
 
 private val zone get() = ZoneId.systemDefault()
-fun timeOf(ts: Long): String = DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochSecond(ts).atZone(zone))
+fun timeOf(ts: Long): String = dev.heartline.ui.components.epochClock(ts.toDouble())
 fun dateTimeOf(ts: Long): String = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm").format(Instant.ofEpochSecond(ts).atZone(zone))
 fun dayLabel(d: LocalDate): String {
     val today = LocalDate.now(zone)
@@ -274,4 +278,13 @@ fun FocusTitle(nav: dev.heartline.ui.Navigator, key: String, title: String) {
             .section(nav, key)
             .padding(horizontal = bleed, vertical = 10.dp),
     ) { dev.heartline.ui.components.SectionTitle(title) }
+}
+
+/** Monospaced, selectable text on a tinted panel: JSON, prompts, tool results, AI replies. */
+@Composable
+internal fun Code(text: String) {
+    SelectionContainer {
+        Text(text, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp, color = HL.colors.ink),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HL.colors.raised).padding(10.dp))
+    }
 }

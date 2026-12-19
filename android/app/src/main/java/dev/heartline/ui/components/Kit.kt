@@ -6,9 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -34,17 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -63,18 +58,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.heartline.app.DayPoint
-import dev.heartline.app.MinuteState
-import dev.heartline.app.MinuteUi
 import dev.heartline.ui.Icons
 import dev.heartline.ui.theme.HL
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.max
-import kotlin.math.abs
 import kotlin.math.min
 
 /** Rounded surface for a block of content; tappable cards read as one button with [onClickLabel] to screen readers. */
@@ -318,74 +308,6 @@ fun DayBars(points: List<DayPoint>, color: Color, modifier: Modifier = Modifier,
     }
 }
 
-/** Sleep stages through the night as a step chart: awake on top, then REM, light and deep. */
-@Composable
-fun Hypnogram(minutes: List<MinuteUi>, start: Long, end: Long, modifier: Modifier = Modifier, spo2: List<dev.heartline.app.SeriesPoint> = emptyList()) {
-    val c = HL.colors
-    val tm = rememberTextMeasurer()
-    val lanes = listOf("Awake", "REM", "Light", "Deep")
-    fun lane(s: MinuteState): Int? = when (s) { MinuteState.SLEEP_REM -> 1; MinuteState.SLEEP_LIGHT -> 2; MinuteState.SLEEP_DEEP -> 3; MinuteState.ACTIVE, MinuteState.IDLE -> 0; else -> null }
-    fun color(l: Int) = when (l) { 0 -> c.warn; 1 -> c.sleepRem; 2 -> c.sleepLight; else -> c.sleepDeep }
-    val inNight = remember(minutes, start, end) { minutes.filter { it.ts in start until end }.sortedBy { it.ts } }
-    val clock = DateTimeFormatter.ofPattern("HH:mm")
-    var sel by remember(start, end) { mutableStateOf<Long?>(null) }
-    var widthPx by remember { mutableStateOf(1f) }
-    val padLdp = 48.dp
-    // Readout: the touched minute's stage, heart rate and blood oxygen.
-    Box(Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
-        val t = sel
-        if (t == null) MutedText("Touch or drag along the night for each minute's stage, heart rate and blood oxygen.")
-        else {
-            val m = inNight.minByOrNull { abs(it.ts - t) }?.takeIf { abs(it.ts - t) <= 120 }
-            val o = spo2.minByOrNull { abs(it.t - t) }?.takeIf { abs(it.t - t) <= 600 }
-            Column {
-                Text(Instant.ofEpochSecond(t).atZone(ZoneId.systemDefault()).format(clock), style = HL.type.label, color = c.inkSoft)
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val l = m?.state?.let { lane(it) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (l != null) { Dot(color(l), 9.dp); Spacer(Modifier.width(5.dp)) }
-                        Text(m?.let { stateName(it.state) } ?: "No data", style = HL.type.bodyStrong, color = c.ink)
-                    }
-                    m?.hr?.let { Text("$it bpm", style = HL.type.bodyStrong, color = c.pulse) }
-                    o?.let { Text("SpO2 %.0f%%".format(it.v), style = HL.type.bodyStrong, color = c.oxygen) }
-                }
-            }
-        }
-    }
-    Spacer(Modifier.height(4.dp))
-    Canvas(modifier.fillMaxWidth().height(170.dp)
-        .semantics { contentDescription = "Sleep stages from ${Instant.ofEpochSecond(start).atZone(ZoneId.systemDefault()).format(clock)} to ${Instant.ofEpochSecond(end).atZone(ZoneId.systemDefault()).format(clock)}" }
-        .pointerInput(start, end) {
-            fun at(px: Float): Long { val padL = padLdp.toPx(); return start + (((px - padL) / (widthPx - padL)).coerceIn(0f, 1f) * (end - start)).toLong() }
-            detectTapGestures { o -> sel = at(o.x).takeIf { sel == null || abs(it - sel!!) > 300 } }
-        }
-        .pointerInput(start, end) {
-            fun at(px: Float): Long { val padL = padLdp.toPx(); return start + (((px - padL) / (widthPx - padL)).coerceIn(0f, 1f) * (end - start)).toLong() }
-            detectHorizontalDragGestures(onDragStart = { sel = at(it.x) }) { ch, _ -> sel = at(ch.position.x); ch.consume() }
-        }) {
-        widthPx = size.width
-        val padL = padLdp.toPx(); val padB = 20.dp.toPx()
-        val w = size.width - padL; val laneH = (size.height - padB) / lanes.size
-        fun x(ts: Long) = padL + ((ts - start).toFloat() / max(1L, end - start)) * w
-        lanes.forEachIndexed { i, name ->
-            drawRect(c.line.copy(alpha = 0.35f), Offset(padL, i * laneH + laneH * 0.5f - 0.5f), Size(w, 1f))
-            label(tm, name, 0f, i * laneH + laneH / 2, c.inkSoft)
-        }
-        val mw = max(1.5f, w / max(1f, (end - start) / 60f))
-        inNight.forEach { m -> lane(m.state)?.let { l ->
-            val top = l * laneH + laneH * 0.18f
-            drawRoundRect(color(l), Offset(x(m.ts), top), Size(mw + 0.6f, laneH * 0.64f), CornerRadius(2f))
-        } }
-        val hours = (start / 3600 + 1..end / 3600).map { it * 3600 }
-        val step = max(1, hours.size / 6)
-        hours.forEachIndexed { i, h -> if (i % step == 0) {
-            drawLine(c.line.copy(alpha = 0.5f), Offset(x(h), size.height - padB), Offset(x(h), size.height - padB + 3.dp.toPx()), 1f)
-            label(tm, Instant.ofEpochSecond(h).atZone(ZoneId.systemDefault()).format(clock), x(h), size.height - padB / 2 + 2.dp.toPx(), c.inkSoft, center = true)
-        } }
-        sel?.let { t -> drawLine(c.ink.copy(alpha = 0.6f), Offset(x(t), 0f), Offset(x(t), size.height - padB), 1.2.dp.toPx()) }
-    }
-}
-
 /**
  * A share against its typical range on a 0-100% track: the typical range is the tinted stretch with end ticks, your
  * value the dot. [scale] is the track's top value (a stage never takes the whole night, so 0-80% reads better).
@@ -419,10 +341,8 @@ fun shortDate(d: LocalDate): String = d.format(dayShort)
 
 /** Two or three round values inside [lo]..[hi] for a small chart's axis. */
 private fun dayTicks(lo: Double, hi: Double): List<Double> {
-    val raw = (hi - lo) / 3
-    if (raw <= 0) return emptyList()
-    val mag = Math.pow(10.0, Math.floor(Math.log10(raw)))
-    val step = listOf(1.0, 2.0, 2.5, 5.0, 10.0).map { it * mag }.first { it >= raw }
+    if (hi - lo <= 0) return emptyList()
+    val step = roundStep(hi - lo, 3)
     var v = Math.ceil(lo / step) * step
     val out = ArrayList<Double>()
     while (v <= hi + 1e-9) { if (v > lo + (hi - lo) * 0.04) out.add(v); v += step }

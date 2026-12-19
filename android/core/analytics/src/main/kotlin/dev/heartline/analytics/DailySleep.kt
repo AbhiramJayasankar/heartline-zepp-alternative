@@ -116,12 +116,13 @@ private fun nightScore(part: List<SleepBlock>, habit: SleepHabit, zone: ZoneId):
 internal fun nightLike(b: SleepBlock, zone: ZoneId): Boolean {
     if (b.asleep >= 180) return true
     return listOf(b.start, b.end).any { ts ->
-        val mid = dayOf(ts, zone).atStartOfDay(zone).toEpochSecond()
-        b.start < mid + 8 * 3600 && b.end >= mid
+        val day = dayOf(ts, zone)
+        // 8:00 on the clock: on a day the clocks change, midnight + 8 h is 7:00 or 9:00.
+        b.start < day.atTime(8, 0).atZone(zone).toEpochSecond() && b.end >= day.atStartOfDay(zone).toEpochSecond()
     }
 }
 
-/** Minutes between two blocks, 0 when they overlap. */
+/** Seconds between two blocks, 0 when they overlap. */
 private fun gapS(a: SleepBlock, b: SleepBlock): Long = maxOf(0L, maxOf(a.start - b.end, b.start - a.end))
 
 /** Blocks within two hours of the main one belong to the same night (a long wake in the small hours), chained outwards. */

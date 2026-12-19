@@ -20,7 +20,6 @@ class AppSettings(context: Context) : AutoCloseable {
     private val notificationsState = MutableStateFlow(readNotifications())
     private val sensorsState = MutableStateFlow(readSensors())
     private val onboardingState = MutableStateFlow(prefs.getBoolean("onboarding", false))
-    private val syncState = MutableStateFlow(prefs.getLong("sync_minutes", 60))
 
     val theme: StateFlow<Theme> = themeState.asStateFlow()
     val units: StateFlow<Units> = unitsState.asStateFlow()
@@ -30,8 +29,6 @@ class AppSettings(context: Context) : AutoCloseable {
     val notificationForwarding: StateFlow<NotificationForwarding> = notificationsState.asStateFlow()
     val rawSensorDefaultSelection: StateFlow<Set<RawSensor>> = sensorsState.asStateFlow()
     val onboardingDone: StateFlow<Boolean> = onboardingState.asStateFlow()
-    /** Zero disables periodic sync. */
-    val autoSyncIntervalMinutes: StateFlow<Long> = syncState.asStateFlow()
 
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> reload() }
     init { prefs.registerOnSharedPreferenceChangeListener(listener) }
@@ -71,10 +68,6 @@ class AppSettings(context: Context) : AutoCloseable {
         putStringSet("sensors", value.map { it.name }.toSet())
     }
     fun setOnboardingDone(value: Boolean) = edit { putBoolean("onboarding", value) }
-    fun setAutoSyncIntervalMinutes(value: Long) {
-        require(value >= 0)
-        edit { putLong("sync_minutes", value) }
-    }
 
     private fun edit(block: SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(block).apply()
@@ -89,7 +82,6 @@ class AppSettings(context: Context) : AutoCloseable {
         notificationsState.value = readNotifications()
         sensorsState.value = readSensors()
         onboardingState.value = prefs.getBoolean("onboarding", false)
-        syncState.value = prefs.getLong("sync_minutes", 60)
     }
     private fun json(key: String): JSONObject = try {
         JSONObject(prefs.getString(key, "{}") ?: "{}")

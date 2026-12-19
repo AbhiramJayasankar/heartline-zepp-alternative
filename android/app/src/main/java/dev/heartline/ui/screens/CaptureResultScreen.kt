@@ -1,7 +1,6 @@
 package dev.heartline.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +50,6 @@ import dev.heartline.ui.components.ZoneBars
 import dev.heartline.ui.components.clock
 import dev.heartline.ui.components.fmtHm
 import dev.heartline.ui.components.fmtInt
-import dev.heartline.ui.components.paper
 import dev.heartline.ui.components.segmentColor
 import dev.heartline.ui.theme.HL
 import kotlinx.coroutines.delay

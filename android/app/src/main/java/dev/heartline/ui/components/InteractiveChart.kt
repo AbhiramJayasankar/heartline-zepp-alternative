@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.Canvas
@@ -63,10 +62,8 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 
 /** The title of the panel a chart sits in, for its full-screen view. */
 val LocalChartTitle = androidx.compose.runtime.compositionLocalOf<String?> { null }
@@ -475,9 +472,7 @@ fun nearest(points: List<SeriesPoint>, t: Double, gap: Double): SeriesPoint? {
 }
 
 private fun niceTicks(lo: Double, hi: Double, count: Int): List<Double> {
-    val raw = (hi - lo) / count
-    val mag = 10.0.pow(floor(log10(raw)))
-    val step = listOf(1.0, 2.0, 2.5, 5.0, 10.0).map { it * mag }.first { it >= raw }
+    val step = roundStep(hi - lo, count)
     var v = ceil(lo / step) * step
     val out = ArrayList<Double>()
     while (v <= hi + 1e-9) { out += v; v += step }

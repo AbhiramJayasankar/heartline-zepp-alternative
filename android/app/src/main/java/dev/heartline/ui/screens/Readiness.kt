@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -19,21 +18,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.heartline.app.Factor
 import dev.heartline.app.HeartlineController
 import dev.heartline.app.Impact
 import dev.heartline.app.SleepNightUi
 import dev.heartline.app.TrendSeries
 import dev.heartline.ui.Navigator
-import dev.heartline.ui.Route
 import dev.heartline.ui.Tab
 import dev.heartline.ui.components.*
 import dev.heartline.ui.theme.Area
 import dev.heartline.ui.theme.HL
 import dev.heartline.ui.theme.hue
-import dev.heartline.ui.theme.raised
 import kotlin.math.abs
-import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.roundToInt
 

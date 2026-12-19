@@ -195,13 +195,7 @@ data class HeartlineType(
     val micro: TextStyle = TextStyle(fontFamily = Text, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp),
 )
 
-/** One spacing scale for the whole app (a 4 dp grid), and the corner radii that go with it. */
-object Space {
-    val xs = 4.dp; val s = 8.dp; val m = 12.dp; val l = 16.dp; val xl = 24.dp; val xxl = 32.dp
-    /** Space between a section's heading and the page's edge. */
-    val gutter = 20.dp
-}
-
+/** The corner radii shared across the app. */
 object Radius {
     /** Cards, grouped rows and header panels. */
     val card = 18.dp

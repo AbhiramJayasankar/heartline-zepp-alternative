@@ -567,9 +567,9 @@ def main(only=""):
         (OUT / f"{name}.bin").write_bytes(data)
         look.save(PREVIEWS / f"{name}.png")
         APP_ASSETS.mkdir(parents=True, exist_ok=True)
-        (APP_ASSETS / f"{name}.bin").write_bytes(data)
-        look.convert("RGB").resize((240, 240), Image.LANCZOS).save(APP_ASSETS / f"{name}.png", optimize=True)
-        save_live(name, live)
+        if kind == "telemetry":  # the only faces the app sends as files (Cyber's palettes, WatchFaces.kt); the rest live in out/
+            (APP_ASSETS / f"{name}.bin").write_bytes(data)
+        save_live(name, live)  # the app draws the face from these layers; it has no use for a flat preview
         print(f"{name}: {len(data) / 1024:.0f} KB ({len(plain) / 1024:.0f} KB unpacked), {len(blobs)} images, face id {face_id}")
 
 

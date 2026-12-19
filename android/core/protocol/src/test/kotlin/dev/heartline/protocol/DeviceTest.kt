@@ -30,6 +30,12 @@ class DeviceTest {
         assertEquals(255, parseHeartRate(hex("00ff")))
         assertEquals(44, parseHeartRate(hex("012c")))
     }
+    @Test fun heartRateTooShortIsZeroNotACrash() {
+        // An empty or flags-only notification used to throw out of the notification loop and drop the connection.
+        assertEquals(0, parseHeartRate(byteArrayOf()))
+        assertEquals(0, parseHeartRate(bytes(0)))
+        assertEquals(0, parseHeartRate(bytes(1)))
+    }
     @Test fun authKnownAesVector() {
         val key = ByteArray(16) { it.toByte() }
         val reply = hex("108201") + ByteArray(16) { (100 + it).toByte() }

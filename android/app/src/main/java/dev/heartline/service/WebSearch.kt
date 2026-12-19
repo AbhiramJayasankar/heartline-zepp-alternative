@@ -1,10 +1,6 @@
 package dev.heartline.service
 
-import java.net.HttpURLConnection
-import java.net.URI
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import dev.heartline.service.ai.Http
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -91,18 +87,10 @@ class WebSearch(
         const val PAGE_TEXT = 800
         private const val TIMEOUT_MS = 20_000
 
-        suspend fun httpPost(url: String, headers: Map<String, String>, body: String): String = withContext(Dispatchers.IO) {
-            val c = URI(url).toURL().openConnection() as HttpURLConnection
-            try {
-                c.requestMethod = "POST"; c.connectTimeout = 10_000; c.readTimeout = TIMEOUT_MS; c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json")
-                headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
-                c.outputStream.use { it.write(body.toByteArray()) }
-                val code = c.responseCode
-                val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (code !in 200..299) error("$code ${errorMessage(text)}")
-                text
-            } finally { c.disconnect() }
+        suspend fun httpPost(url: String, headers: Map<String, String>, body: String): String {
+            val r = Http.default("POST", url, mapOf("Content-Type" to "application/json") + headers, body, TIMEOUT_MS)
+            if (r.code !in 200..299) error("${r.code} ${errorMessage(r.body)}")
+            return r.body
         }
 
         /** The service's own error message: Tavily sends {"detail": {"error": ...}}, Exa {"error": ...}. */

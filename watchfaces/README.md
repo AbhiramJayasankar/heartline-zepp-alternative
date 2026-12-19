@@ -16,8 +16,8 @@ code in `design.py`, with no fonts or outside images, and no Google logos; the d
 ## Build
 
 ```bash
-python build.py          # all faces, compressed: out/*.bin, previews/*.png, and the copies Heartline
-                         # ships in android/app/src/main/assets/faces/
+python build.py          # all faces, compressed: out/*.bin, previews/*.png, and the .bin and live layers
+                         # Heartline ships in android/app/src/main/assets/faces/ (and faces/live/)
 python build.py rose     # only faces whose name contains "rose"
 python -m pytest -q test_gt2face.py   # the container and the compression
 ```

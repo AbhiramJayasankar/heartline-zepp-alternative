@@ -8,7 +8,6 @@ import dev.heartline.app.readRecording
 import dev.heartline.ble.WatchConnection
 import dev.heartline.data.model.HealthPoint
 import dev.heartline.protocol.RawSensor
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -147,7 +146,6 @@ class OvernightHrv(private val app: HeartlineApp, private val watch: WatchConnec
     private val zone get() = ZoneId.systemDefault()
     private var lastSync = 0L
     private var lastSample = 0L
-    private var lastDaySample = 0L
     private var lastPose = 0L
     /** A pending retry after a sample that wasn't clean: when, and how many have been used in this slot. */
     private var retryAt = 0L

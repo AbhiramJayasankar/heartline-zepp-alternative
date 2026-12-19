@@ -47,6 +47,8 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 private fun num(v: Double): String = if (v == v.roundToInt().toDouble()) v.roundToInt().toString() else "%.1f".format(v)
+/** [num] for a text field that is read back with toDoubleOrNull: always a '.' decimal point, whatever the phone's language. */
+private fun fieldNum(v: Double): String = if (v == v.roundToInt().toDouble()) v.roundToInt().toString() else String.format(java.util.Locale.ROOT, "%.1f", v)
 
 /** One set in a short form: "45 kg x 8", "assist 55 kg x 8", "3.6 km/h, 20%, 10:03". */
 internal fun setText(s: LoggedSet): String = when {
@@ -86,8 +88,6 @@ internal fun ExerciseSets(sets: List<LoggedSet>) {
         HorizontalDivider(color = c.line)
     }
 }
-
-private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM")
 
 /** Every gym log imported: sessions newest first, each opening to its sets. */
 @Composable
@@ -177,8 +177,8 @@ fun WorkoutLogSection(controller: HeartlineController, w: WorkoutUi) {
     }
     if (!treadmill) return
     val mine = sets.firstOrNull { it.cardio }
-    var speed by remember(mine) { mutableStateOf(mine?.speedKmh?.let(::num) ?: "") }
-    var incline by remember(mine) { mutableStateOf(mine?.inclinePct?.let(::num) ?: "") }
+    var speed by remember(mine) { mutableStateOf(mine?.speedKmh?.let(::fieldNum) ?: "") }
+    var incline by remember(mine) { mutableStateOf(mine?.inclinePct?.let(::fieldNum) ?: "") }
     Gap(24); SectionTitle("Treadmill settings"); Gap(8)
     Panel(padding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
         MutedText(if (mine != null) "From your log${if (mine.session != "Typed in") " (${mine.session})" else ""}. Change them if they're off." else
@@ -197,7 +197,8 @@ fun WorkoutLogSection(controller: HeartlineController, w: WorkoutUi) {
         PillButton(if (mine == null) "Save settings" else "Save changes", { controller.saveTreadmill(w.start, end, s!!, i!!) },
             style = ButtonStyle.QUIET, enabled = valid && changed)
         val est = trends?.vo2Used?.firstOrNull { it.type == "Treadmill" && it.start in (w.start - 900)..(end + 900) }
-        val skip = trends?.vo2Skipped?.firstOrNull { it.startsWith("treadmill (logged) on ${java.time.Instant.ofEpochSecond(w.start - 6 * 3600).atZone(zone).toLocalDate().format(DateTimeFormatter.ofPattern("d MMM"))}") }
+        // Matched by the text the trends write: the calendar day the walk started on (not the log's 6 am session day).
+        val skip = trends?.vo2Skipped?.firstOrNull { it.startsWith("treadmill (logged) on ${java.time.Instant.ofEpochSecond(w.start).atZone(zone).toLocalDate().format(DateTimeFormatter.ofPattern("d MMM"))}") }
         Gap(12)
         when {
             est != null -> {

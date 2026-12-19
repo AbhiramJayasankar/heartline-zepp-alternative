@@ -16,7 +16,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +50,6 @@ import dev.heartline.ui.components.Note
 import dev.heartline.ui.components.PillButton
 import dev.heartline.ui.components.Segmented
 import dev.heartline.ui.components.fmtInt
-import dev.heartline.ui.components.paper
 import dev.heartline.ui.theme.HL
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -82,7 +80,7 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
     val today = remember { LocalDate.now() }
     var epochDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
     val date = LocalDate.ofEpochDay(epochDay)
-    val day by remember(epochDay) { controller.healthDay(date) }.collectAsState(initial = null)
+    val day by remember(epochDay) { controller.healthDay(date) }.collectAsStateWithLifecycle(initialValue = null)
 
     ScrollPage {
         // ---- Live ----
@@ -103,7 +101,7 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
             DateStepper(if (date == today) "Today" else if (date == today.minusDays(1)) "Yesterday" else date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)),
                 date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)), onPrev = { epochDay-- }, onNext = { epochDay++ }, nextEnabled = date < today)
             Gap(14)
-            val todayDay by remember { controller.healthDay(LocalDate.now()) }.collectAsState(initial = null)
+            val todayDay by remember { controller.healthDay(LocalDate.now()) }.collectAsStateWithLifecycle(initialValue = null)
             val synced = todayDay?.hr?.lastOrNull()
             val shown = hr.bpm ?: synced?.v?.roundToInt()
             Row(Modifier.semantics(mergeDescendants = true) { contentDescription = shown?.let { "Heart rate $it beats per minute" + if (hr.streaming) ", live" else "" } ?: "No heart rate reading" },
@@ -123,7 +121,7 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
             Gap(12)
             PillButton(if (hr.streaming) "Stop live heart rate" else "Start live heart rate", { controller.setLiveHr(!hr.streaming) }, style = ButtonStyle.PULSE, pressed = hr.streaming, enabled = connected)
             // Live readings joined with what the watch synced, so the trace is never empty while there is data.
-            val yDay by remember { controller.healthDay(LocalDate.now().minusDays(1)) }.collectAsState(initial = null)
+            val yDay by remember { controller.healthDay(LocalDate.now().minusDays(1)) }.collectAsStateWithLifecycle(initialValue = null)
             val trace = remember(hr.recent, todayDay, yDay) {
                 val synced = (yDay?.hr.orEmpty() + todayDay?.hr.orEmpty()).map { dev.heartline.app.HrPoint(it.t.toLong(), it.v.roundToInt()) }
                 // Minutes that have live readings keep those (finer); the rest come from the synced record.

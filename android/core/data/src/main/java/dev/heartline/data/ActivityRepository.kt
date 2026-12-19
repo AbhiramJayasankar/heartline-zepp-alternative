@@ -21,7 +21,6 @@ class ActivityRepository(private val db: HeartlineDatabase) {
     }
     suspend fun summary(from: Double, to: Double): ActivitySummary = activitySummary(minutes(from, to))
     fun observeRange(from: Double, to: Double): Flow<List<ActivityRow>> = db.observe("activity") { range(from, to) }
-    fun observeSummary(from: Double, to: Double): Flow<ActivitySummary> = db.observe("activity") { summary(from, to) }
 
     private fun previous(sql: SQLiteDatabase, ts: Double): Int? = sql.select(
         "SELECT kind & 15 FROM activity WHERE ts < ? AND (kind & 15) NOT IN (0,10) ORDER BY ts DESC LIMIT 1",

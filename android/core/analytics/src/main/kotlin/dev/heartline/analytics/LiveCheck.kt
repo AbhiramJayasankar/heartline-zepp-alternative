@@ -81,8 +81,6 @@ class LiveCheckSamples {
     private val at = ArrayList<Double>(); private val a = ArrayList<FloatArray>(); private val aw = ArrayList<Double>()
     private val gt = ArrayList<Double>(); private val g = ArrayList<FloatArray>(); private val gw = ArrayList<Double>()
 
-    val ppgCount: Int get() = synchronized(this) { p.size }
-
     fun addPpg(epoch: DoubleArray, watch: DoubleArray?, values: DoubleArray) = synchronized(this) {
         for (i in epoch.indices) { pt += epoch[i]; p += values[i]; pw += watch?.get(i) ?: Double.NaN }
     }

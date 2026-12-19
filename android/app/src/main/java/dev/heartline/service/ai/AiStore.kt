@@ -5,7 +5,6 @@ import dev.heartline.service.AssistantAiConfig
 import dev.heartline.service.GeminiSpeech
 import dev.heartline.service.InsightsSettings
 import dev.heartline.service.SpeechConfig
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 

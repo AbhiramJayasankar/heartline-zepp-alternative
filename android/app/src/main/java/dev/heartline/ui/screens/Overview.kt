@@ -11,7 +11,6 @@ import dev.heartline.ui.components.rememberTodayLook
 import dev.heartline.ui.components.scenery
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -46,9 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,7 +62,6 @@ import dev.heartline.ui.components.BatteryGlyph
 import dev.heartline.ui.components.BigValue
 import dev.heartline.ui.components.ButtonStyle
 import dev.heartline.ui.components.Card
-import dev.heartline.ui.components.DayTimeline
 import dev.heartline.ui.components.Delta
 import dev.heartline.ui.components.Heading
 import dev.heartline.ui.components.MutedText
@@ -122,9 +117,9 @@ fun OverviewScreen(controller: HeartlineController, nav: Navigator, onTab: (Tab)
     val hasFloatingBanner = !ringing.findPhoneRinging &&
         (capturing != null || checking != null || manualCheck?.let { it.result == null && it.error == null } == true)
     val date = remember { LocalDate.now() }
-    val day by remember(date) { controller.healthDay(date) }.collectAsState(initial = null)
+    val day by remember(date) { controller.healthDay(date) }.collectAsStateWithLifecycle(initialValue = null)
     // Overnight readings (SpO2, temperature) often land on the day before; fall back to it.
-    val yday by remember(date) { controller.healthDay(date.minusDays(1)) }.collectAsState(initial = null)
+    val yday by remember(date) { controller.healthDay(date.minusDays(1)) }.collectAsStateWithLifecycle(initialValue = null)
     val goal = stepGoal(controller)
     val t = today
 

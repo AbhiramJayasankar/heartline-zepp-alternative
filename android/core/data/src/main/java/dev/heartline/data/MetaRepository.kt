@@ -40,6 +40,8 @@ class MetaRepository(private val db: HeartlineDatabase) {
 
     /** The keys starting with one of [prefixes] or named in [keys] (both null: every key). */
     suspend fun matching(prefixes: List<String>?, keys: Set<String>?): Map<String, String?> {
+        // Empty lists (not null) match nothing; built into the query they would leave a bare WHERE, which isn't SQL.
+        if ((prefixes != null || keys != null) && prefixes.isNullOrEmpty() && keys.isNullOrEmpty()) return emptyMap()
         val where = if (prefixes == null && keys == null) "" else " WHERE " + (prefixes.orEmpty().map { "key LIKE ? ESCAPE '!'" } + keys.orEmpty().map { "key = ?" }).joinToString(" OR ")
         val args = prefixes.orEmpty().map { it.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%" } + keys.orEmpty()
         val rows = db.read { sql ->

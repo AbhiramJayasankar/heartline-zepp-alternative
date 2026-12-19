@@ -32,6 +32,7 @@ import dev.heartline.app.LoggedSet
 import dev.heartline.app.SessionInsights
 import dev.heartline.app.SetInsight
 import dev.heartline.app.fmtReps
+import dev.heartline.app.wholeOrOne
 import dev.heartline.ui.components.ChartLine
 import dev.heartline.ui.components.ChartSpan
 import dev.heartline.ui.components.InteractiveChart
@@ -46,7 +47,6 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 private val shortDay = DateTimeFormatter.ofPattern("d MMM")
-private fun kg(v: Double): String = if (v % 1.0 == 0.0) v.toInt().toString() else "%.1f".format(v)
 internal fun exerciseColor(group: Int, c: Palette): Color = if (group < 0) c.inkSoft else groupColor(group, c)
 
 /** The few things worth knowing about this session, from the log, the capture and the last comparable session. */
@@ -78,15 +78,15 @@ internal fun ExerciseVersus(e: ExerciseInsight, onOpenPrev: (() -> Unit)? = null
             Column(Modifier.weight(1f)) {
                 Text("Best estimated 1RM", style = HL.type.label, color = c.inkSoft)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("${kg(b.e1rmKg)} kg", style = HL.type.stat, color = c.ink)
+                    Text("${wholeOrOne(b.e1rmKg)} kg", style = HL.type.stat, color = c.ink)
                     p?.best?.let { pb ->
                         val d = b.e1rmKg - pb.e1rmKg
                         Spacer(Modifier.width(6.dp))
-                        Text("${if (d >= 0) "+" else "−"}${kg(kotlin.math.abs(d))}", style = HL.type.label, color = if (d >= 0) c.ok else c.warn,
+                        Text("${if (d >= 0) "+" else "−"}${wholeOrOne(kotlin.math.abs(d))}", style = HL.type.label, color = if (d >= 0) c.ok else c.warn,
                             modifier = Modifier.padding(bottom = 3.dp))
                     }
                 }
-                MutedText("${kg(b.loadKg)} kg × ${fmtReps(b.reps)}" + (p?.best?.let { pb -> "; ${p.date.format(shortDay)}: ${kg(pb.loadKg)} kg × ${fmtReps(pb.reps)}" } ?: ""))
+                MutedText("${wholeOrOne(b.loadKg)} kg × ${fmtReps(b.reps)}" + (p?.best?.let { pb -> "; ${p.date.format(shortDay)}: ${wholeOrOne(pb.loadKg)} kg × ${fmtReps(pb.reps)}" } ?: ""))
             }
         }
         if (e.volumeKg > 0) Column(Modifier.weight(1f)) {
@@ -126,7 +126,7 @@ internal fun logDetail(s: SetInsight): String? {
     return listOfNotNull(
         s.restBeforeS?.let { "after ${clock(it)} rest" },
         if (r?.failure == true) "to failure" else r?.rir?.let { "${fmtReps(it)} in reserve" },
-        r?.difficulty?.let { "difficulty ${kg(it)}/10" },
+        r?.difficulty?.let { "difficulty ${wholeOrOne(it)}/10" },
         note,
     ).joinToString(", ").takeIf { it.isNotEmpty() }?.replaceFirstChar { it.uppercase() }
 }
@@ -141,7 +141,7 @@ internal fun OffChartRows(rows: List<LoggedSet>) {
         Text(when {
             !r.completed -> "Skipped"
             // Assisted: the weight moved, as on the other sets, with the assistance after it.
-            r.assistKg != null && r.loadKg != null -> "${kg(r.loadKg)} kg × ${r.reps?.let(::fmtReps) ?: "?"} (assist ${kg(r.assistKg)})"
+            r.assistKg != null && r.loadKg != null -> "${wholeOrOne(r.loadKg)} kg × ${r.reps?.let(::fmtReps) ?: "?"} (assist ${wholeOrOne(r.assistKg)})"
             else -> setText(r).removeSuffix(" to failure")
         }, style = HL.type.bodyStrong, color = if (r.completed) c.ink else c.inkSoft)
         if (r.completed && r.failure) Text("To failure", style = HL.type.small, color = c.ink)
@@ -161,7 +161,7 @@ internal fun RestRepsSection(ins: SessionInsights) {
         val color = exerciseColor(g.group, c)
         val max = g.sets.maxOf { it.set.loggedReps!! }.coerceAtLeast(1.0)
         Gap(16)
-        Text("${g.exercise}, ${kg(g.loadKg)} kg", style = HL.type.bodyStrong, color = c.ink)
+        Text("${g.exercise}, ${wholeOrOne(g.loadKg)} kg", style = HL.type.bodyStrong, color = c.ink)
         Gap(8)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             g.sets.forEach { s ->
