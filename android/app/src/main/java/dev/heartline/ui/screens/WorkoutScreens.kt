@@ -5,14 +5,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -176,21 +176,37 @@ fun CaptureScreen(controller: HeartlineController, nav: Navigator) {
     }
 }
 
+private fun capturePillTitle(label: String): String = when (label.trim().lowercase()) {
+    "gym", "gym session", "strength training", "weight training" -> "Capturing a Gym Session"
+    "walk", "walking", "outdoor walking", "indoor walking" -> "Capturing a Walk"
+    "run", "running", "outdoor running", "indoor running", "treadmill" -> "Capturing a Run"
+    dev.heartline.app.ON_FOOT_LABEL.lowercase() -> "Capturing a Run / Walk"
+    "cycle", "cycling", "outdoor cycling", "indoor cycling" -> "Capturing a Bike Ride"
+    "hike", "hiking" -> "Capturing a Hike"
+    "swim", "swimming", "pool swimming", "open water swimming" -> "Capturing a Swim"
+    else -> "Capturing a Workout"
+}
+
 /** Shown above every screen while a capture runs; tapping opens the live view. */
 @Composable
 fun CaptureBanner(controller: HeartlineController, onOpen: () -> Unit) {
     val run by controller.captureRun.collectAsStateWithLifecycle()
     val r = run ?: return
-    val c = HL.colors
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
-    Row(Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).background(c.ink)
-        .clickable(onClick = onOpen).padding(horizontal = Gutter, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        dev.heartline.ui.components.Dot(c.pulse, 8.dp)
-        Spacer(Modifier.width(10.dp))
-        Text("Capturing ${r.label.lowercase()}, ${clock(((now / 1000) - r.startedAt).coerceAtLeast(0).toDouble())}", style = HL.type.bodyStrong, color = c.paper, modifier = Modifier.weight(1f))
-        Text(r.hr?.let { "$it bpm" } ?: "", style = HL.type.label, color = c.paper)
-    }
+    var now by remember(r.startedAt) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(r.startedAt) { while (true) { delay(1000); now = System.currentTimeMillis() } }
+    val elapsed = (now / 1000 - r.startedAt).coerceAtLeast(0)
+    val elapsedText = clock(elapsed.toDouble())
+    ActiveSessionPill(
+        tag = "capture-banner",
+        title = capturePillTitle(r.label),
+        statusText = r.hr?.let { "$elapsedText  ·  $it bpm" } ?: elapsedText,
+        progress = if (r.plannedS > 0) elapsed.toFloat() / r.plannedS else 0f,
+        onClickLabel = "Open live capture",
+        onStopLabel = "Stop and analyse workout capture",
+        onOpen = onOpen,
+        onStop = { controller.stopCapture() },
+        titleLines = 2,
+    )
 }
 
 /** A session's date as a small calendar leaf: weekday, a large day of the month, and the month. */
@@ -198,7 +214,7 @@ fun CaptureBanner(controller: HeartlineController, onOpen: () -> Unit) {
 internal fun DateChip(day: LocalDate) {
     val c = HL.colors
     val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.width(54.dp).clip(shape).background(c.surface).border(1.dp, c.line, shape).padding(vertical = 6.dp),
+    Column(Modifier.width(54.dp).clip(shape).background(c.surface).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text(day.format(java.time.format.DateTimeFormatter.ofPattern("EEE")), style = HL.type.label, color = c.pulse)
         Text("${day.dayOfMonth}", style = HL.type.stat.copy(fontSize = 24.sp, lineHeight = 26.sp), color = c.ink)

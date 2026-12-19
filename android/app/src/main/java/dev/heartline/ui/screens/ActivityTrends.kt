@@ -125,7 +125,7 @@ private fun TrendCard(s: dev.heartline.app.TrendSeries, modifier: Modifier, onCl
     dev.heartline.ui.components.Card(modifier, onClick = onClick, onClickLabel = "Open ${s.title}", padding = 12.dp) {
         Text(s.title, style = HL.type.label, color = c.inkSoft, maxLines = 1)
         dev.heartline.ui.components.BigValue(last?.value?.let { fmt(it) } ?: "–", s.unit.ifEmpty { null }, size = 24)
-        if (last != null && last.date != today) Text(if (last.date == today.minusDays(1)) "Yesterday" else dev.heartline.ui.components.shortDate(last.date), style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft)
+        if (last != null && last.date != today) Text(if (last.date == today.minusDays(1)) "Yesterday" else dev.heartline.ui.components.shortDate(last.date), style = HL.type.micro, color = c.inkSoft)
         if (last?.value != null && ref != null && ref != 0.0) {
             val diff = last.value!! - ref
             val pct = diff / ref * 100

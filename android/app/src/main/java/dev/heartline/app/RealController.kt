@@ -331,8 +331,42 @@ class RealController(
     @OptIn(ExperimentalCoroutinesApi::class)
     override val watchFace: StateFlow<dev.heartline.service.WatchFaceStatus> = service.flatMapLatest { it?.faces?.status ?: flowOf(dev.heartline.service.WatchFaceStatus()) }
         .stateIn(scope, SharingStarted.Eagerly, dev.heartline.service.WatchFaceStatus())
+    override val currentWatchFace: StateFlow<Long?> = db.meta.observe(dev.heartline.service.WatchFaceSender.CURRENT_KEY)
+        .map { it?.toLongOrNull() }.stateIn(scope, SharingStarted.Eagerly, null)
+    // Read again after each activity sync, from the time then, so the 2-hour window moves along.
+    override val lastHeartRate: StateFlow<Int?> = db.meta.observe("activity_last_sync").map {
+        db.activity.range(System.currentTimeMillis() / 1000.0 - 7200, Double.MAX_VALUE).lastOrNull { r -> r.hr in 30..220 }?.hr
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+    override fun refreshWatchFace() {
+        scope.launch {
+            try { service.value?.faces?.refreshCurrent() }
+            catch (e: Exception) { rethrowIfCancelled(e) }  // a busy or dropped link; the page asks again
+        }
+    }
     override fun sendWatchFace(file: String) = launchAction { ensureService().faces.sendBuiltIn(file) }
     override fun sendWatchFaceFile(uri: Uri) = launchAction { ensureService().faces.sendFile(uri) }
+    override val watchFaces: StateFlow<dev.heartline.protocol.WatchFaceList> =
+        db.meta.observe(dev.heartline.service.WatchFaceSender.LIST_KEY).map { stored ->
+            dev.heartline.protocol.WatchFaceList.decode(stored)
+                ?: dev.heartline.protocol.WatchFaceList.fromEvents(db.events.recent(5000).reversed().map { it.msg })
+        }.stateIn(scope, SharingStarted.Eagerly, dev.heartline.protocol.WatchFaceList())
+    override fun forgetWatchFace(id: Long) = launchAction { ensureService().faces.forget(id) }
+    private fun designs(prefix: String) = db.meta.observeMatching(listOf(prefix)).map { m ->
+        dev.heartline.service.FaceStyle.entries.mapNotNull { st -> dev.heartline.service.FaceDesign.decode(st, m[prefix + st.key])?.let { st to it } }.toMap()
+    }
+    override val faceDesigns: StateFlow<Map<dev.heartline.service.FaceStyle, dev.heartline.service.FaceDesign>> =
+        designs(dev.heartline.service.WatchFaceSender.DESIGN_KEY).map { saved ->
+            dev.heartline.service.FaceStyle.entries.associateWith { saved[it] ?: dev.heartline.service.FaceDesigns.default(it) }
+        }.stateIn(scope, SharingStarted.Eagerly, dev.heartline.service.FaceStyle.entries.associateWith { dev.heartline.service.FaceDesigns.default(it) })
+    override fun setFaceDesign(design: dev.heartline.service.FaceDesign) {
+        scope.launch {
+            val key = dev.heartline.service.WatchFaceSender.DESIGN_KEY + design.style.key
+            if (design == dev.heartline.service.FaceDesigns.default(design.style)) db.meta.delete(key) else db.meta.set(key, design.encode())
+        }
+    }
+    override val sentFaceDesigns: StateFlow<Map<dev.heartline.service.FaceStyle, dev.heartline.service.FaceDesign>> =
+        designs(dev.heartline.service.WatchFaceSender.SENT_KEY).stateIn(scope, SharingStarted.Eagerly, emptyMap())
+    override fun sendFaceDesign(style: dev.heartline.service.FaceStyle) = launchAction { ensureService().faces.sendDesign(faceDesigns.value.getValue(style)) }
 
     override suspend fun checkDetail(id: String): SessionUi? = withContext(Dispatchers.IO) {
         val c = db.checks.list().firstOrNull { it.start.toString() == id } ?: return@withContext null

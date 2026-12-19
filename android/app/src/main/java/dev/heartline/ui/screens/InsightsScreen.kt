@@ -176,18 +176,18 @@ private fun InsightCard(i: Insight, c: Palette, nav: Navigator) {
         i.action?.let { a ->
             Gap(10)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(toneColor.copy(alpha = 0.10f)).padding(10.dp)) {
-                Text("Try: ", style = HL.type.bodyStrong.copy(fontSize = 14.sp), color = toneColor)
-                Text(a, style = HL.type.small.copy(fontSize = 14.sp, lineHeight = 20.sp), color = c.ink)
+                Text("Try: ", style = HL.type.rowTitle, color = toneColor)
+                Text(a, style = HL.type.bodySmall, color = c.ink)
             }
         }
         if (i.basis.isNotEmpty()) {
             Gap(10)
-            Text("Based on", style = HL.type.label.copy(fontSize = 12.sp), color = c.inkSoft)
+            Text("Based on", style = HL.type.tag, color = c.inkSoft)
             Gap(4)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 i.basis.forEach { b ->
                     Box(Modifier.clip(RoundedCornerShape(50)).background(c.raised).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                        Text(b, style = HL.type.small.copy(fontSize = 12.sp), color = c.ink)
+                        Text(b, style = HL.type.caption, color = c.ink)
                     }
                 }
             }
@@ -211,7 +211,7 @@ private fun HowItWasMade(r: InsightReport) {
             val sections = d.split("\n## ").map { it.removePrefix("## ") }
             FlowRow(Modifier.padding(start = 34.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 sections.forEach { s -> Box(Modifier.clip(RoundedCornerShape(50)).background(c.raised).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                    Text(s.lineSequence().first(), style = HL.type.small.copy(fontSize = 12.sp), color = c.ink)
+                    Text(s.lineSequence().first(), style = HL.type.caption, color = c.ink)
                 } }
             }
             Expandable("See the exact data sent", d)
@@ -236,7 +236,7 @@ private fun Step(n: String, title: String, detail: String) {
     val c = HL.colors
     Row(verticalAlignment = Alignment.Top) {
         Box(Modifier.width(24.dp).height(24.dp).clip(RoundedCornerShape(50)).background(c.raised), contentAlignment = Alignment.Center) {
-            Text(n, style = HL.type.label.copy(fontSize = 12.sp), color = c.ink)
+            Text(n, style = HL.type.tag, color = c.ink)
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -259,7 +259,7 @@ private fun Attempts(list: List<InsightAttempt>) {
                     color = c.ink, modifier = Modifier.weight(1f))
                 Text("%.1f s".format(a.ms / 1000.0), style = HL.type.small, color = c.inkSoft)
             }
-            a.error?.let { Text(it.take(220), style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft, modifier = Modifier.padding(start = 18.dp)) }
+            a.error?.let { Text(it.take(220), style = HL.type.caption, color = c.inkSoft, modifier = Modifier.padding(start = 18.dp)) }
         }
     }
 }

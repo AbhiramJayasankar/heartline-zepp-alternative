@@ -191,7 +191,7 @@ fun ReadinessScreen(controller: HeartlineController, focus: String?, nav: Naviga
                     Text(s.missing, style = HL.type.small, color = c.inkSoft)
                 }
                 Gap(10)
-                Text(s.what, style = HL.type.body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = c.ink)
+                Text(s.what, style = HL.type.lead, color = c.ink)
                 Gap(6)
                 Text(s.how, style = HL.type.small, color = c.inkSoft)
                 series(trend)?.points?.takeLast(14)?.takeIf { p -> p.any { it.value != null } }?.let { pts ->
@@ -241,7 +241,7 @@ fun ReadinessScreen(controller: HeartlineController, focus: String?, nav: Naviga
                 Text(today?.sleepScore?.toString() ?: "–", style = HL.type.stat.copy(fontSize = 24.sp), color = c.ink)
             }
             Gap(8)
-            Text(if (night?.hrv != null) "Out of 100, from five parts of last night:" else "Out of 100, from four parts of last night:", style = HL.type.body.copy(fontSize = 15.sp), color = c.ink)
+            Text(if (night?.hrv != null) "Out of 100, from five parts of last night:" else "Out of 100, from four parts of last night:", style = HL.type.lead, color = c.ink)
             Gap(8)
             sleepParts(night).forEach { (label, got, max, note) -> PartRow(label, got, max, note) }
             Gap(6)
@@ -254,7 +254,7 @@ fun ReadinessScreen(controller: HeartlineController, focus: String?, nav: Naviga
                 Text(today?.strain?.let { "%.1f".format(it) } ?: "–", style = HL.type.stat.copy(fontSize = 24.sp), color = c.ink)
             }
             Gap(8)
-            Text("How hard your heart has worked today, from 0 to 21.", style = HL.type.body.copy(fontSize = 15.sp), color = c.ink)
+            Text("How hard your heart has worked today, from 0 to 21.", style = HL.type.lead, color = c.ink)
             Gap(6)
             val hrMax = prefs.profile.maxHr ?: prefs.profile.age?.let { (208 - 0.7 * it).roundToInt() }
             MutedText("Every awake minute at or above half your maximum heart rate${hrMax?.let { " (${it / 2} bpm of your $it)" } ?: ""} adds load, " +
@@ -273,7 +273,7 @@ fun ReadinessScreen(controller: HeartlineController, focus: String?, nav: Naviga
                 Text(today?.bodyBattery?.toString() ?: "–", style = HL.type.stat.copy(fontSize = 24.sp), color = c.ink)
             }
             Gap(8)
-            Text("Energy left today, from 0 to 100.", style = HL.type.body.copy(fontSize = 15.sp), color = c.ink)
+            Text("Energy left today, from 0 to 100.", style = HL.type.lead, color = c.ink)
             Gap(6)
             val start = today?.sleepScore?.let { min(100.0, 20 + 0.8 * it).roundToInt() }
             MutedText("It wakes up with you at 20 + 0.8 × your sleep score${start?.let { " ($it this morning)" } ?: ""}. Each awake minute drains 0.06, more when your heart " +
@@ -323,9 +323,9 @@ private fun ZBar(z: Double) {
         Box(Modifier.offset(x = w * x - 7.dp).size(14.dp).clip(RoundedCornerShape(50)).background(color).border(2.dp, c.surface, RoundedCornerShape(50)))
     }
     Row(Modifier.fillMaxWidth()) {
-        Text("worse", style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft, modifier = Modifier.weight(1f))
-        Text("your usual", style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft)
-        Text("better", style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        Text("worse", style = HL.type.micro, color = c.inkSoft, modifier = Modifier.weight(1f))
+        Text("your usual", style = HL.type.micro, color = c.inkSoft)
+        Text("better", style = HL.type.micro, color = c.inkSoft, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }
 
@@ -334,12 +334,12 @@ private fun PartRow(label: String, got: Double, max: Double, note: String) {
     val c = HL.colors
     Column(Modifier.padding(vertical = 5.dp).semantics(mergeDescendants = true) {}) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = HL.type.bodyStrong.copy(fontSize = 14.sp), color = c.ink, modifier = Modifier.weight(1f))
+            Text(label, style = HL.type.rowTitle, color = c.ink, modifier = Modifier.weight(1f))
             Text("${"%.1f".format(got)} of ${num(max)}", style = HL.type.label, color = c.ink)
         }
         Gap(4)
         Meter((got / max).toFloat(), c.hue(Area.SLEEP), height = 6.dp)
-        Text(note, style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft, modifier = Modifier.padding(top = 3.dp))
+        Text(note, style = HL.type.caption, color = c.inkSoft, modifier = Modifier.padding(top = 3.dp))
     }
 }
 

@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Swirl</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The dash swirl of the Ripple watch faces on its own, next to a reference picture, to get the swirl right before
+  the rest of the face. Same maths as watchfaces/pixel.py (rows_field, brightness, background); "Copy numbers" gives
+  the values to put there. Serve the repository over http (python -m http.server) and open /tools/swirl.html.
+  The reference is tools/swirl-ref.local.png (kept on this machine only), or drop any picture on it.
+-->
+<style>
+  :root { color-scheme: dark; --bg: #000; --panel: #0e0a10; --line: #2a2030; --ink: #eadfee; --dim: #9a8aa2; --hot: #ff3d8b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, "Segoe UI", sans-serif; }
+  main { display: grid; grid-template-columns: 1fr 300px; min-height: 100vh; }
+  .stage { display: flex; gap: 16px; align-items: flex-start; justify-content: center; padding: 16px; }
+  figure { flex: 0 1 auto; min-width: 0; }
+  figure { margin: 0; display: grid; gap: 6px; justify-items: center; }
+  figcaption { color: var(--dim); }
+  canvas { width: min(calc((100vw - 300px - 64px) / 2), 560px, calc(100vh - 80px)); height: auto; border-radius: 50%; background: #000; display: block; }
+  #refbox { position: relative; }
+  #refbox.drop canvas { outline: 2px dashed var(--hot); outline-offset: 4px; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); padding: 14px 16px 24px; overflow-y: auto; max-height: 100vh; position: sticky; top: 0; }
+  h2 { font-size: 13px; font-weight: 600; margin: 18px 0 8px; color: var(--ink); }
+  h2:first-child { margin-top: 0; }
+  label { display: grid; grid-template-columns: 1fr 56px; gap: 2px 8px; align-items: center; margin: 6px 0; color: var(--dim); }
+  label input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--hot); }
+  .formula { color: var(--dim); margin: 4px 0 8px; }
+  label.pick { display: flex; justify-content: space-between; color: var(--ink); margin: 0 0 4px; }
+  label.check { display: flex; gap: 8px; color: var(--ink); }
+  label output { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  button, select { background: #1c1420; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--hot); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+  input[type=color] { width: 40px; height: 26px; border: 1px solid var(--line); background: none; padding: 0; }
+  .colours { display: flex; gap: 12px; align-items: center; color: var(--dim); }
+  #status { color: var(--dim); min-height: 1.4em; margin-top: 8px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--line); } canvas { width: min(calc((100vw - 48px) / 2), 60vh); } .stage { padding: 12px; gap: 12px; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="stage">
+    <figure><canvas id="ours" width="908" height="908"></canvas><figcaption>Ours</figcaption></figure>
+    <figure id="refbox"><canvas id="ref" width="908" height="908"></canvas><figcaption>Reference (drop a picture here)</figcaption></figure>
+  </section>
+  <aside>
+    <h2>Black out the digits and circles</h2>
+    <label class="check"><input type="checkbox" id="hideRef" checked> On the Pixel picture</label>
+    <label class="check"><input type="checkbox" id="hideOurs"> On ours</label>
+    <label class="check"><input type="checkbox" id="digitsOn"> Put the Pixel's digits and circles on ours (to judge the shadows)</label>
+    <label class="check"><input type="checkbox" id="unshadow"> Light ours everywhere (no shadows round the digits and circles, no dark middle), to see the whole pattern</label>
+    <h2>Wave lines over the pictures</h2>
+    <label class="check"><input type="checkbox" id="lines" checked> Show the wave lines</label>
+    <label class="check"><input type="checkbox" id="linesOurs"> Also over ours</label>
+    <label class="check"><input type="checkbox" id="corr" checked> Fine correction on top of the sine waves (up to 88 px)</label>
+    <p class="formula">Fitted to the centres of the reference's 184 dashes: half sit within 0.46 px of a line, 92% within 2 px, and 136 of the 138 pill-to-pill links stay on one line. A row comes out on the right one row higher than the first fit had it (that fits far better: 0.46 px against 0.70). Rows are evenly spaced around a ball, so they bunch up at the top and bottom: row n sits at b = 227 + move + radius &middot; sin(step &middot; (n &minus; slide)).</p>
+    <div id="g-ball"></div>
+    <p class="formula">Each row is a long sine wave plus one half its length: y = b + height &middot; sin(&phi; + position) + half height &middot; sin(2&phi; + half position) + slope &middot; x, where &phi; = 360&deg; &middot; x / length and x is from the centre. Every number changes from the top of the face to the bottom: t is &minus;1 at the top, +1 at the bottom.</p>
+    <div id="g-wave"></div>
+    <label class="pick">How the rows are made <select id="mode"><option value="lines">On the fitted wave lines</option><option value="waves">Sine waves</option><option value="field">Fitted to the reference</option></select></label>
+    <div data-mode="waves">
+      <h2>Waves (the rows)</h2>
+      <div id="g-waves"></div>
+      <h2>Gaps between dashes (the columns)</h2>
+      <div id="g-cols"></div>
+    </div>
+    <div data-mode="lines">
+      <h2>Dashes along the wave lines</h2>
+      <p class="formula">The gaps sit on curved columns: column k is where k = asin((x &minus; 227 &minus; shift &minus; bend)/ball)&middot;ball/spacing, so the dashes get closer towards the sides. Fitted to the reference: a ball 216 px across the middle with dashes 24.7 px apart there, columns leaning 30.5 px; each half-row keeps the shift measured on the Pixel.</p>
+      <div id="g-lcols"></div>
+    </div>
+    <div data-mode="field">
+      <h2>Shape of the rows</h2>
+      <div id="g-turn"></div>
+    </div>
+    <h2>Pill angle</h2>
+    <div id="g-pill"></div>
+    <h2>Rows and dashes</h2>
+    <div id="g-rows"></div>
+    <h2>Light</h2>
+    <div id="g-light"></div>
+    <div class="colours">Top <input type="color" id="top"> Bottom <input type="color" id="bottom"> Light <input type="color" id="light"></div>
+    <h2>Compare</h2>
+    <label class="check"><input type="checkbox" id="fitLight" checked> Light as one field under the dashes, fitted to the Pixel (each dash shows its own part of it)</label>
+    <label>Reference over ours <output id="o-mix"></output><input type="range" id="mix" min="0" max="1" step="0.01" value="0"></label>
+    <div class="row">
+      <button id="copy">Copy numbers</button>
+      <button id="reset">Back to the fitted values</button>
+    </div>
+    <div id="status" role="status"></div>
+  </aside>
+</main>
+<script>
+const SIZE = 454, C = SIZE / 2, SS = 2;   // the watch's screen, drawn at 2x
+// name, group, label, min, max, step, value (the values fitted to the Pixel render's dash angles)
+const PARAMS = [
+  ["turn", "turn", "Turn the whole swirl (deg)", -45, 45, 0.5, 0],
+  ["strength", "turn", "How much the rows bend (1 = as fitted)", 0, 2, 0.01, 1],
+  ["cx", "turn", "Move it right (px)", -60, 60, 0.5, 0],
+  ["cy", "turn", "Move it down (px)", -60, 60, 0.5, 0],
+  ["WGc", "ball", "Move every row down (px)", -30, 30, 0.1, -7.0461],
+  ["WGR", "ball", "Ball radius (px)", 150, 400, 0.1, 216.4579],
+  ["WGd", "ball", "Step between rows (deg)", 4, 10, 0.01, 6.9689],
+  ["WGn", "ball", "Slide the rows (row steps)", -20, 40, 0.01, 9.4000],
+  ["WA0", "wave", "Height (px)", -200, 200, 0.1, 42.8065],
+  ["WA1", "wave", "Height (px), t term", -200, 200, 0.1, 9.9852],
+  ["WA2", "wave", "Height (px), t² term", -200, 200, 0.1, -42.2761],
+  ["WA3", "wave", "Height (px), t³ term", -200, 200, 0.1, -15.7576],
+  ["WL0", "wave", "Length (px)", 150, 3000, 1, 508.4641],
+  ["WL1", "wave", "Length (px), t term", -1500, 1500, 1, -0.7448],
+  ["WL2", "wave", "Length (px), t² term", -1500, 1500, 1, -274.3375],
+  ["WL3", "wave", "Length (px), t³ term", -1500, 1500, 1, 43.5315],
+  ["Wp0", "wave", "Position (deg)", -720, 720, 0.5, 0.0396],
+  ["Wp1", "wave", "Position (deg), t term", -720, 720, 0.5, 65.5563],
+  ["Wp2", "wave", "Position (deg), t² term", -720, 720, 0.5, -5.6810],
+  ["Wp3", "wave", "Position (deg), t³ term", -720, 720, 0.5, 31.7178],
+  ["Ws0", "wave", "Slope", -2, 2, 0.001, 0.3837],
+  ["Ws1", "wave", "Slope, t term", -2, 2, 0.001, -0.1365],
+  ["Ws2", "wave", "Slope, t² term", -2, 2, 0.001, -0.1029],
+  ["Ws3", "wave", "Slope, t³ term", -2, 2, 0.001, 0.0801],
+  ["WB0", "wave", "Half-length wave height (px)", -60, 60, 0.1, -7.3295],
+  ["WB1", "wave", "Half-length wave height (px), t term", -60, 60, 0.1, -2.4134],
+  ["WB2", "wave", "Half-length wave height (px), t² term", -60, 60, 0.1, 8.8141],
+  ["WB3", "wave", "Half-length wave height (px), t³ term", -60, 60, 0.1, 6.7643],
+  ["Wr0", "wave", "Half-length wave position (deg)", -720, 720, 0.5, 4.8342],
+  ["Wr1", "wave", "Half-length wave position (deg), t term", -720, 720, 0.5, 29.2101],
+  ["Wr2", "wave", "Half-length wave position (deg), t² term", -720, 720, 0.5, -7.5027],
+  ["Wr3", "wave", "Half-length wave position (deg), t³ term", -720, 720, 0.5, 186.3913],
+  ["angle", "waves", "Turn the waves (deg)", -90, 90, 0.5, -12],
+  ["amp", "waves", "Wave height (px)", 0, 80, 0.5, 16],
+  ["wavelen", "waves", "Wave length (px)", 40, 600, 1, 190],
+  ["phase", "waves", "Slide the waves along (deg)", -180, 180, 1, 0],
+  ["lean", "waves", "Each row shifted by (deg), leans the crests", -40, 40, 0.5, 6],
+  ["ampGrow", "waves", "Height grows down the face", -2, 2, 0.01, 0.6],
+  ["bend", "waves", "Bow the rows (+ smile, - frown)", -1, 1, 0.01, 0],
+  ["wx", "waves", "Move the waves right (px)", -120, 120, 0.5, 0],
+  ["wy", "waves", "Move the waves down (px)", -120, 120, 0.5, 0],
+  ["colTilt", "cols", "Lean the gap lines (deg)", -60, 60, 0.5, 0],
+  ["colAmp", "cols", "Gap lines curve (px)", 0, 60, 0.5, 8],
+  ["colLen", "cols", "Gap curve length (px)", 40, 800, 1, 260],
+  ["colPhase", "cols", "Slide the gap curve (deg)", -180, 180, 1, 0],
+  ["brick", "cols", "Stagger rows (0 = gaps line up)", 0, 1, 0.01, 0],
+  ["cS", "lcols", "Dash spacing in the middle (px)", 10, 40, 0.01, 24.59],
+  ["cR", "lcols", "Ball radius sideways (px)", 150, 1500, 0.1, 236.8],
+  ["cX", "lcols", "Shift the columns right (px)", -40, 40, 0.01, 4.84],
+  ["cB1", "lcols", "Lean the columns (px at the bottom)", -150, 150, 0.01, 35.57],
+  ["cB2", "lcols", "Bow the columns (px)", -150, 150, 0.5, 0],
+  ["cB3", "lcols", "S-bend the columns (px)", -150, 150, 0.5, 0],
+  ["cStag", "lcols", "Stagger rows the Pixel doesn't show (0 = gaps line up)", 0, 1, 0.01, 0.35],
+  ["refTilt", "pill", "Turn dashes by the fitted formula (0-1)", 0, 1, 0.01, 1],
+  ["follow", "pill", "Follow the wave (1 = along it, 0 = fixed)", -1, 2, 0.01, 1],
+  ["tilt", "pill", "Extra tilt (deg)", -90, 90, 0.5, 0],
+  ["tiltSpread", "pill", "Tilt varies along the wave (deg)", 0, 60, 0.5, 0],
+  ["row", "rows", "Row spacing (px)", 6, 30, 0.5, 11],
+  ["period", "rows", "Dash spacing along a row (px)", 8, 50, 0.5, 20],
+  ["dash", "rows", "Dash length (scale, 1 = the Pixel's)", 0.3, 2, 0.01, 1],
+  ["width", "rows", "Dash width (scale, 1 = the Pixel's)", 0.3, 2, 0.01, 1],
+  ["persp", "rows", "Smaller where rows bunch up", 0, 1.5, 0.05, 1.1],
+  ["jitter", "rows", "Length variety", 0, 0.6, 0.01, 0.15],
+  ["base", "light", "Brightness", 0, 2, 0.01, 1],
+  ["bands", "light", "Bands of light across rows", 0, 1, 0.01, 0.5],
+  ["rim", "light", "Fade starts at (of the radius)", 0.5, 1, 0.01, 0.87],
+  ["opacity", "light", "Dash opacity in the middle (they turn see-through toward the rim)", 0.3, 1, 0.01, 1],
+  ["shDig", "light", "Shadow round the digits: strength (1 = as fitted to the Pixel)", 0, 1.5, 0.01, 1.18],
+  ["shDigReach", "light", "Shadow round the digits: reach (1 = as fitted, 23.6 px)", 0.2, 3, 0.01, 1],
+  ["shCirc", "light", "Shadow round the circles: strength (1 = as fitted)", 0, 1.5, 0.01, 0.69],
+  ["shCircReach", "light", "Shadow round the circles: reach (1 = as fitted, 10.8 px)", 0.2, 3, 0.01, 2.09],
+  ["midDark", "light", "Darken the middle under the digits (0 = as the Pixel, 1 = black)", 0, 1, 0.01, 0.97],
+  ["midDepth", "light", "... fully dark this far in from the digits' edge (px)", 5, 70, 1, 45],
+];
+const COLOURS = { top: "#e48a98", bottom: "#e8876c", light: "#ffd2c4" };
+const KEY = "heartline-swirl-2";
+const P = {};
+const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+// wave-line numbers saved by an older version of this page don't fit the current formula: start those from the fit
+const sv = saved.linesV ?? 0;
+if (sv < 6) for (const k of Object.keys(saved)) if (k[0] === "W" || ["dash", "width", "persp", "base", "rim"].includes(k)) delete saved[k];
+// dash sizes now come from the fitted size formula: start them from the fit too
+if (sv < 7) for (const k of ["dash", "width", "jitter"]) delete saved[k];
+// dash spacing along the rows is now fitted to the Pixel too
+if (sv < 8) for (const k of ["cS", "cR", "cX", "cB1", "cB2", "cB3", "cStag"]) delete saved[k];
+// the fitted light is already scaled: brightness back to 1
+if (sv < 9) delete saved.base;
+// spacing refitted against the whole Pixel picture, and dash length and width are now scales on the fitted sizes
+if (sv < 10) for (const k of ["cS", "cR", "cX", "cB1", "cB2", "cB3", "dash", "width", "jitter"]) delete saved[k];
+// opacity now means the middle's; the rim's comes from the fade measured on the second Pixel picture
+if (sv < 11) delete saved.opacity;
+P.linesV = 11;
+
+for (const [name, group, label, min, max, step, value] of PARAMS) {
+  P[name] = saved[name] ?? value;
+  const el = document.createElement("label");
+  el.innerHTML = `${label} <output></output><input type="range" min="${min}" max="${max}" step="${step}">`;
+  const input = el.querySelector("input"), out = el.querySelector("output");
+  const dp = step < 0.001 ? 4 : step < 0.1 ? 3 : 1;
+  input.value = P[name]; out.textContent = (+P[name]).toFixed(dp);
+  input.addEventListener("input", () => { P[name] = +input.value; out.textContent = P[name].toFixed(dp); schedule(); });
+  input.id = name;
+  document.getElementById("g-" + group).appendChild(el);
+}
+P.mode = saved.linesV >= 6 ? (saved.mode ?? "lines") : "lines";
+const modeEl = document.getElementById("mode"); modeEl.value = P.mode;
+function showMode() { for (const d of document.querySelectorAll("[data-mode]")) d.hidden = d.dataset.mode !== P.mode; }
+modeEl.addEventListener("change", () => { P.mode = modeEl.value; showMode(); schedule(); }); showMode();
+for (const k of Object.keys(COLOURS)) {
+  P[k] = saved[k] ?? COLOURS[k];
+  const el = document.getElementById(k); el.value = P[k];
+  el.addEventListener("input", () => { P[k] = el.value; schedule(); });
+}
+
+// ---- the maths, as in watchfaces/pixel.py ------------------------------------------------------------------------
+const rad = d => d * Math.PI / 180;
+const corrEl = document.getElementById("corr");
+function smoothstep(e0, e1, v) { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+// Where the reference's dashes are lit, measured on it: brightest across the upper half and just below the circles,
+// dim at the bottom (a cubic fitted to the 90th-percentile brightness of its dashes in 38 px cells)
+const LIGHT = [0.895, 0.057, -0.234, -0.225, -0.029, -0.176, -0.036, 0.248, 0.054, 0.067];
+// The Pixel's light, measured at 261 of our dashes on the Pixel picture with only the digits and circles blacked out.
+// Every dash is lit about the same, then: (1) a sharp fade at the rim, (2) a shadow round the digits' box (rounded
+// rectangle x 162-298, y 79-366, corners 30 px; about half as bright 16 px out), (3) a deeper shadow round each circle
+// (black within 6 px of its edge, back to 90% by 35 px), and (4) a little more light on dashes that lie flat.
+// On dashes left out of the fit it predicts brightness to a median 0.06 (of 1), correlation 0.91 (the old light: 0.13).
+// A box rather than the digits' own shapes fits better, which suits the watch: its background can't follow the time.
+function shadeOutsideBox(x, y, x0, y0, x1, y1, r) {
+  const qx = Math.abs(x - (x0 + x1) / 2) - ((x1 - x0) / 2 - r), qy = Math.abs(y - (y0 + y1) / 2) - ((y1 - y0) / 2 - r);
+  return Math.max(0, Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r);
+}
+function lightAt(x, y, a) {
+  const r = Math.hypot(x - C, y - C) / C;
+  const rim = Math.max(0, 1 - (r / 0.966) ** 9.468);
+  const dBox = shadeOutsideBox(x, y, 162, 79, 298, 366, 30);
+  const dCirc = Math.max(0, Math.min(Math.hypot(x - 84.6, y - 228.2) - 54.8, Math.hypot(x - 370.3, y - 226.1) - 58.2));
+  const box = Math.max(0, 1 - 0.949 * Math.exp(-dBox / 23.62));
+  const circ = Math.max(0, 1 - 1.794 * Math.exp(-dCirc / 10.82));
+  return (1.066 + 0.205 * Math.cos(2 * a) + 0.164 * Math.sin(2 * a)) * rim * box * circ;
+}
+function brightness(x, y, lev) {
+  const u = (x - C) / C, v = (y - C) / C;
+  const t = [1, u, v, u * u, u * v, v * v, u ** 3, u * u * v, u * v * v, v ** 3];
+  let b = P.base * LIGHT.reduce((s, c, i) => s + c * t[i], 0);
+  const w = 0.55 * x - 0.85 * y + 9 * Math.sin(x / 37);
+  b *= (1 - P.bands) + P.bands * 1.4 * (0.5 + 0.5 * Math.sin(w / 23 + lev / 31)) ** 1.4;
+  const r = Math.hypot(x - C, y - C) / C;
+  return Math.max(0, b) * (1 - smoothstep(P.rim, Math.min(1, P.rim + 0.13), r));
+}
+// The Pixel's light is one field the dashes are cut out of, not a colour per dash: brightness changes along a dash
+// with it, and what's left after a smooth light differs little between neighbouring dashes (correlation 0.61; a
+// colour per dash would give 0). Fitted to 112,000 pixels inside the Pixel's dashes: the rim, box and circle shadows
+// as before (no angle term: a field can't know a dash's angle) times a smooth quartic, then a smooth colour (pink at
+// the top, peach at the sides and bottom). On dashes left out of the fit, dash brightness correlates 0.968 with the
+// Pixel's (0.90 for the per-dash light before), and colour is 0.10 off (0.13 for the old pink-to-peach by height).
+const FIELD_LUM = [1.07256, 2.94239, 0.63999, 18.81157, 1.60183, 12.21658, 4.1129, -0.16058, 2.36342, 0.09224,
+  -1.29423, 0.23356, 0.03318, -0.55787, 0.37079, 5.28397, 0.22539, -5.19875, -0.34078, 0.27254, -4.82876];
+const FIELD_COL = [[0.32567, 0.05001, -0.02311, 0.00165, 0.05609, 0.0386], [-0.21253, 0.05088, -0.03745, -0.00648,
+  -0.02336, 0.05874], [-0.22105, -0.13685, 0.06548, -9e-05, -0.07306, -0.12455]];
+function polyTerms(u, v, deg) { const t = []; for (let i = 0; i <= deg; i++) for (let j = 0; j <= deg - i; j++) t.push(u ** i * v ** j); return t; }
+function fieldLum(x, y) {
+  const [rp, re, bd, bs, cd, cs] = FIELD_LUM, u = (x - C) / C, v = (y - C) / C;
+  const rim = Math.max(1e-3, 1 - (Math.hypot(x - C, y - C) / C / rp) ** re);
+  if (P.unshadow) { const t = polyTerms(u, v, 4); let s = 0; for (let i = 0; i < t.length; i++) s += FIELD_LUM[6 + i] * t[i];
+    return rim * Math.max(Math.exp(s), 160); }   // the fit dips where the Pixel's middle is hidden: keep it lit
+  const box = Math.max(1e-3, 1 - bd * P.shDig * Math.exp(-shadeOutsideBox(x, y, 162, 79, 298, 366, 30) / (bs * P.shDigReach)));
+  const dCirc = Math.max(0, Math.min(Math.hypot(x - 84.6, y - 228.2) - 54.8, Math.hypot(x - 370.3, y - 226.1) - 58.2));
+  const circ = Math.max(1e-3, 1 - cd * P.shCirc * Math.exp(-dCirc / (cs * P.shCircReach)));
+  const t = polyTerms(u, v, 4); let s = 0; for (let i = 0; i < t.length; i++) s += FIELD_LUM[6 + i] * t[i];
+  return rim * box * circ * Math.exp(s) * middleDark(x, y);
+}
+// Not from the Pixel (its middle is hidden under the digits): a choice for the watch, where the digits sit on the
+// swirl. The light fades from the edge of the digits' box to almost black toward its middle.
+function middleDark(x, y) {
+  const qx = Math.abs(x - 230) - (68 - 30), qy = Math.abs(y - 222.5) - (143.5 - 30);
+  const depth = -(Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - 30);
+  return 1 - P.midDark * smoothstep(0, P.midDepth, depth);
+}
+// The second Pixel picture (an analog face, nothing over the middle) shows how the rim fades: dashes turn see-through,
+// each at one even level, so where they crowd and overlap near the rim the overlap is lighter. A dash at 0.44 of full
+// brightness (r 0.91) gives an overlap 1.66 times as bright, against 2 - 0.44 = 1.56 for see-through dashes, and 1.34
+// against 1.32 at r 0.86. Solid out to about 0.7 of the radius, then 83% at 0.8 and 52% at the edge: 1 - smoothstep
+// (0.719, 1.122, r) fits its 125 unmerged dashes to a median 0.04. The light under the dashes is divided by the same
+// fade, so a single dash keeps the brightness fitted to the first picture and only overlaps come out lighter.
+function fade(x, y) { return 1 - smoothstep(0.719, 1.122, Math.hypot(x - C, y - C) / C); }
+let fieldCv = null, fieldBase = null;
+function fieldCanvas() {   // the light and colour under the dashes, at the drawing's resolution; rebuilt when brightness changes
+  const key = [P.base, P.opacity, P.midDark, P.midDepth, P.unshadow, P.shDig, P.shDigReach, P.shCirc, P.shCircReach].join();
+  if (fieldCv && fieldBase === key) return fieldCv;
+  const N = SIZE * SS; fieldCv = fieldCv || Object.assign(document.createElement("canvas"), { width: N, height: N });
+  const g = fieldCv.getContext("2d"), im = g.createImageData(N, N), d = im.data;
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+    const x = (px + 0.5) / SS, y = (py + 0.5) / SS, o = (py * N + px) * 4;
+    if (Math.hypot(x - C, y - C) > C) { d[o + 3] = 255; continue; }
+    const L = P.base * fieldLum(x, y) / (P.opacity * fade(x, y)), t = polyTerms((x - C) / C, (y - C) / C, 2);
+    for (let c = 0; c < 3; c++) { let s = 0; for (let i = 0; i < 6; i++) s += FIELD_COL[c][i] * t[i]; d[o + c] = L * Math.exp(s); }
+    d[o + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); fieldBase = key; return fieldCv;
+}
+let maskCv = null;
+function hex(c) { return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); }
+function mix(a, b, t) { return a.map((v, i) => v + (b[i] - v) * t); }
+function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+
+// The rows are the level lines of a smooth field fitted to the reference's dash angles (a degree-5 polynomial; the
+// fit also kept the rows evenly spaced, so the middle, hidden on the reference, stays calm): [i, j, c] is c u^i v^j.
+const FIELD = [[0, 1, 1.2211], [0, 2, 0.0110], [0, 3, -0.2728], [0, 4, -0.0086], [0, 5, 0.0532], [1, 0, 0.2515],
+  [1, 1, 0.0608], [1, 2, -0.5074], [1, 3, -0.0653], [1, 4, 0.9248], [2, 0, 0.0369], [2, 1, -1.1160], [2, 2, -0.0434],
+  [2, 3, 0.8121], [3, 0, -0.9116], [3, 1, -0.0680], [3, 2, 1.1887], [4, 0, -0.0402], [4, 1, 0.6190], [5, 0, 0.7453]];
+const FIELD_SCALE = 1.2211;  // the plain-rows part, so strength 0 gives straight rows the same distance apart
+function psi(x, y) {
+  let u = (x - C - P.cx) / C, v = (y - C - P.cy) / C;
+  const a = rad(P.turn), cu = Math.cos(a), sa = Math.sin(a);
+  [u, v] = [u * cu + v * sa, -u * sa + v * cu];
+  let f = 0; for (const [i, j, c] of FIELD) f += c * u ** i * v ** j;
+  return C * ((1 - P.strength) * FIELD_SCALE * v + P.strength * f) / FIELD_SCALE;
+}
+function grad(x, y) {
+  const h = 0.5;
+  return [(psi(x + h, y) - psi(x - h, y)) / (2 * h), (psi(x, y + h) - psi(x, y - h)) / (2 * h)];
+}
+
+// Follows one row (a level line) from a point, both ways, until it leaves the screen or comes back on itself.
+function trace(x0, y0, lev) {
+  const halves = [];
+  for (const dir of [1, -1]) {
+    let x = x0, y = y0; const run = [];
+    for (let i = 0; i < 3000; i++) {
+      const [gx, gy] = grad(x, y); const n = Math.hypot(gx, gy) || 1e-6;
+      x += -gy / n * dir; y += gx / n * dir;
+      const [gx2, gy2] = grad(x, y); const n2 = gx2 * gx2 + gy2 * gy2 || 1e-6;
+      const e = psi(x, y) - lev; x -= e * gx2 / n2; y -= e * gy2 / n2;   // back onto the row
+      if (Math.hypot(x - C, y - C) > C) break;
+      if (i > 20 && Math.hypot(x - x0, y - y0) < 1) break;
+      run.push([x, y]);
+    }
+    halves.push(run);
+  }
+  return [...halves[1].reverse(), [x0, y0], ...halves[0]];
+}
+
+function rows() {
+  // every row is found where it crosses a few upright lines; a crossing on a row already followed is skipped
+  const out = []; let lo = Infinity, hi = -Infinity;
+  for (let y = 0; y <= SIZE; y += 4) for (let x = 0; x <= SIZE; x += 4) {
+    if (Math.hypot(x - C, y - C) > C) continue; const v = psi(x, y); lo = Math.min(lo, v); hi = Math.max(hi, v);
+  }
+  let li = 0;
+  for (let lev = lo; lev < hi; lev += P.row, li++) {
+    const cells = new Set();
+    for (let sx = 6; sx < SIZE; sx += 22) {
+      let prev = psi(sx, 0);
+      for (let y = 1; y <= SIZE; y++) {
+        const v = psi(sx, y);
+        if ((prev - lev) * (v - lev) <= 0 && prev !== v) {
+          const yy = y - 1 + (lev - prev) / (v - prev);
+          if (Math.hypot(sx - C, yy - C) < C && !cells.has(((sx / 6) | 0) + "," + ((yy / 6) | 0))) {
+            const pts = trace(sx, yy, lev);
+            for (const [px, py] of pts) cells.add(((px / 6) | 0) + "," + ((py / 6) | 0));
+            if (pts.length > 3) out.push({ lev, li, pts });
+          }
+        }
+        prev = v;
+      }
+    }
+  }
+  return out;
+}
+
+// One pill: centre, direction of its row (screen radians, for follow), extra tilt from the wave, length, size factor.
+function pill(g, mx, my, rowAng, wobble, L, k, lev, rand, cols, refA, wPx) {
+  // The Pixel draws no dash whose centre is past 0.94 of the radius (its outermost found in every direction are
+  // 0.92-0.94, ends whole), so its rows near the top and bottom of the ball are left out entirely.
+  if (Math.hypot(mx - C, my - C) > C * (P.mode === "lines" ? 0.94 : 0.97)) return;
+  let a = rowAng * P.follow + rad(P.tilt) + rad(P.tiltSpread) * wobble;
+  if (refA !== undefined && P.refTilt > 0) {   // blend through twice the angle, so 170 and -10 degrees agree
+    const r = refA + rad(P.tilt), w = P.refTilt;
+    a = 0.5 * Math.atan2((1 - w) * Math.sin(2 * a) + w * Math.sin(2 * r), (1 - w) * Math.cos(2 * a) + w * Math.cos(2 * r));
+  }
+  const vx = Math.cos(a), vy = Math.sin(a);
+  const w = wPx ?? P.width * k ** 0.6, h = Math.max(0, (L - w) / 2);
+  if (P.mode === "lines" && P.fitLight) {   // only the shape: the light and colour come from the field underneath
+    if (fieldLum(mx, my) < 2) return;
+    g.strokeStyle = "#fff"; g.globalAlpha = P.opacity * fade(mx, my); g.lineWidth = w;
+    g.beginPath(); g.moveTo(mx - vx * h, my - vy * h); g.lineTo(mx + vx * h, my + vy * h); g.stroke(); g.globalAlpha = 1; return;
+  }
+  const b = brightness(mx, my, lev) * (0.8 + 0.4 * rand());
+  if (b < 0.05) return;
+  const [top, bottom, light] = cols;
+  let col = mix(top, bottom, smoothstep(0.2, 0.8, my / SIZE));
+  col = mix([0, 0, 0], col, Math.min(1, b));
+  col = mix(col, light, Math.max(0, b - 0.85) * 1.6);
+  g.strokeStyle = `rgb(${col.map(v => Math.round(v)).join(",")})`; g.lineWidth = w;
+  g.beginPath(); g.moveTo(mx - vx * h, my - vy * h); g.lineTo(mx + vx * h, my + vy * h); g.stroke();
+}
+
+function drawField(g, rand, cols) {
+  for (const { lev, li, pts } of rows()) {
+    const s = [0]; for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const at = t => { let i = 1; while (i < s.length - 1 && s[i] < t) i++; const f = (t - s[i - 1]) / ((s[i] - s[i - 1]) || 1);
+      return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f]; };
+    let t = (li % 2) * P.period / 2;
+    while (t < s[s.length - 1] - 2) {
+      const [px, py] = at(t);
+      const [gx, gy] = grad(px, py); const spacing = 1 / Math.max(Math.hypot(gx, gy), 1e-3);
+      const k = Math.min(1.2, Math.max(0.55, spacing)) ** P.persp;   // rows closer together: smaller dashes
+      const L = P.dash * k * (1 - P.jitter / 2 + P.jitter * rand());
+      const [qx, qy] = at(t + L); t += P.period * k;
+      pill(g, (px + qx) / 2, (py + qy) / 2, Math.atan2(qy - py, qx - px), Math.sin(t / 40), L, k, lev, rand, cols);
+    }
+  }
+}
+
+// Rows are sine waves in a turned frame (u along the waves, v across them); the gaps between dashes sit on a second
+// set of curves running across the rows, so the dash ends line up into curved columns as on the reference.
+function waveV(k, u) {
+  const v0 = k * P.row, A = P.amp * Math.max(0, 1 + P.ampGrow * v0 / C);
+  return v0 + A * Math.sin(2 * Math.PI * u / P.wavelen + rad(P.phase) + k * rad(P.lean)) + P.bend * u * u / C;
+}
+function gapU(j, k, v) {
+  return j * P.period + Math.tan(rad(P.colTilt)) * v + P.colAmp * Math.sin(2 * Math.PI * v / P.colLen + rad(P.colPhase))
+    + (k & 1) * P.brick * P.period / 2;
+}
+// The reference's dash angles: each dash starts along its wave line, then turns by an amount that grows with the
+// square of the distance from the centre, turn = 1.624 u v - 1.226 v^2 radians (u, v = offset from the centre / radius).
+// Measured on 170 reference dashes with a pill shape fitted at 3x resolution: median 3.4 degrees off (3.6 on dashes
+// left out of the fit), against 7.4 for the older free cubic field and 24.7 for dashes that simply follow the line.
+// Refitted on 140 Pixel dashes found next to ours (a few more near the digits), then corrected twice more by measuring
+// our drawn dashes and the Pixel's with the same pill fit and fitting the difference as a smooth surface:
+// median 2.3 degrees apart (from 3.1), no overall lean left (0.2 degrees, from 1.5).
+const TURN_UV = 1.661, TURN_VV = -1.253, TURN_UU = 0.065;
+const TURN_FIX = [0.1187, 0.009, 0.0033, -0.2362, 0.0184, -0.1336];   // 1, u, v, u², uv, v² (radians)
+const quad = (c, u, v) => c[0] + c[1] * u + c[2] * v + c[3] * u * u + c[4] * u * v + c[5] * v * v;
+function dashTurn(x, y) {
+  const u = (x - C) / C, v = (y - C) / C;
+  return TURN_UU * u * u + TURN_UV * u * v + TURN_VV * v * v;
+}
+// The reference's dash sizes, measured with the same pill fits: length and width shrink together as
+// (1 - d^2)^0.16, d = distance from a point 22 px right of and 22 px above the centre, in face radii. Biggest there
+// (21.9 x 7.65 px), about 0.4 of that at the rim. On dashes left out of the fit: median 2.1 px off in length, 0.66 in
+// width. How tightly the rows bunch adds nothing once this is in, so lines mode no longer uses it.
+// The newer sizes: each a ball shape times a little of the rim's light, then a smooth correction found the same way as
+// the angle's. No shadow in it: a shadow hides part of a dash, it doesn't shrink it (and dropping the shadows fits the
+// visible dashes as well: 1.85 px off in length against 1.94 with them). So the dashes under the digits are full size,
+// 21.6 x 7.4 px like their neighbours, not the 13.9 x 5.9 the shadow made them. Measured with the same pill fit as the
+// Pixel's: 0.993 x its length and 0.994 x its width, a median 1.7 px off in length and 0.4 in width dash for dash.
+const LEN_FIX = [0.0444, 0.0107, -0.0288, 0.0629, 0.3444, -0.0182], WID_FIX = [-0.1246, -0.0558, 0.0128, 0.2175, 0.2486, 0.2162];
+function rimLight(x, y, a) {   // the light's rim fade and its angle term, without the shadows
+  const r = Math.hypot(x - C, y - C) / C;
+  return (1.066 + 0.205 * Math.cos(2 * a) + 0.164 * Math.sin(2 * a)) * Math.max(0, 1 - (r / 0.966) ** 9.468);
+}
+function dashDims(x, y, a0) {
+  const u = (x - C) / C, v = (y - C) / C, lt = Math.max(0.02, rimLight(x, y, a0));
+  const ball = (u0, v0, rho, q) => Math.max(0.01, 1 - ((u - u0) ** 2 + (v - v0) ** 2) / rho ** 2) ** q;
+  return [20.032 * ball(0.1778, -0.7372, 1.657, 0.0979) * lt ** 0.1855 * Math.exp(quad(LEN_FIX, u, v)),
+          7.862 * ball(0.3073, -1.0, 1.9615, 0.1365) * lt ** 0.3548 * Math.exp(quad(WID_FIX, u, v))];
+}
+function dashSize(x, y) {
+  const u = (x - C) / C - 0.0965, v = (y - C) / C + 0.097;
+  return Math.max(0.01, 1 - (u * u + v * v) / 1.0072) ** 0.1603;
+}
+function colK(x, y) {
+  const v = (y - C) / C, s = Math.min(0.999, Math.max(-0.999, (x - C - P.cX - P.cB1 * v - P.cB2 * v * v - P.cB3 * v ** 3) / P.cR));
+  return Math.asin(s) * P.cR / P.cS;
+}
+// Along each row the Pixel's dashes are evenly spaced around a ball (24.6 px apart in the middle, 237 px radius, so
+// they bunch up toward the left and right edges), with the columns leaning 35.6 px from top to bottom. Each row has a
+// shift, and a second shift it glides to across the middle (x 170-284, under the digits); the numbers were found by
+// trying every shift for every row and keeping the one whose dashes cover the Pixel's best, together with the spacing.
+// Overlap with the Pixel's dashes: 0.759, from 0.700 for the earlier per-half-row shifts. [shift, glide] per row (row
+// numbers as rowBases counts them).
+const ROW_SHIFT = {"-3": [-0.5, 0], "-2": [0.118, 0], "-1": [-0.22, -0.25], 0: [-0.02, 0.2], 1: [-0.46, 0.15],
+  2: [-0.475, 0.15], 3: [0.26, 0.426], 4: [0.14, 0.5], 5: [0.38, -0.35], 6: [0.14, -0.15], 7: [0.06, 0.495],
+  8: [0.22, -0.1], 9: [0.46, -0.25], 10: [0.22, -0.15], 11: [-0.46, -0.249], 12: [0.1, 0.45], 13: [-0.26, -0.4],
+  14: [-0.42, -0.5], 15: [-0.1, 0.5], 16: [-0.18, 0.5], 17: [-0.14, 0.3], 18: [-0.06, 0.1], 19: [0.42, -0.05],
+  20: [0.02, -0.4], 21: [0.332, 0], 22: [-0.05, 0]};
+function rowShift(row, i) { return ROW_SHIFT[row] ?? [(i * 0.618 % 1) * P.cStag, 0]; }
+function drawLinesMode(g, rand, cols) {
+  const bases = rowBases(), first = Math.ceil(P.WGn - 90 / P.WGd);
+  bases.forEach((b, n) => {
+    const [o0, dOff] = rowShift(first + n, n);
+    const off = x => o0 + dOff * smoothstep(170, 284, x);
+    let prevK = colK(0, lineY(b, 0)) - off(0);
+    for (let x = 1; x <= SIZE; x += 0.5) {
+      const y = lineY(b, x), k = colK(x, y) - off(x);
+      if (Math.floor(prevK - 0.5) !== Math.floor(k - 0.5)) {        // a dash centre: half-way between two gap lines
+        if (Math.hypot(x - C, y - C) < C) {
+          const rowAng = Math.atan2(lineY(b, x + 0.5) - lineY(b, x - 0.5), 1), a0 = rowAng + dashTurn(x, y);
+          const [Lp, Wp] = dashDims(x, y, a0);
+          const L = P.dash * Lp * (1 - P.jitter / 2 + P.jitter * rand());
+          pill(g, x, y, rowAng, 0, L, 1, b, rand, cols, a0 + quad(TURN_FIX, (x - C) / C, (y - C) / C), P.width * Wp);
+        }
+      }
+      prevK = k;
+    }
+  });
+}
+function drawWaves(g, rand, cols) {
+  const th = rad(P.angle), ct = Math.cos(th), st = Math.sin(th), ox = C + P.wx, oy = C + P.wy;
+  const reach = C * 1.6, K = Math.ceil(reach / P.row) + 4, J = Math.ceil(reach / P.period) + 8;
+  for (let k = -K; k <= K; k++) for (let j = -J; j <= J; j++) {
+    let v = k * P.row, u0, u1, uc;
+    for (let it = 0; it < 3; it++) { u0 = gapU(j, k, v); u1 = gapU(j + 1, k, v); uc = (u0 + u1) / 2; v = waveV(k, uc); }
+    const x = ox + uc * ct - v * st, y = oy + uc * st + v * ct;
+    if (Math.hypot(x - C, y - C) > C) continue;
+    const spacing = (waveV(k + 1, uc) - waveV(k - 1, uc)) / (2 * P.row);
+    const kk = Math.min(1.2, Math.max(0.55, spacing)) ** P.persp;
+    const L = P.dash * Math.max(0, (u1 - u0) / P.period) * kk * (1 - P.jitter / 2 + P.jitter * rand());
+    const slope = waveV(k, uc + 0.5) - waveV(k, uc - 0.5);
+    const wobble = Math.cos(2 * Math.PI * uc / P.wavelen + rad(P.phase) + k * rad(P.lean));
+    pill(g, x, y, Math.atan(slope) + th, wobble, L, kk, v, rand, cols);
+  }
+}
+
+function draw() {
+  const t0 = performance.now();
+  const cv = document.getElementById("ours"), g = cv.getContext("2d");
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#000"; g.fillRect(0, 0, cv.width, cv.height);
+  g.save(); g.beginPath(); g.arc(C * SS, C * SS, C * SS, 0, 2 * Math.PI); g.clip();
+  g.scale(SS, SS); g.lineCap = "round";
+  const cols = [hex(P.top), hex(P.bottom), hex(P.light)], rand = rng(7);
+  if (P.mode === "lines" && P.fitLight) {   // dashes as a cut-out: shapes in white on their own layer, then the field in them
+    maskCv = maskCv || Object.assign(document.createElement("canvas"), { width: cv.width, height: cv.height });
+    const m = maskCv.getContext("2d");
+    m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = "source-over"; m.clearRect(0, 0, maskCv.width, maskCv.height);
+    m.scale(SS, SS); m.lineCap = "round";
+    drawLinesMode(m, rand, cols);
+    m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = "source-in"; m.drawImage(fieldCanvas(), 0, 0);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(maskCv, 0, 0); g.scale(SS, SS);
+  } else if (P.mode === "field") drawField(g, rand, cols); else if (P.mode === "lines") drawLinesMode(g, rand, cols); else drawWaves(g, rand, cols);
+  if (hideOursEl.checked) cover(g);
+  if (digitsOnEl.checked && digitsImg) g.drawImage(digitsImg, 0, 0, SIZE, SIZE);
+  g.restore();
+  if (refImg && +mix_.value > 0) { g.globalAlpha = +mix_.value; g.drawImage(refImg, 0, 0, cv.width, cv.height); g.globalAlpha = 1; }
+  if (linesEl.checked && linesOursEl.checked) drawLines(g, SS);
+  drawRef();
+  localStorage.setItem(KEY, JSON.stringify(P));
+  status(`Drawn in ${Math.round(performance.now() - t0)} ms`);
+}
+
+// The wave lines: row n is a sine wave whose height, length, position and slope change from row to row
+// (the same formula the fit to the reference's dash centres used, in watch pixels with x and y from the centre).
+// The wave lines, as fitted to the reference: rows evenly spaced around a ball, each a sine wave plus one at half its
+// length, with every number a cubic in t (-1 at the top of the face, +1 at the bottom).
+const cubic = (k, t) => P["W" + k + "0"] + P["W" + k + "1"] * t + P["W" + k + "2"] * t * t + P["W" + k + "3"] * t ** 3;
+function rowBases() {
+  const out = [], d = rad(P.WGd);
+  for (let n = Math.ceil(P.WGn - 90 / P.WGd); n <= P.WGn + 90 / P.WGd; n++) {
+    const a = d * (n - P.WGn); if (Math.abs(a) < Math.PI / 2) out.push(C + P.WGc + P.WGR * Math.sin(a));
+  }
+  return out;
+}
+
+// A smooth correction on top of the sine rows (a cubic B-spline surface over x and the row's t, 8 by 8, in px), fitted
+// so each line keeps the direction of the pill-to-pill links it passes: without it the top rows ran 12-20 degrees too
+// steep and a line slid onto the row below within about 100 px. Refitted with each row coming out on the right one
+// row higher, which the dashes fit much better (half within 0.46 px, from 0.70).
+const CORR = [88.488, 81.284, 74.074, 66.778, 59.288, 51.638, 43.914, 36.188, 65.161, 59.552, 54.002, 48.486, 42.836, 37.168, 31.505, 25.885, 41.831, 37.886, 33.974, 30.284, 26.581, 22.834, 19.178, 15.582, 18.432, 16.380, 14.271, 12.280, 10.467, 8.639, 6.966, 5.245, -5.098, -5.237, -5.325, -5.414, -5.430, -5.472, -5.291, -5.119, -28.660, -26.824, -24.984, -23.097, -21.253, -19.377, -17.424, -15.447, -52.254, -48.450, -44.631, -40.721, -36.955, -33.224, -29.482, -25.729, -75.868, -70.084, -64.272, -58.426, -52.684, -47.064, -41.512, -35.984];
+const KN = [-1.05, -1.05, -1.05, -1.05, -0.63, -0.21, 0.21, 0.63, 1.05, 1.05, 1.05, 1.05];
+function bsb(v) {   // the 8 cubic B-spline basis values at v
+  v = Math.min(1.049, Math.max(-1.049, v));
+  let N = KN.slice(0, -1).map((k, i) => (v >= k && v < KN[i + 1]) ? 1 : 0);
+  for (let d = 1; d <= 3; d++) N = N.slice(0, -1).map((_, i) => {
+    const a = KN[i + d] - KN[i], b = KN[i + d + 1] - KN[i + 1];
+    return (a ? (v - KN[i]) / a * N[i] : 0) + (b ? (KN[i + d + 1] - v) / b * N[i + 1] : 0);
+  });
+  return N;
+}
+function corrAt(x, b) {
+  if (!corrEl.checked) return 0;
+  const bu = bsb((x - C) / C), bt = bsb((b - C) / C); let s = 0;
+  for (let i = 0; i < 8; i++) if (bu[i]) for (let j = 0; j < 8; j++) s += bu[i] * CORR[i * 8 + j] * bt[j];
+  return s;
+}
+function lineY(b, x) {
+  const t = (b - C) / C, u = x - C, ph = 2 * Math.PI * u / cubic("L", t);
+  return b + cubic("A", t) * Math.sin(ph + rad(cubic("p", t))) + cubic("B", t) * Math.sin(2 * ph + rad(cubic("r", t))) + cubic("s", t) * u + corrAt(x, b);
+}
+function drawLines(g, scale) {
+  g.save(); g.scale(scale, scale);
+  g.beginPath(); g.arc(C, C, C, 0, 2 * Math.PI); g.clip();
+  g.lineWidth = 1.1; g.strokeStyle = "rgba(60,255,160,0.9)";
+  for (const n of rowBases()) {
+    g.beginPath(); let on = false;
+    for (let x = 0; x <= SIZE; x += 2) { const y = lineY(n, x); if (on) g.lineTo(x, y); else { g.moveTo(x, y); on = true; } }
+    g.stroke();
+  }
+  g.restore();
+}
+function drawRef() {
+  const cv = document.getElementById("ref"), g = cv.getContext("2d");
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#000"; g.fillRect(0, 0, cv.width, cv.height);
+  if (refImg) { const s = Math.min(refImg.width, refImg.height);
+    g.drawImage(refImg, (refImg.width - s) / 2, (refImg.height - s) / 2, s, s, 0, 0, cv.width, cv.height); }
+  if (hideRefEl.checked) { g.save(); g.scale(cv.width / SIZE, cv.height / SIZE); cover(g); g.restore(); }
+  if (linesEl.checked) drawLines(g, SS);
+}
+
+// Where the reference's digits and circles sit, traced from the Pixel picture itself: the digits' own shapes plus
+// 4.7 px (their soft pink edge fades by 2.7 px; 2 more so none shows), and each circle 3.6 px past the outer edge of its rim, so the small dashes right next to them stay
+// visible (tools/swirl-mask.local.png, black where covered). Without that picture, rough shapes stand in. Drawn on a
+// 454 x 454 frame.
+// The Pixel's digits and both circles, cut from its picture (local file, like the picture itself): the glyphs with
+// their soft pink edge, and the circles as opaque discs with the icons that poke out of them.
+let digitsImg = null;
+{ const m = new Image(); m.onload = () => { digitsImg = m; schedule(); }; m.src = "swirl-digits.local.png"; }
+let maskImg = null;
+{ const m = new Image(); m.onload = () => { maskImg = m; schedule(); }; m.src = "swirl-mask.local.png"; }
+function cover(g) {
+  if (maskImg) { g.drawImage(maskImg, 0, 0, SIZE, SIZE); return; }
+  g.fillStyle = "#000";
+  g.beginPath(); g.roundRect(158, 72, 150, 272, 30); g.fill();
+  for (const [x, y, r] of [[85, 225, 58], [370, 225, 60]]) { g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill(); }
+}
+
+let pending = 0;
+function schedule() { if (!pending) pending = requestAnimationFrame(() => { pending = 0; draw(); }); }
+function status(t) { document.getElementById("status").textContent = t; }
+
+// ---- the reference -----------------------------------------------------------------------------------------------
+let refImg = null;
+function showRef(img) {
+  refImg = img; schedule();
+}
+const ri = new Image(); ri.onload = () => showRef(ri); ri.onerror = () => status("No reference yet: drop a picture on the right"); ri.src = "swirl-ref.local.png";
+const box = document.getElementById("refbox");
+box.addEventListener("dragover", e => { e.preventDefault(); box.classList.add("drop"); });
+box.addEventListener("dragleave", () => box.classList.remove("drop"));
+box.addEventListener("drop", e => { e.preventDefault(); box.classList.remove("drop");
+  const f = e.dataTransfer.files[0]; if (!f) return; const img = new Image(); img.onload = () => showRef(img); img.src = URL.createObjectURL(f); });
+
+const mix_ = document.getElementById("mix");
+const linesEl = document.getElementById("lines"), linesOursEl = document.getElementById("linesOurs");
+corrEl.addEventListener("change", schedule);
+linesEl.addEventListener("change", schedule); linesOursEl.addEventListener("change", schedule);
+// the black-out switches are remembered between visits
+const HIDE_KEY = "heartline-swirl-hide", hideSaved = JSON.parse(localStorage.getItem(HIDE_KEY) || "{}");
+const hideRefEl = document.getElementById("hideRef"), hideOursEl = document.getElementById("hideOurs");
+const unshadowEl = document.getElementById("unshadow"); unshadowEl.checked = !!hideSaved.unshadow; P.unshadow = unshadowEl.checked;
+const digitsOnEl = document.getElementById("digitsOn"); digitsOnEl.checked = !!hideSaved.digits;
+if (hideSaved.ref !== undefined) hideRefEl.checked = hideSaved.ref;
+if (hideSaved.ours !== undefined) hideOursEl.checked = hideSaved.ours;
+for (const el of [hideRefEl, hideOursEl, unshadowEl, digitsOnEl]) el.addEventListener("change", () => {
+  P.unshadow = unshadowEl.checked;
+  localStorage.setItem(HIDE_KEY, JSON.stringify({ ref: hideRefEl.checked, ours: hideOursEl.checked, unshadow: unshadowEl.checked,
+    digits: digitsOnEl.checked })); schedule(); });
+const fitLightEl = document.getElementById("fitLight"); P.fitLight = fitLightEl.checked;
+fitLightEl.addEventListener("change", () => { P.fitLight = fitLightEl.checked; schedule(); });
+mix_.addEventListener("input", () => { document.getElementById("o-mix").textContent = (+mix_.value).toFixed(2); schedule(); });
+document.getElementById("o-mix").textContent = "0.00";
+document.getElementById("copy").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(JSON.stringify(P)); status("Numbers copied");
+});
+document.getElementById("reset").addEventListener("click", () => { localStorage.removeItem(KEY); location.reload(); });
+schedule();
+</script>
+</body>
+</html>

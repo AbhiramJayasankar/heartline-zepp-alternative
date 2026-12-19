@@ -23,6 +23,18 @@ object WatchFaceFile {
         else -> null
     }
 
+    /**
+     * Asks which face the watch shows: Zepp's two-way read of setting 0 (`FE 00 01`). The watch answers
+     * `10 FE 00 01 01` and the face id, little-endian (Vikas Tiwari's GTR 2e notes, `GTR2eWatchFaceUtil`).
+     */
+    val CURRENT_QUERY = byteArrayOf(0xFE.toByte(), 0, 1)
+
+    /** The face id in an answer to [CURRENT_QUERY], or null when it isn't one or says the read failed. */
+    fun parseCurrent(a: ByteArray?): Long? {
+        if (a == null || a.size < 7 || a[0] != 0x10.toByte() || a[1] != 0xFE.toByte() || a[2] != 0.toByte() || a[4] != 1.toByte()) return null
+        return (5 until minOf(a.size, 9)).fold(0L) { acc, i -> acc or ((a[i].toLong() and 0xFF) shl (8 * (i - 5))) }
+    }
+
     /** The face's id (bytes 18-21). */
     fun faceId(face: ByteArray): Long = u32(face, 18)
 

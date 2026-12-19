@@ -399,7 +399,7 @@ private fun Stepper(title: String, detail: String, value: Int, range: IntRange, 
             MutedText(detail)
         }
         Spacer(Modifier.width(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, c.line, RoundedCornerShape(50))) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(50)).background(c.raised)) {
             Text("−", style = HL.type.section, color = if (value > range.first) c.ink else c.line,
                 modifier = Modifier.clickable(enabled = value > range.first, onClickLabel = "Less") { onChange((value - step).coerceAtLeast(range.first)) }.padding(horizontal = 12.dp, vertical = 2.dp))
             Text("$value " + if (unit == "times" && value == 1) "time" else unit, style = HL.type.label, color = c.ink, modifier = Modifier.widthIn(min = 54.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -624,7 +624,7 @@ private fun tags(m: CatalogModel): String = listOfNotNull(
 private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
     val c = HL.colors
     Text(label, style = HL.type.label, color = if (on) c.surface else c.ink,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) c.ink else Color.Transparent).border(1.dp, if (on) c.ink else c.line, RoundedCornerShape(50))
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) c.ink else c.raised).border(1.dp, if (on) c.ink else Color.Transparent, RoundedCornerShape(50))
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp))
 }
 

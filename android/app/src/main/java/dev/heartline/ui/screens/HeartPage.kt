@@ -1,12 +1,16 @@
 package dev.heartline.ui.screens
 
+import dev.heartline.ui.components.Pictures
+import dev.heartline.ui.components.Scene
+import dev.heartline.ui.components.SceneArtworkHero
+import dev.heartline.ui.components.rememberScenePicture
+import dev.heartline.ui.components.scenery
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -21,8 +25,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +70,8 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
     val conn by controller.connection.collectAsStateWithLifecycle()
     val hr by controller.liveHr.collectAsStateWithLifecycle()
     val checks by controller.checks.collectAsStateWithLifecycle()
+    val checkRun by controller.checkRun.collectAsStateWithLifecycle()
+    val checkRunning = checkRun?.let { it.result == null && it.error == null } == true
     val trends by controller.trends.collectAsStateWithLifecycle()
     var window by rememberSaveable { mutableLongStateOf(3600L) }
     var length by rememberSaveable { mutableStateOf(120) }
@@ -78,16 +86,31 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
 
     ScrollPage {
         // ---- Live ----
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp, bottom = 18.dp)) {
-            Text("Heart", style = HL.type.title, color = c.ink)
-            Gap(6)
+        val dayHr = remember(day) { day?.hr.orEmpty().map { it.t.toLong() to it.v.toFloat() } }
+        val heroPicture = rememberScenePicture(Pictures.heart(hr.bpm.takeIf { hr.streaming } ?: dayHr.lastOrNull()?.second?.toInt()))
+        if (heroPicture != null) {
+            SceneArtworkHero(heroPicture, testTag = "heart-hero-art")
+        }
+        val headerModifier = if (heroPicture != null) {
+            Modifier.fillMaxWidth().padding(horizontal = Gutter).padding(top = 14.dp, bottom = 18.dp)
+        } else {
+            Modifier.fillMaxWidth().scenery(Scene.PULSE, bpm = hr.bpm.takeIf { hr.streaming }, hr = dayHr).heroFallbackTopPadding().padding(horizontal = Gutter).padding(bottom = 18.dp)
+        }
+        Column(headerModifier) {
+            Text("Heart", style = HL.type.title.copy(fontSize = 42.sp, lineHeight = 44.sp), color = c.ink, modifier = Modifier.semantics { heading() }.testTag("heart-hero-heading"))
+            Gap(12)
+            // The day switch sits under the title, as on Sleep and Activity; it picks the day for "Through the day" below.
+            DateStepper(if (date == today) "Today" else if (date == today.minusDays(1)) "Yesterday" else date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)),
+                date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)), onPrev = { epochDay-- }, onNext = { epochDay++ }, nextEnabled = date < today)
+            Gap(14)
             val todayDay by remember { controller.healthDay(LocalDate.now()) }.collectAsState(initial = null)
             val synced = todayDay?.hr?.lastOrNull()
             val shown = hr.bpm ?: synced?.v?.roundToInt()
             Row(Modifier.semantics(mergeDescendants = true) { contentDescription = shown?.let { "Heart rate $it beats per minute" + if (hr.streaming) ", live" else "" } ?: "No heart rate reading" },
                 verticalAlignment = Alignment.Bottom) {
-                Text(shown?.toString() ?: "–", style = HL.type.hero.copy(fontSize = 96.sp, lineHeight = 90.sp), color = if (hr.streaming) c.ink else c.inkSoft)
-                Text(" bpm", style = HL.type.section, color = c.pulse, modifier = Modifier.padding(bottom = 12.dp))
+                // The number and its unit share one baseline, the number in full ink as on the other tabs.
+                Text(shown?.toString() ?: "–", style = HL.type.hero.copy(fontSize = 96.sp, lineHeight = 90.sp), color = c.ink, modifier = Modifier.alignByBaseline())
+                Text(" bpm", style = HL.type.section, color = c.pulse, modifier = Modifier.alignByBaseline())
             }
             MutedText(when {
                 !connected -> "Connect to the watch to see your heart rate."
@@ -118,8 +141,6 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
         Column(Modifier.padding(horizontal = Gutter)) {
             // ---- The day ----
             Heading("Through the day")
-            DateStepper(if (date == today) "Today" else if (date == today.minusDays(1)) "Yesterday" else date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)),
-                date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)), onPrev = { epochDay-- }, onNext = { epochDay++ }, nextEnabled = date < today)
             Gap(14)
             day?.let { HeartDay(it, nav) } ?: MutedText("Loading…")
             DayHrvCard(controller, date)
@@ -179,8 +200,22 @@ fun HeartScreen(controller: HeartlineController, nav: Navigator) {
                 Gap(4)
                 ForFriendToggle("check", forFriend) { forFriend = it }
                 Gap(8)
-                PillButton(if (forFriend) "Start a friend's heart check" else "Start heart check",
-                    { controller.startCheck(length, forFriend); forFriend = false; nav.push(Route.CheckRun) }, Modifier.fillMaxWidth(), enabled = connected)
+                PillButton(
+                    when {
+                        checkRunning -> "Heart check running, open"
+                        forFriend -> "Start a friend's heart check"
+                        else -> "Start heart check"
+                    },
+                    {
+                        if (!checkRunning) {
+                            controller.startCheck(length, forFriend)
+                            forFriend = false
+                        }
+                        nav.push(Route.CheckRun)
+                    },
+                    Modifier.fillMaxWidth(),
+                    enabled = connected || checkRunning,
+                )
                 if (!connected) { Gap(6); MutedText("Connect to the watch first.") }
             }
             Gap(8)

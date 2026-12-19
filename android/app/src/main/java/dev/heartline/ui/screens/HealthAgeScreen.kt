@@ -217,7 +217,7 @@ fun HealthAgeCard(controller: HeartlineController, nav: Navigator) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("−${"%.1f".format(l.gain)}", style = HL.type.stat.copy(fontSize = 20.sp, lineHeight = 22.sp), color = c.ok)
                 Spacer(Modifier.width(10.dp))
-                Text("years if you ${l.targetText}", style = HL.type.small.copy(fontSize = 14.sp, lineHeight = 19.sp), color = c.ink, modifier = Modifier.weight(1f))
+                Text("years if you ${l.targetText}", style = HL.type.bodySmall, color = c.ink, modifier = Modifier.weight(1f))
                 Text("›", style = HL.type.bodyStrong, color = c.inkSoft)
             }
         } ?: Gap(14)
@@ -318,8 +318,8 @@ private fun SystemRow(s: SystemAge) {
         Gap(8)
         CentreBar(s.years / s.cap, yearsColor(s.years, c).takeIf { abs(s.years) >= 0.5 } ?: c.inkSoft)
         Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-            Text("younger", style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft, modifier = Modifier.weight(1f))
-            Text("older", style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft)
+            Text("younger", style = HL.type.micro, color = c.inkSoft, modifier = Modifier.weight(1f))
+            Text("older", style = HL.type.micro, color = c.inkSoft)
         }
         Gap(6)
         s.factors.forEach { f -> FactorLine(f) }
@@ -348,8 +348,8 @@ private fun FactorLine(f: AgeFactor) {
         "rhr", "dip", "sri" -> v.roundToInt().toString(); else -> "%.1f".format(v) } } ?: "–"
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text("${f.name}  $value ${f.unit}", style = HL.type.small.copy(fontSize = 14.sp, lineHeight = 19.sp), color = c.ink)
-            Text(f.note, style = HL.type.small.copy(fontSize = 12.sp, lineHeight = 16.sp), color = c.inkSoft)
+            Text("${f.name}  $value ${f.unit}", style = HL.type.bodySmall, color = c.ink)
+            Text(f.note, style = HL.type.caption, color = c.inkSoft)
         }
         Text(signed(f.years), style = HL.type.label, color = yearsColor(f.years, c), modifier = Modifier.padding(start = 8.dp))
     }
@@ -366,7 +366,7 @@ private fun LeverRow(l: AgeFactor, first: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(if (first) 92.dp else 78.dp)) {
             Text("−${"%.1f".format(l.gain)}", style = HL.type.stat.copy(fontSize = if (first) 34.sp else 26.sp, lineHeight = if (first) 34.sp else 28.sp), color = c.ok)
-            Text("years", style = HL.type.small.copy(fontSize = 11.sp), color = c.inkSoft)
+            Text("years", style = HL.type.micro, color = c.inkSoft)
         }
         Column(Modifier.weight(1f)) {
             Text(l.targetText?.replaceFirstChar { it.uppercase() } ?: l.name, style = HL.type.bodyStrong, color = c.ink)

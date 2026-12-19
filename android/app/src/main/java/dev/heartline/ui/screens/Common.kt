@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import dev.heartline.ui.Icons
+import dev.heartline.ui.components.Scene
+import dev.heartline.ui.components.scenery
+import androidx.compose.foundation.layout.widthIn
 import dev.heartline.ui.theme.HL
 import java.time.Instant
 import java.time.LocalDate
@@ -59,6 +62,10 @@ val Gutter = 20.dp
 val LocalTabScroll = androidx.compose.runtime.staticCompositionLocalOf<ScrollState?> { null }
 /** True while a banner (a heart check, a capture, find phone) sits under the status bar, so screens don't leave room for it again. */
 val LocalStatusBarCovered = androidx.compose.runtime.compositionLocalOf { false }
+/** Measured height of the pinned top floating banner overlay (including status bar inset), or 0.dp when none is shown. */
+val LocalFloatingBannerHeight = androidx.compose.runtime.compositionLocalOf { 0.dp }
+/** Bottom space reserved for the floating tab capsule on main tabs, so scrollable content clears it. */
+val LocalBottomBarPadding = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 /** Pull down to refresh on the tabs: whether a refresh is running, and what pulling starts. */
 class PageRefresh(val refreshing: Boolean, val onRefresh: () -> Unit)
@@ -86,10 +93,17 @@ fun ScrollPage(state: ScrollState = LocalTabScroll.current ?: rememberScrollStat
     val scrolled by remember(state) { derivedStateOf { state.value > 0 } }
     val alpha by animateFloatAsState(if (scrolled) 0.96f else 0f, label = "scrim")
     val refresh = LocalPageRefresh.current
+    val bottomPad = LocalBottomBarPadding.current
+    val body: @Composable ColumnScope.() -> Unit = {
+        content()
+        if (bottomPad > 0.dp) Spacer(Modifier.height(bottomPad + 12.dp))
+    }
     Box(Modifier.fillMaxSize()) {
-        if (refresh == null) Column(Modifier.fillMaxSize().verticalScroll(state), content = content)
-        else androidx.compose.material3.pulltorefresh.PullToRefreshBox(refresh.refreshing, refresh.onRefresh, Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().verticalScroll(state), content = content)
+        androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.components.LocalPageScroll provides state) {
+            if (refresh == null) Column(Modifier.fillMaxSize().verticalScroll(state), content = body)
+            else androidx.compose.material3.pulltorefresh.PullToRefreshBox(refresh.refreshing, refresh.onRefresh, Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().verticalScroll(state), content = body)
+            }
         }
         if (!LocalStatusBarCovered.current) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(HL.colors.paper.copy(alpha = alpha)))
     }
@@ -111,7 +125,12 @@ fun Screen(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ScrollPage(scroll ?: LocalTabScroll.current ?: rememberScrollState()) {
+        val accent = tint ?: dev.heartline.ui.components.LocalPageAccent.current ?: HL.colors.pulse
+        // The page's top block, status bar included, over a soft glow in the page's colour.
+        Column(Modifier.fillMaxWidth().scenery(Scene.GLOW, accent)) {
         if (!LocalStatusBarCovered.current) Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+        // Room for the page's glow to show above the title.
+        Spacer(Modifier.height(dev.heartline.ui.components.SkyRoom / 2))
         if (title != null || onBack != null) {
             Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 6.dp else Gutter, end = Gutter, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) {
@@ -121,22 +140,25 @@ fun Screen(
                 else Spacer(Modifier.weight(1f))
                 trailing?.invoke()
             }
-            if (icon != null) {
-                val c = HL.colors; val t = tint ?: c.pulse
-                val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+            // Every inner page states what it's for the same way: on a plain panel, with the page's badge where it has one.
+            if (subtitle != null || icon != null) {
+                val c = HL.colors; val t = accent
+                val shape = androidx.compose.foundation.shape.RoundedCornerShape(dev.heartline.ui.theme.Radius.card)
                 Row(Modifier.padding(horizontal = Gutter, vertical = 10.dp).fillMaxWidth().clip(shape)
-                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(t.copy(alpha = 0.16f), c.surface)))
-                    .border(1.dp, c.line, shape).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(t.copy(alpha = 0.20f)), contentAlignment = Alignment.Center) {
-                        Icon(icon, null, tint = t, modifier = Modifier.size(26.dp))
+                    .background(c.surface)
+                    .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (icon != null) {
+                        Box(Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(t.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                            Icon(icon, null, tint = t, modifier = Modifier.size(22.dp))
+                        }
+                        if (subtitle != null) Spacer(Modifier.width(14.dp))
                     }
-                    if (subtitle != null) {
-                        Spacer(Modifier.width(14.dp))
-                        Text(subtitle, style = HL.type.small.copy(fontSize = 14.sp, lineHeight = 20.sp), color = c.ink, modifier = Modifier.weight(1f))
-                    }
+                    if (subtitle != null) Text(subtitle, style = HL.type.bodySmall, color = c.ink, modifier = Modifier.weight(1f).widthIn(max = 560.dp))
                 }
-            } else if (subtitle != null) Text(subtitle, style = HL.type.small, color = HL.colors.inkSoft, modifier = Modifier.padding(horizontal = Gutter, vertical = 4.dp))
-            Spacer(Modifier.height(12.dp))
+            }
+            Spacer(Modifier.height(18.dp))
+        }
         }
         Column(Modifier.padding(contentPadding), verticalArrangement = Arrangement.spacedBy(0.dp), content = content)
         Spacer(Modifier.height(32.dp))
@@ -163,11 +185,26 @@ fun NavRow(title: String, detail: String? = null, onClick: () -> Unit) {
 /** Rows grouped on one rounded card; the last row's divider is tucked away under the card's edge. */
 @Composable
 fun NavGroup(content: @Composable ColumnScope.() -> Unit) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(dev.heartline.ui.theme.Radius.card)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape).background(HL.colors.surface)
-        .border(1.dp, HL.colors.line, shape).padding(horizontal = 16.dp)
+        .padding(horizontal = 16.dp)
         .layout { m, c -> val p = m.measure(c); layout(p.width, (p.height - 1.dp.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) } }
         .clipToBounds(), content = content)
+}
+
+/**
+ * Top padding for a tab's fallback (drawn) hero header when no rendered picture is shown: reserves [extraTop] below the
+ * status bar, or clears [LocalFloatingBannerHeight] without double-insetting the status bar.
+ */
+@Composable
+fun Modifier.heroFallbackTopPadding(extraTop: androidx.compose.ui.unit.Dp = 22.dp + dev.heartline.ui.components.SkyRoom): Modifier {
+    val covered = LocalStatusBarCovered.current
+    val overlayHeight = LocalFloatingBannerHeight.current
+    if (overlayHeight > 0.dp) {
+        val statusTop = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
+        return this.padding(top = maxOf(statusTop + extraTop, overlayHeight + 16.dp))
+    }
+    return (if (covered) this else this.statusBarsPadding()).padding(top = extraTop)
 }
 
 @Composable

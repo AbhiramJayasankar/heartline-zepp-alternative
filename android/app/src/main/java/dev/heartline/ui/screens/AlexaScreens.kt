@@ -22,7 +22,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -340,7 +339,7 @@ private fun ToolsPage(controller: HeartlineController, nav: Navigator) {
                     Spacer(Modifier.width(12.dp))
                     Switch(s.enabled(t.name), { on -> controller.updateAlexaSettings { it.copy(disabledTools = if (on) it.disabledTools - t.name else it.disabledTools + t.name) } },
                         modifier = Modifier.semantics { contentDescription = "Let Alexa use ${t.name}" },
-                        colors = SwitchDefaults.colors(checkedTrackColor = c.ok, checkedThumbColor = c.surface, uncheckedTrackColor = c.gridMajor, uncheckedThumbColor = c.surface, uncheckedBorderColor = c.gridMajor))
+                        colors = dev.heartline.ui.components.switchColors())
                 }
                 HorizontalDivider(color = c.line)
             }

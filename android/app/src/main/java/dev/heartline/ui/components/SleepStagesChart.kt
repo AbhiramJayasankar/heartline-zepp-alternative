@@ -370,11 +370,10 @@ fun SleepStagesChart(minutes: List<MinuteUi>, start: Long, end: Long, modifier: 
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (everyMinute) "Every minute as the watch scored it." else "Smoothed into episodes, as a watch shows them; the totals count every minute.",
-                style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft, modifier = Modifier.weight(1f))
+                style = HL.type.caption, color = c.inkSoft, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
             Text(if (everyMinute) "Smooth" else "Every minute", style = HL.type.label, color = c.ink,
                 modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                    .border(1.dp, c.line, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                     .clickable(role = androidx.compose.ui.semantics.Role.Button) { everyMinute = !everyMinute }
                     .padding(horizontal = 12.dp, vertical = 7.dp))
         }

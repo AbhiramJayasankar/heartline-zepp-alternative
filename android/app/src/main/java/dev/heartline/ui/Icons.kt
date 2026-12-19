@@ -61,6 +61,22 @@ object Icons {
         moveTo(12f, 9f); lineTo(12f, 12f); lineTo(14f, 13f)
     }
 
+    /** Watch connected: the round watch outline with a small check mark inside the face. */
+    val watchConnected = icon("watch_connected") {
+        moveTo(12f, 6f); arcTo(6f, 6f, 0f, true, true, 11.99f, 6f)
+        moveTo(9f, 6.8f); lineTo(9.6f, 3f); lineTo(14.4f, 3f); lineTo(15f, 6.8f)
+        moveTo(9f, 17.2f); lineTo(9.6f, 21f); lineTo(14.4f, 21f); lineTo(15f, 17.2f)
+        moveTo(9.3f, 12.2f); lineTo(11.1f, 14f); lineTo(14.8f, 10.2f)
+    }
+
+    /** Watch disconnected: the round watch outline crossed by a diagonal slash. */
+    val watchDisconnected = icon("watch_disconnected") {
+        moveTo(12f, 6f); arcTo(6f, 6f, 0f, true, true, 11.99f, 6f)
+        moveTo(9f, 6.8f); lineTo(9.6f, 3f); lineTo(14.4f, 3f); lineTo(15f, 6.8f)
+        moveTo(9f, 17.2f); lineTo(9.6f, 21f); lineTo(14.4f, 21f); lineTo(15f, 17.2f)
+        moveTo(5.5f, 18.5f); lineTo(18.5f, 5.5f)
+    }
+
     // ---- Watch hub ----
     val bell = icon("bell") {
         moveTo(6f, 16f); lineTo(6f, 11f); arcTo(6f, 6f, 0f, false, true, 18f, 11f); lineTo(18f, 16f); lineTo(20f, 18f); lineTo(4f, 18f); close()

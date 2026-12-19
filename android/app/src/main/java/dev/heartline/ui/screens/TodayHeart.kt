@@ -120,7 +120,14 @@ fun CheckRunScreen(controller: HeartlineController, nav: Navigator) {
         MutedText("The light reflected from your wrist, filtered so each heartbeat is one upward wave. Smooth, even waves mean a clean reading.")
         r?.error?.let { Gap(12); Text(it, style = HL.type.body, color = c.pulse) }
         Gap(14)
-        PillButton("Cancel", { controller.cancelCheck(); nav.pop() }, Modifier.fillMaxWidth(), style = ButtonStyle.QUIET)
+        if (r != null && r.result == null && r.error == null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton("Hide", { nav.pop() }, Modifier.weight(1f), style = ButtonStyle.QUIET)
+                PillButton("Cancel", { controller.cancelCheck(); nav.pop() }, Modifier.weight(1f), style = ButtonStyle.QUIET)
+            }
+        } else {
+            PillButton("Cancel", { controller.cancelCheck(); nav.pop() }, Modifier.fillMaxWidth(), style = ButtonStyle.QUIET)
+        }
         Gap(22)
         Text("What's happening", style = HL.type.bodyStrong, color = c.ink)
         Gap(4)

@@ -189,7 +189,7 @@ private fun MotionLane(live: LiveCheck, from: Double, to: Double, modifier: Modi
 @Composable
 private fun Legend() {
     val c = HL.colors
-    val style = HL.type.small.copy(fontSize = 12.sp)
+    val style = HL.type.caption
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Dot(c.pulse, 7.dp); Text("beat used", style = style, color = c.inkSoft)
         Spacer(Modifier.width(6.dp))

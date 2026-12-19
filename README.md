@@ -115,7 +115,10 @@ microphone, and answers on the watch's own Alexa screens: text, cards, tables, a
   that would win the most years back, and keeps one value a week. Each measure's published all-cause risk becomes
   years (risk doubles about every 8 years of age); research and sources in `research/health-age.md`.
 - **Naps** are kept apart from nights' hours and sleep score, but count in the day's sleep total. Each one is shown on
-  the Sleep page with its stages and heart rate, appears on Today, and recharges body battery. The night is
+  the Sleep page with its stages and heart rate, appears on Today, and recharges body battery. They also count in the
+  two-week averages, the days that reached 7 hours, a 7-day sleep balance (hours over or short of 7 a day) and a
+  per-day bar chart with naps stacked on the night. A nap over an hour, or ending within 4 hours of your usual
+  bedtime, gets a note that it can push the night back. The night is
   the sleep that falls in your usual sleeping hours (learnt from your own last weeks), so a long evening nap before a
   short, broken night is still a nap.
 - **Automatic HRV**: samples overnight while you sleep and during still moments in the day. A check that is recording

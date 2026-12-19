@@ -1,6 +1,7 @@
 package dev.heartline.ui.screens
 
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.semantics
 import android.content.Intent
@@ -33,7 +34,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +69,7 @@ import dev.heartline.ui.components.MutedText
 import dev.heartline.ui.components.Panel
 import dev.heartline.ui.components.PillButton
 import dev.heartline.ui.components.SectionTitle
+import dev.heartline.ui.components.DaySky
 import dev.heartline.ui.components.Segmented
 import dev.heartline.ui.components.SignalCanvas
 import dev.heartline.ui.components.SkyPlot
@@ -125,7 +127,7 @@ fun SensorsScreen(controller: HeartlineController, nav: Navigator) {
             names.forEach { (sensor, label) ->
                 val on = sensor in s.selected
                 Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(if (on) c.ink else c.surface).border(1.dp, if (on) c.ink else c.line, RoundedCornerShape(50))
+                    Modifier.clip(RoundedCornerShape(50)).background(if (on) c.ink else c.surface).border(1.dp, if (on) c.ink else Color.Transparent, RoundedCornerShape(50))
                         .clickable { controller.setRawSensors(if (on) s.selected - sensor else s.selected + sensor, s.streaming) }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) { Text(label, style = HL.type.label, color = if (on) c.paper else c.inkSoft) }
@@ -143,7 +145,7 @@ fun SensorsScreen(controller: HeartlineController, nav: Navigator) {
         Gap(18)
 
         if (Sensor.PPG in s.selected) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface).border(1.dp, c.line, RoundedCornerShape(18.dp)).padding(12.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("Optical pulse", style = HL.type.label, color = c.inkSoft, modifier = Modifier.weight(1f))
                     Text(s.ppgBpm?.let { "$it bpm" } ?: "–", style = HL.type.stat.copy(fontSize = 20.sp), color = c.pulse)
@@ -302,7 +304,7 @@ private fun MaxTrackingCard(settings: List<WatchSettingUi>, connected: Boolean, 
     val on = MAX_TRACKING.count { (k, v) -> isMax(k, v) }
     val all = on == MAX_TRACKING.size
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape).background(c.surface).border(1.dp, if (all) c.ok.copy(alpha = 0.6f) else c.line, shape).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape).background(c.surface).border(1.dp, if (all) c.ok.copy(alpha = 0.6f) else Color.Transparent, shape).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Maximum tracking", style = HL.type.bodyStrong, color = c.ink)
@@ -339,7 +341,7 @@ private fun SettingRow(s: WatchSettingUi, enabled: Boolean, onChange: (Any) -> U
         when (s.type) {
             "bool" -> Switch(
                 checked = s.value == true, onCheckedChange = null, enabled = enabled,
-                colors = SwitchDefaults.colors(checkedTrackColor = c.ok, checkedThumbColor = c.surface, uncheckedTrackColor = c.gridMajor, uncheckedThumbColor = c.surface, uncheckedBorderColor = c.gridMajor),
+                colors = dev.heartline.ui.components.switchColors(),
             )
             "enum" -> {
                 var open by remember { mutableStateOf(false) }
@@ -515,8 +517,52 @@ fun PreferencesScreen(controller: HeartlineController, nav: Navigator) {
         Text("Units", style = HL.type.label, color = HL.colors.inkSoft)
         Gap(6)
         Segmented(listOf(true to "Metric", false to "Imperial"), prefs.metric, controller::setMetric)
-        Gap(28)
+        Gap(24)
+        TodayLookOptions()
+        Gap(24)
         MutedText("Heartline ${androidx.compose.ui.platform.LocalContext.current.let { it.packageManager.getPackageInfo(it.packageName, 0).versionName }}. Talks to the watch directly over Bluetooth; no account, no cloud.")
+    }
+}
+
+/** How the backgrounds look: Today's sky, the drawing style for every page, and whether readiness shows on the dial. Kept on the phone, apart from the watch settings. */
+@Composable
+internal fun TodayLookOptions() {
+    val context = LocalContext.current
+    val look = dev.heartline.ui.components.rememberTodayLook()
+    Text("Today's sky", style = HL.type.label, color = HL.colors.inkSoft)
+    Gap(6)
+    Segmented(
+        listOf(DaySky.SEA to "Sea", DaySky.LINES to "Lines", DaySky.HORIZON to "Hills", DaySky.RADIANT to "Sun rays", DaySky.CLOUDS to "Clouds", DaySky.CLASSIC to "Plain"),
+        look.sky,
+        { look.setSky(context, it) },
+        Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+    )
+    Gap(18)
+    Text("Heart's scene", style = HL.type.label, color = HL.colors.inkSoft)
+    Gap(6)
+    Segmented(
+        listOf(dev.heartline.ui.components.HeartScene.RIDGES to "Your day", dev.heartline.ui.components.HeartScene.LINES to "Lines"),
+        look.heart,
+        { look.setHeart(context, it) },
+    )
+    Gap(18)
+    Text("Background style", style = HL.type.label, color = HL.colors.inkSoft)
+    Gap(6)
+    Segmented(
+        listOf(dev.heartline.ui.components.SceneStyle.SMOOTH to "Smooth", dev.heartline.ui.components.SceneStyle.DITHER to "Dithered", dev.heartline.ui.components.SceneStyle.ASCII to "ASCII"),
+        look.style,
+        { look.setStyle(context, it) },
+    )
+    Gap(8)
+    val dial = look.dial
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        .toggleable(dial, role = androidx.compose.ui.semantics.Role.Switch) { look.setDial(context, it) }
+        .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Readiness dial", style = HL.type.body, color = HL.colors.ink)
+            Text("Show the score on a dial; off shows the plain number.", style = HL.type.caption, color = HL.colors.inkSoft)
+        }
+        Switch(checked = dial, onCheckedChange = null, colors = dev.heartline.ui.components.switchColors())
     }
 }
 

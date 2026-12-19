@@ -36,7 +36,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -87,7 +86,7 @@ fun ToggleRow(title: String, detail: String?, checked: Boolean, enabled: Boolean
         Spacer(Modifier.width(12.dp))
         Switch(
             checked, null, enabled = enabled,
-            colors = SwitchDefaults.colors(checkedTrackColor = c.ok, checkedThumbColor = c.surface, uncheckedTrackColor = c.gridMajor, uncheckedThumbColor = c.surface, uncheckedBorderColor = c.gridMajor),
+            colors = dev.heartline.ui.components.switchColors(),
         )
     }
 }
@@ -319,7 +318,7 @@ fun AlarmsScreen(controller: HeartlineController, nav: Navigator) {
                 Switch(
                     a.enabled, { controller.saveAlarm(a.copy(enabled = it)) },
                     modifier = Modifier.semantics { contentDescription = "Alarm at %02d:%02d".format(a.hour, a.minute) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = c.ok, checkedThumbColor = c.surface, uncheckedTrackColor = c.gridMajor, uncheckedThumbColor = c.surface, uncheckedBorderColor = c.gridMajor),
+                    colors = dev.heartline.ui.components.switchColors(),
                 )
             }
             HorizontalDivider(color = c.line)
@@ -354,7 +353,7 @@ private fun AlarmEditor(alarm: AlarmUi, isNew: Boolean, onDismiss: () -> Unit, o
                     week.forEach { d ->
                         val on = d in days
                         Box(
-                            Modifier.size(36.dp).clip(CircleShape).background(if (on) c.ink else Color.Transparent).border(1.dp, if (on) c.ink else c.line, CircleShape)
+                            Modifier.size(36.dp).clip(CircleShape).background(if (on) c.ink else c.raised).border(1.dp, if (on) c.ink else Color.Transparent, CircleShape)
                                 .clickable { days = if (on) days - d else days + d },
                             contentAlignment = Alignment.Center,
                         ) { Text(d.getDisplayName(TextStyle.NARROW, locale), style = HL.type.label, color = if (on) c.paper else c.inkSoft) }
@@ -485,7 +484,7 @@ fun HealthConnectScreen(controller: HeartlineController, nav: Navigator) {
             Gap(8)
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Heart rate", "Resting heart rate", "HRV", "Steps", "Distance", "Calories", "Sleep stages", "SpO2", "Breathing rate", "Skin temperature", "Workouts").forEach { t ->
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(HL.colors.raised).padding(horizontal = 10.dp, vertical = 5.dp)) { Text(t, style = HL.type.small.copy(fontSize = 12.sp), color = HL.colors.ink) }
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(HL.colors.raised).padding(horizontal = 10.dp, vertical = 5.dp)) { Text(t, style = HL.type.caption, color = HL.colors.ink) }
                 }
             }
             hc.lastExport?.let { Gap(10); MutedText("Last written ${agoOf(it)}" + (hc.lastResult?.let { r -> ": $r" } ?: "")) }

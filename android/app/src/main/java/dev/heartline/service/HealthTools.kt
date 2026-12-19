@@ -153,6 +153,11 @@ class HealthTools(
         if (naps.isNotEmpty()) {
             lines += naps
             lines += "Asleep including naps on ${label(d)}: ${hm(asleep + day.naps.sumOf { it.asleepMin })} (naps are not part of the night's hours or sleep score)"
+            day.naps.forEach { p -> dev.heartline.app.SleepTotals.napNote(p, controller.trends.value?.nights?.takeLast(14)?.let { dev.heartline.app.SleepTotals.usualBedtime(it) })?.let { lines += "About the nap at ${at(p.start)}: $it" } }
+        }
+        if (d == today()) controller.trends.value?.nights?.let { dev.heartline.app.SleepTotals.balance(it) }?.let { b ->
+            lines += "Sleep balance over the last ${b.days} days with sleep recorded, naps included: ${if (b.minutes < 0) "-" else "+"}${hm(kotlin.math.abs(b.minutes))} against 7 hours a day" +
+                (if (b.napMin > 0) " (naps made up ${hm(b.napMin)})" else "")
         }
         return lines.joinToString("\n")
     }

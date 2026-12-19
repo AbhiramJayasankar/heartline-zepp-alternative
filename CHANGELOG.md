@@ -2,6 +2,121 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.25.0 (2026-12-19)
+
+### Added
+
+- **Each tab's header is a 3D scene drawn from your day.** The pictures were rendered in Blender and ship with the app, so nothing is drawn live and they cost no battery.
+  - **Today:** a sea that is calm when your readiness is 75 or more, choppier from 55 to 74, and rough below 55. It changes six times a day: late night, sunrise, morning, afternoon, sunset and early night.
+  - **Heart:** crimson mountain ranges, gentle under 70 bpm, steeper from 70 to 90 and rugged above 90.
+  - **Activity:** a path up a green hill. It is just starting below 35% of your step goal, halfway up from 35%, and reaches a cairn on the summit when you hit the goal.
+  - **Sleep:** a moonlit mountain lake. Below a score of 60 it is clouded and rippled, from 60 to 79 the moon is out, and from 80 the water is still under a clear, starry sky.
+  - **Watch:** a dark, softly lit fabric behind the watch.
+  - In **Look and units**, "Heart's scene" switches Heart back to the line drawing, and Today's sky offers Sea alongside the older styles.
+- **Live checks and captures float as a pill at the top of the page.** An HRV check shows "HRV Check running" with its progress ring. A workout shows "Capturing a Run", "Capturing a Walk" or "Capturing a Gym Session" with the time, your heart rate and a Stop button that ends and analyses it, as the workout page does. The page no longer shifts down to make room.
+
+### Changed
+
+- **The tab bar floats over the page** as a rounded capsule, and pages scroll behind it.
+- **Cards, panels and bars are flat again.** The gradients, glows and borders are gone. The Sleep, Strain and Battery bars on Today are plain solid bars.
+
+### Fixed
+
+- **The Watch page's lines run right up to the watch.** They were cut away round it, leaving a dark gap by the lugs and strap. Now they pass behind the watch picture and show faintly through the strap where it fades out.
+- **Sleep's title sits where the other tabs' do.** The line under it ("The night that ended on the morning you pick") is gone, so the day switch no longer moves down when you switch from Activity or Heart.
+
+## 0.24.1 (2026-12-15)
+
+### Fixed
+
+- **The Watch page's lines stay behind the watch.** They showed through the strap where it fades out and round the case's edge. They're grey now too, so the only colour is the little the watch face lets onto the page.
+
+## 0.24.0 (2026-12-15)
+
+### Changed
+
+- **A simpler Watch background.** A few calm waves now pass behind the watch picture and fade out around it, in place of the lines that bent round it. They stop below the watch, so the rest of the page stays plain.
+
+## 0.23.0 (2026-12-15)
+
+### Changed
+
+- **The backgrounds hold still.** Every page's scene is a still picture now, drawn once, so nothing redraws while you scroll.
+- **New line scenes on Today, Heart and Watch**, in the style of Sleep and Activity. On Today the lines across the sky curl into rings round the sun, on Heart a heartbeat runs through the lines, a little further along on each one, and on Watch the lines flow round the watch like a stream round a stone. Sleep and Activity keep theirs.
+
+## 0.22.0 (2026-12-15)
+
+### Changed
+
+- **Back to the 0.19.0 line backgrounds on Today, Sleep, Heart and Watch**, in Activity's style. The light scenes of 0.20.0 and 0.21.0 made scrolling lag, so they're gone, along with the extra room at the top of the tabs and the Glow sky.
+- **The backgrounds redraw at about 20 frames a second instead of 30.** They move slowly, so it looks the same and leaves more for scrolling.
+
+## 0.21.0 (2026-12-15)
+
+### Changed
+
+- **Today, Sleep, Heart and Watch open on a bolder hero scene.** The scene is brighter, its star larger, and the tabs leave more room above their first line so it shows in full.
+- **Each tab's scene carries on down the page.** A river of light in the tab's colours starts beside the hero and winds down the page behind the cards, with soft glows in the margins and a star on it now and then. It stays in the margins, crosses the page quickly and dims behind the text. On Today it comes with the Glow sky. Activity is unchanged apart from the extra room at the top.
+
+## 0.20.0 (2026-12-14)
+
+### Changed
+
+- **Today, Sleep, Heart and Watch open on light in space, with a soft film grain.** Today looks over a planet's rim at sunrise, with a star where the sun comes up, warm by day and violet by night. Sleep has wide bands of light drifting under a star, Heart two arcs of light that meet in a star that flares on each beat, and Watch a halo round the watch with a star travelling slowly round it. Layouts are unchanged, and every scene fades before the numbers. Activity keeps its map.
+- **Today's sky starts on Glow.** Lines, Hills, Sun rays, Clouds and Plain are still in Look and units.
+
+## 0.19.0 (2026-12-14)
+
+### Changed
+
+- **Today, Sleep, Heart and Watch have new backgrounds in Activity's style:** fine lines that fade out down the page and move slowly. Today has rings of the sun's warmth that shift colour through the day, Sleep has slow waves under the moon, Heart has a heart drawn in rings that swells a little on each beat, and Watch has rings round the watch that turn very slowly. Every page keeps its layout, and the lines fade before the numbers.
+- **Today's sky starts on Lines.** Hills, Sun rays, Clouds and Plain are still in Look and units.
+
+## 0.18.4 (2026-12-14)
+
+### Changed
+
+- **Heart opens on a new scene.** A warm glow at the upper right, where Today has its sun and Sleep its moon, swells on every beat and sends out soft rings at your heart rate. It stays above the title, so nothing runs through the day switch or the number any more.
+- **Heart's big number is in full colour** and sits on one line with its "bpm".
+
+## 0.18.3 (2026-12-14)
+
+### Changed
+
+- **Backgrounds are smooth again by default.** The dithered and ASCII styles are still in Look and units, and the choice starts over at smooth.
+- **Every page shows more of its scene.** The content starts further down, so the sky, night, trace or map has more room at the top.
+- **Heart's day switch sits under the title**, as on Sleep and Activity. It picks the day for Through the day.
+
+## 0.18.2 (2026-12-14)
+
+### Changed
+
+- **The always-on complication colour follows the face.** The row of complication names is gone: tap a complication on the face and the spectrum colours that one.
+
+## 0.18.1 (2026-12-14)
+
+### Added
+
+- **Each always-on complication can have its own colour.** On a face's Always-on tab, with "Each its own" chosen, tap a complication on the face or in the row of names and pick its colour on the spectrum, or match it to the time. Colouring one gives the always-on screen its own complications, so the face keeps its colours.
+
+## 0.18.0 (2026-12-14)
+
+### Changed
+
+- **Today opens on a landscape.** Rolling hills in four layers under the sky at this hour: stars and a crescent moon at night, the sun rising behind the hills with its glow, slow light rays when it's low, lit ridges and mist in the valleys. Readiness keeps its big number, and every page leaves more room for its scene at the top. Look and units lets you pick another sky (sun rays, clouds, or the plain one), draw the scenes smooth or as ASCII characters instead of the fine dither they now start in, and show readiness on a dial with its four bands instead of the number.
+- **Every page has a new look.** Each other tab opens on a scene from its own world: Sleep on a night sky with a crescent moon and slowly twinkling stars, Heart on ECG paper with a trace sweeping across it at your live heart rate, and Activity on a slowly drifting contour map. Every other page opens on a soft glow in the colour of the tab it belongs to. All of them are drawn from the theme's own colours, so they suit every theme, and fade into the page below.
+- **Cards are lit from above** by a fine edge instead of sitting flat, the Today tiles carry a soft light in their own colour, meters and rings shade toward their end, and the page has a fine paper grain (not on OLED Black, which stays black).
+- **The tab bar marks each tab in its own colour**: amber for Today, indigo for Sleep, red for Heart, green for Activity and blue for Watch.
+- The scenes move slowly, redraw at most 30 times a second, stop once scrolled out of sight, and hold still when the phone's animations are turned off (Accessibility, Remove animations).
+
+### Added
+
+- **A face editor on the Watch faces page.** Weave (digits or hands) and Cyber faces with live previews that move like the watch: pick the colours, how many complications and where they sit, and what each one shows. Each face keeps its own place on the watch, so sending it again replaces it.
+- **The always-on screen is set up the same way**: digits or hands, their colour and brightness, solid or outlined digits, the dashes faintly behind, and the complications with their own colour.
+- **Telemetry faces** in cyborg, lime and coral: digits, pulse and step rings, weekday, battery, date, sunrise, temperature and calories.
+- **Naps count in the sleep totals**: the two-week averages, the days that reached 7 hours, a 7-day sleep balance and a per-day bar chart with naps stacked on the night. A long or late nap gets a note that it can push the night back.
+- **A colour for the always-on screen's complications.** On a face's Always-on tab, with complications shown, "One colour" gives every complication the colour you pick on the spectrum, with a "Match the time" shortcut; "Each its own" keeps the face's colours. The colour goes to the watch with the face.
+
 ## 0.17.0 (2026-12-09)
 
 ### Changed

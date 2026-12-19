@@ -79,7 +79,7 @@ fun PillButton(
     val (bg, fg, border) = when (style) {
         ButtonStyle.PRIMARY -> Triple(c.ink, c.paper, c.ink)
         ButtonStyle.PULSE -> if (pressed) Triple(c.pulse, c.surface, c.pulse) else Triple(c.surface, c.pulse, c.pulse)
-        ButtonStyle.QUIET -> Triple(Color.Transparent, c.ink, c.line)
+        ButtonStyle.QUIET -> Triple(c.raised, c.ink, c.raised)
     }
     Surface(
         onClick = onClick,
@@ -103,8 +103,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
     Row(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(c.surface)
-            .border(1.dp, c.line, RoundedCornerShape(50))
+            .background(c.raised)
             .padding(3.dp),
     ) {
         options.forEach { (value, label) ->
@@ -112,7 +111,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
             Box(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (on) c.ink else Color.Transparent)
+                    .background(if (on) c.ink else c.raised)
                     .clickable(role = Role.RadioButton) { onSelect(value) }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
@@ -140,23 +139,36 @@ fun Stat(label: String, value: String, modifier: Modifier = Modifier, unit: Stri
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Composable RowScope.() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    // The same gap under it as under [Heading], so a section's first row sits the same distance below its title on every page.
+    Row(modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(text, style = HL.type.section, color = HL.colors.ink, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
         if (trailing != null) Row(verticalAlignment = Alignment.CenterVertically, content = trailing)
     }
 }
 
 @Composable
-fun Panel(modifier: Modifier = Modifier, wash: Boolean = false, padding: PaddingValues = PaddingValues(18.dp), content: @Composable ColumnScope.() -> Unit) {
+fun Panel(modifier: Modifier = Modifier, wash: Boolean = false, padding: PaddingValues = PaddingValues(16.dp), content: @Composable ColumnScope.() -> Unit) {
     val c = HL.colors
+    // The same face as [dev.heartline.ui.components.Card], so older pages and newer ones match.
+    val shape = RoundedCornerShape(dev.heartline.ui.theme.Radius.card)
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(shape)
             .background(if (wash) c.raised else c.surface)
-            .border(1.dp, c.line, RoundedCornerShape(18.dp))
             .padding(padding),
         content = content,
+    )
+}
+
+/** One look for every switch: on in the "good" green, off a neutral grey that doesn't read as a warning in the warm themes. */
+@Composable
+fun switchColors(): androidx.compose.material3.SwitchColors {
+    val c = HL.colors
+    val off = c.inkSoft.copy(alpha = if (c.isDark) 0.32f else 0.24f)
+    return androidx.compose.material3.SwitchDefaults.colors(
+        checkedTrackColor = c.ok, checkedThumbColor = c.surface, checkedBorderColor = c.ok,
+        uncheckedTrackColor = off, uncheckedThumbColor = c.surface, uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
     )
 }
 
@@ -164,7 +176,7 @@ fun Panel(modifier: Modifier = Modifier, wash: Boolean = false, padding: Padding
 fun Dot(color: Color, size: Dp = 8.dp) = Box(Modifier.size(size).clip(CircleShape).background(color))
 
 @Composable
-fun ConnectionChip(conn: ConnectionUi, modifier: Modifier = Modifier) {
+fun ConnectionChip(conn: ConnectionUi, modifier: Modifier = Modifier, textColor: Color? = null) {
     val c = HL.colors
     val (color, text) = when (conn.state) {
         LinkState.CONNECTED -> c.ok to "Connected"
@@ -177,7 +189,7 @@ fun ConnectionChip(conn: ConnectionUi, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Dot(color)
         Spacer(Modifier.width(8.dp))
-        Text(text, style = HL.type.label, color = if (conn.state == LinkState.ERROR) c.pulse else c.inkSoft)
+        Text(text, style = HL.type.label, color = if (conn.state == LinkState.ERROR) c.pulse else textColor ?: c.inkSoft)
     }
 }
 

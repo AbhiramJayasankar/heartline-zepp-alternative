@@ -137,7 +137,7 @@ fun OnboardingScreen(controller: HeartlineController) {
                     val paired = remember(permsOk) { pairedWatches(ctx) }
                     paired.filter { it.second != mac }.forEach { (name, address) ->
                         val shape = RoundedCornerShape(16.dp)
-                        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(shape).background(c.surface).border(1.dp, c.line, shape)
+                        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(shape).background(c.surface)
                             .clickable(onClickLabel = "Use this watch") { mac = address; error = null }.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(36.dp).clip(CircleShape).background(c.pulse.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
@@ -218,7 +218,7 @@ private fun Feature(icon: ImageVector, tint: Color, title: String, detail: Strin
 private fun PermissionRow(icon: ImageVector, title: String, detail: String, ok: Boolean) {
     val c = HL.colors
     val shape = RoundedCornerShape(18.dp)
-    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(shape).background(c.surface).border(1.dp, if (ok) c.ok.copy(alpha = 0.5f) else c.line, shape)
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(shape).background(c.surface).border(1.dp, if (ok) c.ok.copy(alpha = 0.5f) else Color.Transparent, shape)
         .semantics(mergeDescendants = true) { contentDescription = "$title, ${if (ok) "allowed" else "not allowed yet"}. $detail" }.padding(16.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(c.raised), contentAlignment = Alignment.Center) { Icon(icon, null, tint = c.ink, modifier = Modifier.size(20.dp)) }

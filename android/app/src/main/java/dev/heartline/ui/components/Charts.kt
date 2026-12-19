@@ -361,9 +361,9 @@ fun BeatsPlot(preview: FloatArray, fs: Double, beatTimes: DoubleArray, modifier:
         }
         val used = if (beatGood.isEmpty()) beatTimes.size else beatGood.count { it }
         Text("${"%.0f".format(from)}–${"%.0f".format(from + show)} s of ${"%.0f".format(dur)} s" + if (dur > show) " · drag to move" else "",
-            style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+            style = HL.type.caption, color = c.inkSoft)
         if (beatGood.isNotEmpty()) Text("$used of ${beatTimes.size} beats used (filled); ${beatTimes.size - used} rejected (hollow) for an odd shape or size, or movement.",
-            style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+            style = HL.type.caption, color = c.inkSoft)
     }
 }
 

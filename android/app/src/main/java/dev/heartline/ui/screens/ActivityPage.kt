@@ -1,5 +1,10 @@
 package dev.heartline.ui.screens
 
+import dev.heartline.ui.components.Pictures
+import dev.heartline.ui.components.Scene
+import dev.heartline.ui.components.SceneArtworkHero
+import dev.heartline.ui.components.rememberScenePicture
+import dev.heartline.ui.components.scenery
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -27,7 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,8 +88,18 @@ fun ActivityScreen(controller: HeartlineController, nav: Navigator) {
     val move = c.hue(Area.MOVE)
 
     ScrollPage {
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Gutter).padding(top = 14.dp)) {
-            Text("Activity", style = HL.type.title, color = c.ink)
+        val headerSteps = if (date == today) maxOf(live?.steps ?: 0, day?.stepsTotal ?: 0) else day?.stepsTotal ?: 0
+        val heroPicture = rememberScenePicture(Pictures.activity(headerSteps, goal))
+        if (heroPicture != null) {
+            SceneArtworkHero(heroPicture, testTag = "activity-hero-art")
+        }
+        val headerModifier = if (heroPicture != null) {
+            Modifier.fillMaxWidth().padding(horizontal = Gutter).padding(top = 14.dp, bottom = 6.dp)
+        } else {
+            Modifier.fillMaxWidth().scenery(Scene.TERRAIN).heroFallbackTopPadding().padding(horizontal = Gutter).padding(bottom = 6.dp)
+        }
+        Column(headerModifier) {
+            Text("Activity", style = HL.type.title.copy(fontSize = 42.sp, lineHeight = 44.sp), color = c.ink, modifier = Modifier.semantics { heading() }.testTag("activity-hero-heading"))
             Gap(12)
             DateStepper(if (date == today) "Today" else if (date == today.minusDays(1)) "Yesterday" else date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)),
                 date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)), onPrev = { epochDay-- }, onNext = { epochDay++ }, nextEnabled = date < today)
@@ -98,13 +114,18 @@ fun ActivityScreen(controller: HeartlineController, nav: Navigator) {
                     Ring(steps / goal.toFloat(), move, size = 132.dp, stroke = 12.dp, description = "$steps steps, ${steps * 100 / goal} percent of the $goal step goal") {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(fmtInt(steps), style = HL.type.stat.copy(fontSize = 30.sp), color = c.ink)
-                            Text("of ${fmtInt(goal)}", style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+                            Text("of ${fmtInt(goal)}", style = HL.type.caption, color = c.inkSoft)
                         }
                     }
                     Spacer(Modifier.width(18.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Fact("Distance", (if (date == today) live?.distanceM else null)?.let { "%.2f".format(it / 1000.0) } ?: d?.distanceM?.let { "%.2f".format(it / 1000.0) } ?: "–", unit = "km")
-                        Fact("Calories", fmtInt(d?.caloriesKcal?.takeIf { it > 0 } ?: (if (date == today) live?.calories?.takeIf { it > 0 } else null)), unit = "kcal")
+                        // Heartline's estimate (heart rate minute by minute) leads; today the watch's own count, mostly
+                        // from steps, sits under it, since the two often differ and the watch face shows the watch's.
+                        val watchKcal = if (date == today) live?.calories?.takeIf { it > 0 } else null
+                        val ownKcal = d?.caloriesKcal?.takeIf { it > 0 }
+                        Fact("Calories", fmtInt(ownKcal ?: watchKcal), unit = "kcal",
+                            note = if (ownKcal != null && watchKcal != null) "Watch says $watchKcal" else null)
                         Fact("Active", hm(d?.activeMinutes))
                     }
                 }
@@ -151,7 +172,7 @@ fun ActivityScreen(controller: HeartlineController, nav: Navigator) {
                             "Still" to MinuteState.IDLE, "Charging" to MinuteState.CHARGING).forEach { (l, s) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(stateColor(s, c) ?: Color.Transparent))
-                                Spacer(Modifier.width(5.dp)); Text(l, style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+                                Spacer(Modifier.width(5.dp)); Text(l, style = HL.type.caption, color = c.inkSoft)
                             }
                         }
                     }

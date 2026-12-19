@@ -1,28 +1,34 @@
 package dev.heartline.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,7 +72,7 @@ fun OvernightCard(controller: HeartlineController, date: LocalDate, night: Sleep
                 Text(if (o.enabled) o.status.takeIf { it != "Off" } ?: "Starting…" else "Off", style = HL.type.small, color = c.inkSoft)
             }
             Switch(o.enabled, { controller.setOvernight(it) },
-                colors = SwitchDefaults.colors(checkedTrackColor = c.ok, checkedThumbColor = c.surface, uncheckedTrackColor = c.gridMajor, uncheckedThumbColor = c.surface, uncheckedBorderColor = c.gridMajor))
+                colors = dev.heartline.ui.components.switchColors())
         }
         if (o.enabled) Schedule(o.nightEvery, o.nightLen, OvernightSettings.NIGHT_EVERY) { e, l -> controller.setHrvSchedule(true, e, l) }
         if (samples.isEmpty()) {
@@ -114,7 +120,7 @@ fun OvernightCard(controller: HeartlineController, date: LocalDate, night: Sleep
         }
         Gap(8)
         Text("HRV asleep runs higher than in a daytime check, so it is only compared with other nights. It's usually highest in deep sleep, early in the night.",
-            style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+            style = HL.type.caption, color = c.inkSoft)
     }
 }
 
@@ -139,7 +145,7 @@ fun DayHrvCard(controller: HeartlineController, date: LocalDate) {
                 Text(if (o.allDay) o.dayStatus.takeIf { it != "Off" } ?: "Starting…" else "Off", style = HL.type.small, color = c.inkSoft)
             }
             Switch(o.allDay, { controller.setAllDayHrv(it) },
-                colors = SwitchDefaults.colors(checkedTrackColor = c.ok, checkedThumbColor = c.surface, uncheckedTrackColor = c.gridMajor, uncheckedThumbColor = c.surface, uncheckedBorderColor = c.gridMajor))
+                colors = dev.heartline.ui.components.switchColors())
         }
         if (o.allDay) RunningCheck(controller)
         if (o.allDay) Schedule(o.dayEvery, o.dayLen, OvernightSettings.DAY_EVERY, day = true) { e, l -> controller.setHrvSchedule(false, e, l) }
@@ -181,7 +187,7 @@ fun DayHrvCard(controller: HeartlineController, date: LocalDate) {
         }
         Gap(8)
         Text("Compare times of day with each other, not with overnight or morning checks: HRV is usually lowest in the afternoon and after meals or coffee.",
-            style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+            style = HL.type.caption, color = c.inkSoft)
     }
 }
 
@@ -200,54 +206,154 @@ private fun Schedule(every: Int, length: Int, everyOptions: List<Int>, day: Bool
     Gap(4)
     Text(if (day) "Checks of $length minutes run until one is clean, then wait $every minutes. After 3 in a row that aren't clean, or one you stop, they wait an hour. Longer checks give steadier HRV but are harder to get clean." else
         "Recording ${length} of every ${every} minutes (${(100.0 * length / every).roundToInt()}% of the time). Longer samples give steadier HRV; more often costs more battery.",
-        style = HL.type.small.copy(fontSize = 12.sp), color = c.inkSoft)
+        style = HL.type.caption, color = c.inkSoft)
 }
 
 /** Seconds left and the share done of a running heart check, ticking each second. */
 @Composable
-private fun checkProgress(r: dev.heartline.app.HrvCheckUi): Pair<Long, Float> {
-    var now by androidx.compose.runtime.remember(r) { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
-    androidx.compose.runtime.LaunchedEffect(r) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
-    val elapsed = (now / 1000 - r.startedAt).coerceIn(0, r.seconds.toLong())
-    return (r.seconds - elapsed) to (elapsed.toFloat() / r.seconds)
+private fun checkProgress(startedAt: Long, seconds: Int): Pair<Long, Float> {
+    var now by androidx.compose.runtime.remember(startedAt, seconds) { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(startedAt, seconds) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+    val elapsed = (now / 1000 - startedAt).coerceIn(0, seconds.toLong())
+    val progress = if (seconds > 0) elapsed.toFloat() / seconds else 0f
+    return (seconds - elapsed) to progress
 }
 
 private fun mss(s: Long) = "%d:%02d".format(s / 60, s % 60)
 
+@Composable
+internal fun ActiveSessionPill(
+    tag: String,
+    title: String,
+    statusText: String,
+    progress: Float,
+    onClickLabel: String,
+    onStopLabel: String,
+    onOpen: () -> Unit,
+    onStop: () -> Unit,
+    titleLines: Int = 1,
+) {
+    val c = HL.colors
+    val titleStyle = HL.type.bodyStrong
+    val ringSize = 22.dp
+    val rowHeight = maxOf(56.dp, with(LocalDensity.current) { titleStyle.lineHeight.toDp() } * titleLines + 8.dp)
+    // Place the ring at (height / 2, height / 2), concentric with the capsule's rounded end.
+    val edgeInset = (rowHeight - ringSize) / 2
+    val surfaceColor = c.surface.copy(alpha = if (c.isDark) 0.92f else 0.94f)
+    androidx.compose.material3.Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Gutter, vertical = 4.dp)
+            .testTag(tag),
+        shape = RoundedCornerShape(percent = 50),
+        color = surfaceColor,
+        border = androidx.compose.foundation.BorderStroke(0.75.dp, c.line.copy(alpha = 0.7f)),
+        shadowElevation = 8.dp,
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(rowHeight)
+                .clickable(onClickLabel = onClickLabel) { onOpen() }
+                .padding(horizontal = edgeInset),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val trackColor = c.line.copy(alpha = 0.75f)
+            val clamped = progress.coerceIn(0f, 1f)
+            Canvas(Modifier.size(ringSize).testTag("$tag-ring")) {
+                val stroke = 2.5.dp.toPx()
+                val radius = (size.minDimension - stroke) / 2f
+                drawCircle(color = trackColor, radius = radius, style = Stroke(width = stroke))
+                if (clamped > 0f) {
+                    drawArc(
+                        color = c.pulse,
+                        startAngle = -90f,
+                        sweepAngle = 360f * clamped,
+                        useCenter = false,
+                        topLeft = Offset(stroke / 2f, stroke / 2f),
+                        size = Size(radius * 2f, radius * 2f),
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                title,
+                modifier = Modifier.weight(1f),
+                style = titleStyle,
+                color = c.ink,
+                maxLines = titleLines,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(statusText, modifier = Modifier.testTag("$tag-status"), style = HL.type.label, color = c.inkSoft, maxLines = 1, softWrap = false)
+            Spacer(Modifier.width(4.dp))
+            // Keep the stop action distinct from opening the active session.
+            Box(
+                Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = onStopLabel) { onStop() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Stop",
+                    style = HL.type.label,
+                    color = c.paper,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp)
+                        .testTag("$tag-stop-face")
+                        .clip(RoundedCornerShape(50))
+                        .background(c.ink)
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
+                )
+            }
+        }
+    }
+}
+
 /**
- * Across the top of every screen while an automatic heart check records: what it is, the time left, and a reminder to
- * keep the wrist still, with a bar that fills as it runs, and Stop. Tapping it opens the page that shows the result.
+ * Across the top of every screen while an automatic heart check records: a small determinate progress ring,
+ * what it is, the time left, and Stop. Tapping it opens the page that shows the result.
  */
 @Composable
 fun HrvCheckBanner(controller: HeartlineController, onOpen: (night: Boolean) -> Unit) {
     val run by controller.hrvCheck.collectAsStateWithLifecycle()
     val r = run ?: return
-    val c = HL.colors
-    val (left, done) = checkProgress(r)
-    val beat by androidx.compose.animation.core.rememberInfiniteTransition(label = "beat").animateFloat(0.3f, 1f,
-        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(550), androidx.compose.animation.core.RepeatMode.Reverse), label = "beat")
-    // Screens draw behind the status bar, so the banner pads itself below it.
-    Column(Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).background(c.ink)
-        .clickable(onClickLabel = "Open heart checks") { onOpen(r.night) }) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            dev.heartline.ui.components.Dot(c.pulse.copy(alpha = beat), 9.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(if (r.night) "Overnight heart check" else "Heart check running" + if (r.attempt > 0) ", try ${r.attempt + 1}" else "",
-                    style = HL.type.bodyStrong, color = c.paper)
-                Text(if (r.night) "Recording while you sleep" else "Keep your wrist still if you can", style = HL.type.small, color = c.paper.copy(alpha = 0.75f))
-            }
-            Text("${mss(left)} left", style = HL.type.label, color = c.paper.copy(alpha = 0.75f))
-            Spacer(Modifier.width(12.dp))
-            // Stops and discards the check at once, so it never holds the watch when a workout is about to start.
-            Text("Stop", style = HL.type.label, color = c.ink, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.paper)
-                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Stop the heart check") { controller.stopHrvCheck() }
-                .padding(horizontal = 14.dp, vertical = 7.dp))
-        }
-        Box(Modifier.fillMaxWidth().height(3.dp).background(c.paper.copy(alpha = 0.15f))) {
-            Box(Modifier.fillMaxWidth(done).height(3.dp).background(c.pulse))
-        }
-    }
+    val (left, done) = checkProgress(r.startedAt, r.seconds)
+    ActiveSessionPill(
+        tag = "hrv-check-banner",
+        title = "HRV Check running",
+        statusText = "${mss(left)} left",
+        progress = done,
+        onClickLabel = "Open heart checks",
+        onStopLabel = "Stop the heart check",
+        onOpen = { onOpen(r.night) },
+        onStop = { controller.stopHrvCheck() },
+    )
+}
+
+/**
+ * Across the top of every screen (except [Route.CheckRun]) while a manual heart check is running or analysing:
+ * tapping reopens the live check page, and Stop cancels it.
+ */
+@Composable
+fun ManualCheckBanner(controller: HeartlineController, onOpen: () -> Unit) {
+    val run by controller.checkRun.collectAsStateWithLifecycle()
+    val r = run?.takeIf { it.result == null && it.error == null } ?: return
+    val (left, done) = checkProgress(r.startedAt, r.seconds)
+    ActiveSessionPill(
+        tag = "manual-check-banner",
+        title = "HRV Check running",
+        statusText = if (r.analysing) "Analysing" else "${mss(left)} left",
+        progress = if (r.analysing) 1f else done,
+        onClickLabel = "Open heart check",
+        onStopLabel = "Stop the heart check",
+        onOpen = onOpen,
+        onStop = { controller.cancelCheck() },
+    )
 }
 
 /** Inside the daytime HRV card while a check records: a bar filling over its length, and the seconds left. */
@@ -256,7 +362,7 @@ internal fun RunningCheck(controller: HeartlineController) {
     val run by controller.hrvCheck.collectAsStateWithLifecycle()
     val r = run?.takeIf { !it.night } ?: return
     val c = HL.colors
-    val (left, done) = checkProgress(r)
+    val (left, done) = checkProgress(r.startedAt, r.seconds)
     Gap(10)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Recording now" + if (r.attempt > 0) ", try ${r.attempt + 1}" else "", style = HL.type.bodyStrong, color = c.pulse, modifier = Modifier.weight(1f))

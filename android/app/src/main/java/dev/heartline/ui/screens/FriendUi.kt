@@ -16,6 +16,9 @@ import dev.heartline.ui.components.MutedText
 import dev.heartline.ui.components.PillButton
 import dev.heartline.ui.components.SectionTitle
 import dev.heartline.ui.theme.HL
+import dev.heartline.ui.theme.raised
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 
 /** Where a friend's recording is kept out of, said the same way everywhere it can be set. */
 internal const val LEFT_OUT_OF = "your days, trends, readiness, Health Connect and the assistant's answers"
@@ -26,7 +29,7 @@ internal fun FriendTag(modifier: Modifier = Modifier) {
     val c = HL.colors
     Text("Friend", style = HL.type.label, color = c.inkSoft,
         modifier = modifier.semantics { contentDescription = "Recorded on a friend" }
-            .border(1.dp, c.line, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp))
+            .clip(RoundedCornerShape(50)).background(c.raised).padding(horizontal = 8.dp, vertical = 2.dp))
 }
 
 /** The switch on a start screen: someone else is about to wear the watch. */

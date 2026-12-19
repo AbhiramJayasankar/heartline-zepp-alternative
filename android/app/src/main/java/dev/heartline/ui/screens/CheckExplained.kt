@@ -207,7 +207,7 @@ private fun Metric(name: String, value: String?, unit: String?, verdict: Level?,
                 when (verdict) { Level.OK -> true; Level.LOOK -> false; else -> null })
         }
         Gap(10)
-        Text(what, style = HL.type.body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = c.ink)
+        Text(what, style = HL.type.lead, color = c.ink)
         Part("How it's worked out", how)
         if (yours != null) Part("Your range", yours)
         Part("Typical", typical)

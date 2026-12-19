@@ -299,7 +299,7 @@ internal fun DeleteCaptureDialog(label: String, start: Long?, onDelete: () -> Un
 internal fun PaperPanel(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val c = HL.colors
     val shape = RoundedCornerShape(10.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.line, shape).padding(12.dp), content = content)
+    Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).padding(12.dp), content = content)
 }
 
 @Composable
