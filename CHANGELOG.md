@@ -2,6 +2,33 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.25.1 (2026-12-20)
+
+### Changed
+
+- **The app is 4 MB smaller** (the debug build went from 26.1 MB to 22.1 MB). Six old watch face files and some pictures that nothing in the app could open any more are gone. The faces you can design and send are unchanged.
+- **Pages stop asking the watch when the app is in the background.** The Body day page read the temperature every minute and the Watch tab read the current face every minute, even with the app closed. They now ask only while you're looking, and once straight away when you come back.
+
+### Fixed
+
+- **A short heart rate message from the watch no longer drops the connection.**
+- **Reconnecting no longer closes the new connection.** Turning the link off and on quickly could leave the watch disconnected.
+- **Resting heart rate keeps syncing.** A transfer that ended part way through a reading stopped resting heart rate from syncing at all until the watch sent a different batch.
+- **Sleep detection is right on the days the clocks change.** It counted the morning from midnight plus 8 hours instead of 8:00 on the clock.
+- **Yesterday's page no longer shows today's walking distance** when the app has been open since yesterday.
+- **The treadmill's speed and incline can be saved on phones that use a comma for decimals** (German, French and others). Save stayed greyed out.
+- **The treadmill's "no VO2max from this one" note shows for walks started between midnight and 6 am.**
+- **"Today" follows the phone when you change time zone**, instead of the zone the app started in.
+- **Phone GPS stops when the watch service stops**, and an unfinished capture picks it up again when the service restarts.
+- **The app no longer crashes on restart without Bluetooth permission** on Android 14 and later.
+- **An Alexa question no longer ends on its first word** after a session the watch ended itself.
+- **Long Alexa replies no longer fail** when the watch allows only a very short reply.
+- **Drawing a face with the date in Arabic digits no longer crashes.**
+- **A notification from an app with a very long name no longer fails to send to the watch.**
+- **A garbled time in the watch's event log no longer stops the statistics sync.**
+- **AI requests stop when you leave the page**, instead of trying every fallback model in the background.
+- **Health Connect only exports after a sync that actually got new data.**
+
 ## 0.25.0 (2026-12-19)
 
 ### Added
