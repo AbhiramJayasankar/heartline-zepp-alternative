@@ -1,7 +1,6 @@
 package dev.heartline.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
@@ -28,7 +27,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.BlendMode
@@ -53,9 +51,6 @@ import dev.heartline.app.MinuteUi
 import dev.heartline.app.SeriesPoint
 import dev.heartline.ui.theme.HL
 import dev.heartline.ui.theme.Palette
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -155,8 +150,7 @@ fun smoothStretches(stretches: List<StageStretch>): List<StageStretch> {
     return runs().filter { it.lane >= 0 }.map { StageStretch(it.lane, t0 + it.from * 60L, min(stretches.last().end, t0 + it.to * 60L)) }
 }
 
-private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
-private fun clockAt(ts: Long) = Instant.ofEpochSecond(ts).atZone(ZoneId.systemDefault()).format(hhmm)
+private fun clockAt(ts: Long) = epochClock(ts.toDouble())
 private fun span(min: Int) = if (min >= 60) "${min / 60}h ${"%02d".format(min % 60)}m" else "${min}m"
 
 /** A colour a little lighter, for the top of a block, so it reads as lit from above. */

@@ -105,6 +105,17 @@ class AiRouterTest {
         assertTrue((runCatching { ask(none) }.exceptionOrNull() as AiFailed).message!!.contains("no model is set"))
     }
 
+    @Test fun aCallersTimeoutEndsTheRunInsteadOfTryingTheFallbacks() = runBlocking {
+        val chain = listOf(ModelRef(or, "a/main"), ModelRef(or, "b/fallback"))
+        val ai = FakeAi(FakeAi.setup(listOf("k1", "k2"), chain = chain)) { _, _, _, _ -> kotlinx.coroutines.delay(60_000); ok() }
+        val e = runCatching { kotlinx.coroutines.withTimeout(200) { ask(ai) } }.exceptionOrNull()
+        assertTrue("$e", e is kotlinx.coroutines.TimeoutCancellationException)
+        // Before, the caller's timeout read as the model timing out: the retry, the fallback and its retry all ran in
+        // the cancelled coroutine, and the run ended in AiFailed with four failed requests in the activity log.
+        assertEquals(listOf("a/main"), ai.requests.map { model(it.third) })
+        assertTrue(ai.activity.isEmpty())
+    }
+
     @Test fun onlyTheFirstKeyWhenOtherKeysAreOff() = runBlocking {
         val ai = FakeAi(FakeAi.setup(listOf("k1", "k2"), policy = RetryPolicy(otherKeys = false))) { _, _, _, _ -> fail(402, "Insufficient credits") }
         runCatching { ask(ai) }

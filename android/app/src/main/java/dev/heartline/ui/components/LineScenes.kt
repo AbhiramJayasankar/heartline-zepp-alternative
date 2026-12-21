@@ -1,9 +1,6 @@
 package dev.heartline.ui.components
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -195,13 +192,13 @@ internal fun Density.sleepStars(w: Float, h: Float, top: Float): List<Offset> {
     return List(26) { Offset(rnd.nextFloat() * w, rnd.nextFloat().pow(1.3f) * band) }
 }
 
-internal fun DrawScope.drawHeartLines(c: Palette, t: Float, bpm: Int, top: Float, contours: LineSet) {
+internal fun DrawScope.drawHeartLines(c: Palette, t: Float, top: Float, contours: LineSet) {
     wash(c, c.pulse, 0.8f)
     glow(c.pulse, Offset(size.width * 0.80f, top + 70.dp.toPx()), min(size.width * 0.45f, 160.dp.toPx()), if (c.isDark) 0.22f else 0.16f)
     lines(c, contours, c.pulse, lineReach(Scene.PULSE, size.height, top), t, drift = false)
 }
 
-internal fun DrawScope.drawWatchLines(c: Palette, t: Float, contours: LineSet, focus: Rect?) {
+internal fun DrawScope.drawWatchLines(c: Palette, contours: LineSet, focus: Rect?) {
     // In grey, not the page's colour: the watch face lets a little of its own colour onto the page, and that's the
     // only colour here.
     val tone = c.ink

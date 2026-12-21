@@ -20,13 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.heartline.app.HeartlineController
-import dev.heartline.service.GeminiText
 import dev.heartline.service.Insight
 import dev.heartline.service.InsightAttempt
 import dev.heartline.service.InsightReport
@@ -61,7 +58,6 @@ import dev.heartline.ui.theme.Area
 import dev.heartline.ui.theme.HL
 import dev.heartline.ui.theme.Palette
 import dev.heartline.ui.theme.hue
-import kotlinx.coroutines.launch
 
 private fun areaOf(name: String): Area = when (name) {
     "sleep" -> Area.SLEEP; "heart" -> Area.HEART; "activity" -> Area.MOVE; "stress" -> Area.STRESS; "body" -> Area.BODY; else -> Area.RECOVERY

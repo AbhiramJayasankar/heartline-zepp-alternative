@@ -4,9 +4,7 @@ import dev.heartline.app.FetchedWeather
 import dev.heartline.protocol.Alexa
 import dev.heartline.protocol.WatchWeather
 import dev.heartline.protocol.WeatherDay
-import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.async
@@ -322,6 +320,16 @@ class WatchAssistantTest {
         assertEquals(null to emptyList<String>(), WatchAssistant.splitReply(null, 700))
         val word = "x".repeat(500) // no spaces at all still splits
         assertEquals(word, WatchAssistant.notificationChunks(word).joinToString(""))
+    }
+
+    /** The watch's own ttsTextLimit caps the reply; one under the note's length made a negative cut and threw. */
+    @Test fun aTinyReplyLimitCutsInsteadOfThrowing() {
+        val text = "The watch may report a reply limit shorter than the note. ".repeat(3).trim()
+        for (limit in listOf(1, 10, 29, 40)) for (keep in listOf(false, true)) {
+            val (shown, rest) = WatchAssistant.splitReply(text, limit, keepLast = keep)
+            assertNotNull(shown)
+            assertTrue(rest.isNotEmpty())
+        }
     }
 
     @Test fun textIsCleanedForTheWatch() {

@@ -17,11 +17,11 @@ object Endpoint2021 {
  * field in flag order. The watch answers 02 01 when it took it.
  */
 private fun userInfo2021(flags: Int, fields: ByteArray): ByteArray =
-    byteArrayOf(1, flags.toByte(), (flags shr 8).toByte(), (flags shr 16).toByte(), (flags shr 24).toByte()) + fields
+    bytes(1) + le32(flags.toLong()) + fields
 /** Worn on the right or left wrist: (way << 7) | wear, wear 2 = wrist, way 1 = right (FLAG_SENSOR_LOCATION 0x20). */
 fun wearLocation2021(right: Boolean): ByteArray = userInfo2021(0x20, byteArrayOf(if (right) 0x82.toByte() else 0x02))
 /** Daily step goal as a little-endian u32 (FLAG_STEP_GOAL 0x10). */
-fun stepGoal2021(goal: Int): ByteArray = userInfo2021(0x10, byteArrayOf(goal.toByte(), (goal shr 8).toByte(), (goal shr 16).toByte(), (goal shr 24).toByte()))
+fun stepGoal2021(goal: Int): ByteArray = userInfo2021(0x10, le32(goal.toLong()))
 /**
  * Birth date, sex, height and weight (flags 0x0F) from a classic 4F user-info command ([userInfoCommand]): its bytes 3..11
  * are the same fields in the same order and encoding (year u16, month, day, sex 0/1/2, height u16 cm, weight × 200 u16).
@@ -112,7 +112,7 @@ object Alexa {
      */
     fun voicePackets(payload: ByteArray): List<ByteArray> {
         if (payload.size < 5 || payload.u8(0) != VOICE) return emptyList()
-        val end = minOf(payload.size, 5 + (payload.u8(1) or (payload.u8(2) shl 8) or (payload.u8(3) shl 16) or (payload.u8(4) shl 24)))
+        val end = minOf(payload.size, 5 + payload.i32(1))
         val out = ArrayList<ByteArray>()
         var i = 5
         while (i < end) {
@@ -122,17 +122,10 @@ object Alexa {
         }
         return out
     }
-    fun replySimple(text: String): ByteArray = bytes(REPLY_SIMPLE) + text.toByteArray(Charsets.UTF_8) + bytes(0)
-    /** A title / subtitle / body card. */
-    fun replyRich(title: String, subtitle: String, text: String): ByteArray {
-        val body = title.toByteArray(Charsets.UTF_8) + bytes(0) + subtitle.toByteArray(Charsets.UTF_8) + bytes(0) + text.toByteArray(Charsets.UTF_8) + bytes(0)
-        return bytes(REPLY_COMPLEX, 6, 0, body.size and 255, (body.size shr 8) and 255, (body.size shr 16) and 255, (body.size shr 24) and 255) + body
-    }
-    fun setLanguage(tag: String): ByteArray = bytes(SET_LANGUAGE) + tag.replace('_', '-').toByteArray(Charsets.UTF_8) + bytes(0)
-    fun error(code: Int, message: String): ByteArray = bytes(ERROR, code) + message.toByteArray(Charsets.UTF_8) + bytes(0)
+    fun replySimple(text: String): ByteArray = bytes(REPLY_SIMPLE) + z(text)
+    fun setLanguage(tag: String): ByteArray = bytes(SET_LANGUAGE) + z(tag.replace('_', '-'))
+    fun error(code: Int, message: String): ByteArray = bytes(ERROR, code) + z(message)
     val listenAgain: ByteArray get() = bytes(LISTEN_AGAIN)
-    /** Up to 50 characters, e.g. what the speaker said; Zepp sends it with [flag] true for the final text. */
-    fun showText(text: String, flag: Boolean = true): ByteArray = bytes(SHOW_TEXT, if (flag) 1 else 0) + z(text.take(50))
     fun indicator(on: Boolean): ByteArray = bytes(if (on) SET_INDICATOR else CLEAR_INDICATOR)
 
     class Icon(val name: String, val url: String = "")
@@ -145,10 +138,10 @@ object Alexa {
     fun weather(epochSec: Long, location: String, dateLine: String, description: String, icon: Icon, current: String, high: String, low: String,
                 forecast: List<Forecast>, tzOffsetSec: Int): ByteArray {
         val b = java.io.ByteArrayOutputStream()
-        b.write(u32(0x3fd)); b.write(u32(epochSec + tzOffsetSec)); b.write(z(location)); b.write(z(dateLine)); b.write(z(description))
+        b.write(le32(0x3fd)); b.write(le32(epochSec + tzOffsetSec)); b.write(z(location)); b.write(z(dateLine)); b.write(z(description))
         b.write(z(icon.name)); b.write(z(icon.url)); b.write(z(current)); b.write(z(high)); b.write(z(low))
         b.write(forecast.size)
-        forecast.forEach { f -> b.write(u32(f.epochSec + tzOffsetSec)); b.write(z(f.high)); b.write(z(f.low)); b.write(z(f.icon.name)); b.write(z(f.icon.url)) }
+        forecast.forEach { f -> b.write(le32(f.epochSec + tzOffsetSec)); b.write(z(f.high)); b.write(z(f.low)); b.write(z(f.icon.name)); b.write(z(f.icon.url)) }
         return complex(1, b.toByteArray())
     }
 
@@ -167,9 +160,9 @@ object Alexa {
      * and stores the alarm switched on (seen 9 Nov 2026).
      */
     fun alarm(token: String, localEpochSec: Long, days: Int = 0, enabled: Boolean = true): ByteArray =
-        alert(1, ALERT_ALARM, token, z("") + z("") + u32(localEpochSec) + u32(0) + u32(days.toLong()) + bytes(if (enabled) 1 else 0))
+        alert(1, ALERT_ALARM, token, z("") + z("") + le32(localEpochSec) + le32(0) + le32(days.toLong()) + bytes(if (enabled) 1 else 0))
     fun reminder(token: String, localEpochSec: Long, label: String, days: Int = 0, enabled: Boolean = true): ByteArray =
-        alert(1, ALERT_REMINDER, token, z(label) + z(label) + u32(localEpochSec) + u32(0) + u32(days.toLong()) + bytes(if (enabled) 1 else 0))
+        alert(1, ALERT_REMINDER, token, z(label) + z(label) + le32(localEpochSec) + le32(0) + le32(days.toLong()) + bytes(if (enabled) 1 else 0))
     fun timer(token: String, hours: Int, minutes: Int, seconds: Int): ByteArray = alert(1, ALERT_TIMER, token, bytes(hours, minutes, seconds))
     /** Deletes alerts by token in voice version 3's form, a count before the tokens (Zepp's AlertContent). */
     fun deleteAlerts(kind: Int, tokens: List<String>): ByteArray =
@@ -182,8 +175,6 @@ object Alexa {
         if (version >= 3) deleteAlerts(kind, listOf(token)) else complex(2, bytes(2, kind) + z(token))
 
     private fun alert(op: Int, kind: Int, token: String, details: ByteArray) = complex(2, bytes(op, kind) + z(token) + details)
-    private fun complex(subtype: Int, body: ByteArray) = bytes(REPLY_COMPLEX, subtype and 255, subtype shr 8) + u32(body.size.toLong()) + body
+    private fun complex(subtype: Int, body: ByteArray) = bytes(REPLY_COMPLEX, subtype and 255, subtype shr 8) + le32(body.size.toLong()) + body
     private fun z(s: String) = s.toByteArray(Charsets.UTF_8) + bytes(0)
-    private fun u32(v: Long) = bytes((v and 255).toInt(), ((v shr 8) and 255).toInt(), ((v shr 16) and 255).toInt(), ((v shr 24) and 255).toInt())
-    private fun u32(v: Int) = u32(v.toLong())
 }

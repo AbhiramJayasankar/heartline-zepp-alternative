@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.sp
 import dev.heartline.app.HrPoint
 import dev.heartline.app.SeriesPoint
 import dev.heartline.app.MinuteState
-import dev.heartline.app.MinuteUi
 import dev.heartline.app.RrUi
 import dev.heartline.app.SatUi
 import dev.heartline.app.SleepNightUi
@@ -52,12 +51,9 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 internal val axisStyle = TextStyle(fontFamily = TextFamily, fontSize = 10.sp)
-private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
 
 internal fun DrawScope.label(tm: TextMeasurer, text: String, x: Float, y: Float, color: Color, alignEnd: Boolean = false, center: Boolean = false) {
     val r = tm.measure(text, axisStyle.copy(color = color))
@@ -68,8 +64,6 @@ internal fun DrawScope.label(tm: TextMeasurer, text: String, x: Float, y: Float,
     }
     drawText(r, topLeft = Offset(x + dx, y - r.size.height / 2f))
 }
-
-private fun clock(ts: Long): String = hhmm.format(Instant.ofEpochSecond(ts).atZone(ZoneId.systemDefault()))
 
 /** Heart rate over the last [windowS] seconds as an ink line on paper, gaps over 3 minutes left open. */
 @Composable
@@ -169,59 +163,14 @@ fun stateColor(s: MinuteState, p: Palette): Color? = when (s) {
     else -> null
 }
 
-/** One day minute by minute: state band on top, steps as bars, heart rate as a line. */
-@Composable
-fun DayTimeline(minutes: List<MinuteUi>, dayStart: Long, modifier: Modifier = Modifier) {
-    val c = HL.colors
-    val tm = rememberTextMeasurer()
-    Canvas(modifier.fillMaxWidth().height(190.dp)) {
-        val padR = 30.dp.toPx(); val padB = 18.dp.toPx(); val band = 22.dp.toPx()
-        val w = size.width - padR
-        val plotTop = band + 10.dp.toPx(); val plotH = size.height - plotTop - padB
-        fun x(ts: Long) = ((ts - dayStart) / 86400f) * w
-        val mw = max(1f, w / 1440f)
-        for (hour in 0..24 step 6) {
-            val px = w * hour / 24f
-            drawLine(c.line, Offset(px, 0f), Offset(px, size.height - padB), 1f)
-            label(tm, if (hour == 24) "24" else "%02d".format(hour), px, size.height - padB / 2, c.inkSoft, alignEnd = hour == 24, center = hour in 1..23)
-        }
-        minutes.forEach { m ->
-            val col = stateColor(m.state, c)
-            if (col != null) drawRect(col, Offset(x(m.ts), 0f), Size(mw + 0.5f, band))
-            else if (m.state == MinuteState.NOT_WORN) {
-                val px = x(m.ts)
-                if (((px / 4).toInt()) % 2 == 0) drawRect(c.line, Offset(px, 0f), Size(mw + 0.5f, band))
-            }
-        }
-        val maxSteps = max(30, minutes.maxOfOrNull { it.steps } ?: 0)
-        minutes.forEach { m ->
-            if (m.steps > 0) {
-                val bh = m.steps / maxSteps.toFloat() * plotH * 0.9f
-                drawRect(c.pulse.copy(alpha = 0.5f), Offset(x(m.ts), plotTop + plotH - bh), Size(mw + 0.5f, bh))
-            }
-        }
-        val hrs = minutes.filter { it.hr != null }
-        if (hrs.isNotEmpty()) {
-            val lo = max(30, hrs.minOf { it.hr!! } - 5).toFloat(); val hi = (hrs.maxOf { it.hr!! } + 5).toFloat()
-            fun y(v: Int) = plotTop + (1 - (v - lo) / (hi - lo)) * plotH
-            val path = Path()
-            hrs.forEachIndexed { i, m -> if (i == 0 || m.ts - hrs[i - 1].ts > 600) path.moveTo(x(m.ts), y(m.hr!!)) else path.lineTo(x(m.ts), y(m.hr!!)) }
-            drawPath(path, c.ink, style = Stroke(1.4.dp.toPx(), join = StrokeJoin.Round))
-            label(tm, hi.toInt().toString(), w + 5.dp.toPx(), plotTop, c.inkSoft)
-            label(tm, lo.toInt().toString(), w + 5.dp.toPx(), plotTop + plotH, c.inkSoft)
-        }
-    }
-}
-
-/** Beat-to-beat intervals over the recording; extra beats in red. */
 /** Round axis values every [step] from [lo] to [hi]. */
 private fun ticksEvery(lo: Double, hi: Double, step: Double): List<Double> {
     val out = ArrayList<Double>(); var v = kotlin.math.ceil(lo / step) * step
     while (v <= hi + 1e-9) { out.add(v); v += step }
     return out
 }
-/** A step giving 3 to 6 round ticks across [span]. */
-private fun niceStep(span: Double, targets: Int = 4): Double {
+/** A round step (1, 2, 2.5 or 5 × 10ⁿ) giving about [targets] ticks across [span]; every chart's axes use it. */
+internal fun roundStep(span: Double, targets: Int = 4): Double {
     val raw = span / targets
     val mag = Math.pow(10.0, Math.floor(Math.log10(raw)))
     return listOf(1.0, 2.0, 2.5, 5.0, 10.0).map { it * mag }.first { it >= raw }
@@ -253,11 +202,11 @@ fun Tachogram(rr: List<RrUi>, modifier: Modifier = Modifier) {
         val w = size.width - padR; val h = size.height - padB
         fun x(t: Double) = (t / tMax).toFloat() * w
         fun y(v: Double) = padT + (1 - ((v.coerceIn(lo, hi) - lo) / (hi - lo)).toFloat()) * (h - padT)
-        ticksEvery(lo, hi, niceStep(hi - lo)).forEach { v ->
+        ticksEvery(lo, hi, roundStep(hi - lo)).forEach { v ->
             drawLine(c.line, Offset(0f, y(v)), Offset(w, y(v)), 1f)
             label(tm, "${v.toInt()} ms", w + 6.dp.toPx(), y(v) - 6.dp.toPx(), c.inkSoft)
         }
-        ticksEvery(0.0, tMax, niceStep(tMax, 5)).forEach { t ->
+        ticksEvery(0.0, tMax, roundStep(tMax, 5)).forEach { t ->
             drawLine(c.line.copy(alpha = 0.7f), Offset(x(t), padT), Offset(x(t), h), 1f)
             label(tm, "${t.toInt()} s", x(t), size.height - padB / 2, c.inkSoft, center = t > 0 && x(t) < w - 20f)
         }
@@ -293,7 +242,7 @@ fun PoincarePlot(rr: List<RrUi>, modifier: Modifier = Modifier) {
         val side = min(size.width - padL - padR, size.height - padB - padT)
         fun px(v: Double) = padL + ((v.coerceIn(lo, hi) - lo) / (hi - lo)).toFloat() * side
         fun py(v: Double) = padT + side - ((v.coerceIn(lo, hi) - lo) / (hi - lo)).toFloat() * side
-        ticksEvery(lo, hi, niceStep(hi - lo)).forEach { v ->
+        ticksEvery(lo, hi, roundStep(hi - lo)).forEach { v ->
             drawLine(c.line, Offset(px(v), padT), Offset(px(v), padT + side), 1f)
             drawLine(c.line, Offset(padL, py(v)), Offset(padL + side, py(v)), 1f)
             label(tm, "${v.toInt()}", px(v), padT + side + 8.dp.toPx(), c.inkSoft, center = true)
@@ -314,7 +263,6 @@ fun PoincarePlot(rr: List<RrUi>, modifier: Modifier = Modifier) {
     }
 }
 
-/** The last 15 s of the filtered pulse with each detected beat marked. */
 /**
  * The filtered pulse with every beat Heartline found: filled dots were used, hollow ones were rejected (odd shape or
  * size, or the wrist was moving). Shows 15 s at a time; drag sideways to move through the whole recording.

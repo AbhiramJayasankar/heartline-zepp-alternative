@@ -48,8 +48,7 @@ class FaceParams(val entries: MutableList<Pair<Int, Any>> = mutableListOf()) {
                 val (desc, a1) = readVarint(buf, at); at = a1
                 val key = (desc ushr 3).toInt()
                 if (desc and 5L != 0L) {
-                    val bits = (0 until 4).fold(0) { acc, i -> acc or ((buf[at + i].toInt() and 255) shl (8 * i)) }
-                    out.entries.add(key to java.lang.Float.intBitsToFloat(bits)); at += 4
+                    out.entries.add(key to java.lang.Float.intBitsToFloat(buf.i32(at))); at += 4
                 } else {
                     val (v, a2) = readVarint(buf, at); at = a2
                     if (desc and 2L != 0L) { out.entries.add(key to decode(buf, at, at + v.toInt())); at += v.toInt() }
@@ -99,7 +98,7 @@ class FaceContainer(val header: ByteArray, val params: java.util.TreeMap<Int, Fa
         out.write(indexBlob)
         blocks.forEach { out.write(it.second) }
         var off = 1L   // offsets count from one FF byte before the first image
-        for (img in images) { u32(out, off); off += img.size }
+        for (img in images) { out.write(le32(off)); off += img.size }
         out.write(0xFF)
         images.forEach { out.write(it) }
         val body = out.toByteArray()
@@ -116,7 +115,7 @@ class FaceContainer(val header: ByteArray, val params: java.util.TreeMap<Int, Fa
         /** Reads an uncompressed face ([QuickLz.decompressFace] first for a compressed one). */
         fun unpack(plain: ByteArray): FaceContainer {
             require(plain.size > HEADER_SIZE && String(plain, 0, 4) == "UIHH") { "not a GTR 2 face" }
-            val infoLen = u32(plain, 80).toInt()
+            val infoLen = plain.u32(80).toInt()
             val index = FaceParams.decode(plain, HEADER_SIZE, HEADER_SIZE + infoLen)
             val head = index.child(1)!!
             val paramsLen = (head[1] as Long).toInt(); val stored = (head[2] as Long).toInt()
@@ -129,7 +128,7 @@ class FaceContainer(val header: ByteArray, val params: java.util.TreeMap<Int, Fa
             }
             var at = base + paramsLen
             val count = stored - 1
-            val table = (0 until count).map { u32(plain, at + 4 * it).toInt() }
+            val table = (0 until count).map { plain.u32(at + 4 * it).toInt() }
             at += 4 * count
             val images = table.map { off -> plain.copyOfRange(at + off, at + off + imageLength(plain, at + off)) }.toMutableList()
             return FaceContainer(plain.copyOf(HEADER_SIZE), params, images)
@@ -151,18 +150,15 @@ class FaceContainer(val header: ByteArray, val params: java.util.TreeMap<Int, Fa
 
         /** Bytes an image takes, from its header (gt2face.image_info). */
         fun imageLength(b: ByteArray, at: Int): Int {
-            fun u16(o: Int) = (b[at + o].toInt() and 255) or ((b[at + o + 1].toInt() and 255) shl 8)
             require(b[at] == 'B'.code.toByte() && b[at + 1] == 'M'.code.toByte()) { "not a BM image" }
-            return when (val fmt = u16(2)) {
-                0xFFFF -> 24 + 4 * u32(b, at + 4).toInt() * u32(b, at + 8).toInt()
-                0x65 -> 16 + u32(b, at + 12).toInt()
-                else -> { check(fmt >= 0); 16 + u16(12) * 4 + u16(8) * u16(6) }
+            return when (val fmt = b.u16(at + 2)) {
+                0xFFFF -> 24 + 4 * b.u32(at + 4).toInt() * b.u32(at + 8).toInt()
+                0x65 -> 16 + b.u32(at + 12).toInt()
+                else -> { check(fmt >= 0); 16 + b.u16(at + 12) * 4 + b.u16(at + 8) * b.u16(at + 6) }
             }
         }
 
-        private fun u32(b: ByteArray, at: Int): Long = (0 until 4).fold(0L) { acc, i -> acc or ((b[at + i].toLong() and 255) shl (8 * i)) }
         private fun putU32(b: ByteArray, at: Int, v: Long) { for (i in 0 until 4) b[at + i] = (v shr (8 * i) and 255).toByte() }
         private fun putU16(b: ByteArray, at: Int, v: Int) { b[at] = (v and 255).toByte(); b[at + 1] = (v shr 8 and 255).toByte() }
-        private fun u32(out: java.io.ByteArrayOutputStream, v: Long) { for (i in 0 until 4) out.write((v shr (8 * i) and 255).toInt()) }
     }
 }

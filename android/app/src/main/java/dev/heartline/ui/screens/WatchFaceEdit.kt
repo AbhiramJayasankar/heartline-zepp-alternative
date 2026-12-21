@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -80,13 +79,11 @@ import dev.heartline.ui.components.FacePart
 import dev.heartline.ui.components.FacePreview
 import dev.heartline.ui.components.MutedText
 import dev.heartline.ui.components.PillButton
-import dev.heartline.ui.components.SectionTitle
 import dev.heartline.ui.components.Segmented
 import dev.heartline.ui.components.facePartAt
 import dev.heartline.ui.components.rememberFaceValues
 import dev.heartline.ui.components.rememberPhoneFace
 import dev.heartline.ui.theme.HL
-import dev.heartline.ui.theme.raised
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

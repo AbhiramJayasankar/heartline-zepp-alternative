@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.heartline.app.HeartlineController
-import dev.heartline.service.FaceComplications
 import dev.heartline.service.FaceDesign
 import dev.heartline.service.FaceStyle
 import dev.heartline.service.FaceTemplate

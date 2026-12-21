@@ -51,10 +51,14 @@ fun watchWorkoutMarks(events: List<WatchStatEvent>, zone: ZoneId = ZoneId.system
         0x0901 -> "end" to e.params[32]
         else -> return@mapNotNull null
     }
-    if (e.sessionTs <= 0) return@mapNotNull null
+    // A garbled varint can be any 64-bit value; past year 9999 java.time throws, so such an event is skipped.
+    if (e.sessionTs !in 1..MAX_SESSION_TS) return@mapNotNull null
     val ts = LocalDateTime.ofEpochSecond(e.sessionTs, 0, ZoneOffset.UTC).atZone(zone).toEpochSecond()
     HealthPoint("watch_workout", ts, code?.toDouble(), mapOf("event" to kind, "type" to (code?.let { WORKOUT_TYPES[it.toInt()] } ?: "Workout")))
 }
+
+/** 9999-12-31T23:59:59 as local seconds since 1970. */
+private const val MAX_SESSION_TS = 253_402_300_799L
 
 /** A minimal protobuf reader for the fields above. */
 private class Proto(val b: ByteArray, var i: Int, val end: Int) {

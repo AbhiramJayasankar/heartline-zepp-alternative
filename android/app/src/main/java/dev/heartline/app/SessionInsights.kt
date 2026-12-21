@@ -75,7 +75,8 @@ internal fun fmtReps(v: Double): String = when {
 }
 /** Seconds as m:ss. */
 internal fun mmss(s: Double): String = s.roundToInt().let { "%d:%02d".format(it / 60, it % 60) }
-private fun kg(v: Double): String = if (v % 1.0 == 0.0) v.toInt().toString() else "%.1f".format(v)
+/** A weight or score as written in a log: whole numbers bare, anything else to one decimal ("50", "52.5"). */
+internal fun wholeOrOne(v: Double): String = if (v % 1.0 == 0.0) v.toInt().toString() else "%.1f".format(v)
 private fun thousands(v: Double): String = "%,d".format(v.roundToInt())
 private val shortDay = DateTimeFormatter.ofPattern("d MMM")
 
@@ -201,15 +202,15 @@ private fun findings(
     if (bests.isNotEmpty()) out += Finding(if (bests.size == 1) "A new best." else "${counts.getOrElse(bests.size) { "${bests.size}" }} new bests.",
         bests.joinToString(if (bests.size > 1) "\n" else "") { e ->
             val b = e.best!!; val p = e.prev!!.best!!
-            "${e.exercise} ${kg(b.loadKg)} kg × ${fmtReps(b.reps)} (estimated one-rep max ${kg(b.e1rmKg)} kg, up ${((b.e1rmKg / p.e1rmKg - 1) * 100).roundToInt()}% " +
-                "from ${kg(p.loadKg)} kg × ${fmtReps(p.reps)} ${on(e.prev.date)})."
+            "${e.exercise} ${wholeOrOne(b.loadKg)} kg × ${fmtReps(b.reps)} (estimated one-rep max ${wholeOrOne(b.e1rmKg)} kg, up ${((b.e1rmKg / p.e1rmKg - 1) * 100).roundToInt()}% " +
+                "from ${wholeOrOne(p.loadKg)} kg × ${fmtReps(p.reps)} ${on(e.prev.date)})."
         })
 
     ex.filter { e -> e.prev != null && e.prev.volumeKg > 0 && e.volumeKg < e.prev.volumeKg * 0.85 }.sortedBy { it.volumeKg / it.prev!!.volumeKg }.take(2).forEach { e ->
         val p = e.prev!!
         out += Finding("Less from ${e.exercise.lowercase()}.",
             "${thousands(e.volumeKg)} kg of volume over ${e.workingSets} sets, against ${thousands(p.volumeKg)} kg over ${p.workingSets} ${on(p.date)}" +
-                (e.best?.let { b -> ", best set ${kg(b.loadKg)} kg × ${fmtReps(b.reps)}" } ?: "") + ".")
+                (e.best?.let { b -> ", best set ${wholeOrOne(b.loadKg)} kg × ${fmtReps(b.reps)}" } ?: "") + ".")
     }
 
     val costed = ex.filter { it.rises.size >= 2 }.sortedByDescending { it.avgRise }
@@ -231,7 +232,7 @@ private fun findings(
     val failed = session.sets.filter { it.completed && it.failure && !it.cardio }
     if (failed.isNotEmpty()) out += Finding(if (failed.size == 1) "One set went to failure." else "${counts.getOrElse(failed.size) { "${failed.size}" }} sets went to failure.",
         failed.groupBy { it.exercise }.entries.joinToString("\n") { (n, rows) ->
-            "$n " + rows.joinToString(", ") { r -> "set ${r.setNumber} (${r.loadKg?.let { "${kg(it)} kg × " } ?: ""}${r.reps?.let(::fmtReps) ?: "?"}" +
+            "$n " + rows.joinToString(", ") { r -> "set ${r.setNumber} (${r.loadKg?.let { "${wholeOrOne(it)} kg × " } ?: ""}${r.reps?.let(::fmtReps) ?: "?"}" +
                 (r.restBeforeS?.let { ", after ${mmss(it)} rest" } ?: "") + ")" } + "."
         })
 

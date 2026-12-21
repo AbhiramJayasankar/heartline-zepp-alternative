@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +34,7 @@ import dev.heartline.ui.components.ZoneBars
 import dev.heartline.ui.components.clock
 import dev.heartline.ui.components.fmtHm
 import dev.heartline.ui.components.fmtInt
+import dev.heartline.ui.components.fmtOne
 import dev.heartline.ui.theme.HL
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -55,7 +55,7 @@ internal fun gpsNote(g: dev.heartline.app.GpsCheckUi): String {
 @Composable
 fun WorkoutScreen(controller: HeartlineController, route: Route.Workout, nav: Navigator) {
     val c = HL.colors
-    val day by remember(route.epochDay) { controller.activityDay(LocalDate.ofEpochDay(route.epochDay)) }.collectAsState(initial = null)
+    val day by remember(route.epochDay) { controller.activityDay(LocalDate.ofEpochDay(route.epochDay)) }.collectAsStateWithLifecycle(initialValue = null)
     val w = day?.workouts?.firstOrNull { it.start == route.start }
     val friends by controller.friends.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf(false) }
@@ -68,11 +68,11 @@ fun WorkoutScreen(controller: HeartlineController, route: Route.Workout, nav: Na
             Triple("Duration", fmtHm(w.durationS / 60), null), Triple("Active", d.activeS?.let { fmtHm(it / 60) } ?: "–", null), Triple("Calories", fmtInt(w.calories), "kcal"),
             Triple("Distance", ((d.phoneM ?: d.gps?.distanceM ?: w.distanceM?.takeIf { it > 0 })?.let { "%.2f".format(it / 1000.0) }) ?: "–", "km"),
             Triple("Avg pace", pace(d.avgPaceSPerKm), "/km"), Triple("Best pace", pace(d.bestPaceSPerKm), "/km"),
-            Triple("Avg speed", one(d.avgSpeedKmh), "km/h"), Triple("Max speed", one(d.maxSpeedKmh), "km/h"), Triple("Steps", fmtInt(w.steps), null),
+            Triple("Avg speed", fmtOne(d.avgSpeedKmh), "km/h"), Triple("Max speed", fmtOne(d.maxSpeedKmh), "km/h"), Triple("Steps", fmtInt(w.steps), null),
             // A zero from the watch on a gym workout means "not measured"; those tiles are left out.
             Triple("Cadence", fmtInt(d.avgCadence?.takeIf { it > 0 }), "spm"), Triple("Max cadence", fmtInt(d.maxCadence?.takeIf { it > 0 }), "spm"), Triple("Stride", fmtInt(d.avgStrideCm?.takeIf { it > 0 }), "cm"),
             Triple("Ascent", d.ascentM?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "–", "m"), Triple("Descent", d.descentM?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "–", "m"), Triple("Load", d.load?.roundToInt()?.toString() ?: "–", null),
-            Triple("Training effect", one(d.trainingEffect), null), Triple("Recovery", d.recoveryHours?.let { "$it h" } ?: "–", null),
+            Triple("Training effect", fmtOne(d.trainingEffect), null), Triple("Recovery", d.recoveryHours?.let { "$it h" } ?: "–", null),
         ))
         d.gps?.let { g -> Gap(14); dev.heartline.ui.components.Note(gpsNote(g)) }
         d.phoneM?.let { m -> Gap(14); dev.heartline.ui.components.Note("Distance, pace, route and laps come from the phone's GPS, recorded by the capture alongside: " +

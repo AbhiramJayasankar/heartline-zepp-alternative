@@ -89,14 +89,8 @@ interface HeartlineController {
     val lastHeartRate: StateFlow<Int?>
     /** Asks the watch which face it shows now, when it is connected and nothing is being sent. */
     fun refreshWatchFace()
-    /** Sends one of [dev.heartline.service.WatchFaceSender.BUILT_IN] (by file name) to the watch. */
-    fun sendWatchFace(file: String)
-    /** Sends a GTR 2 / GTR 2e watch face file the person picked. */
-    fun sendWatchFaceFile(uri: Uri)
     /** The faces Heartline has put on the watch and how many it takes, as far as known. */
     val watchFaces: StateFlow<dev.heartline.protocol.WatchFaceList>
-    /** The wearer deleted face [id] on the watch. */
-    fun forgetWatchFace(id: Long)
     /** The wearer's design for each of the three faces (a face not edited yet: its own). */
     val faceDesigns: StateFlow<Map<dev.heartline.service.FaceStyle, dev.heartline.service.FaceDesign>>
     /** Keeps a design for its face (its face's own: forgotten), used when it is next sent. */
@@ -190,9 +184,6 @@ interface HeartlineController {
     fun setWebSearchKey(service: String, key: String)
     /** [question] through the saved key and model, without sending anything to the watch: what the watch would do. */
     suspend fun testAssistantAi(question: String): String
-
-    /** The last Alexa recording through Gemini and then the answers model, without sending anything to the watch. */
-    suspend fun testSpeech(): String
 
     /** The watch's app list in order; saved locally, sent by [sendWatchMenu]. */
     val watchMenu: StateFlow<List<MenuAppUi>>
@@ -431,9 +422,9 @@ data class BackgroundUi(
 
 enum class LinkState { DISCONNECTED, SCANNING, CONNECTING, AUTHENTICATING, CONNECTED, ERROR }
 
-data class ConnectionUi(val state: LinkState = LinkState.DISCONNECTED, val since: Long? = null, val error: String? = null, val rssi: Int? = null)
+data class ConnectionUi(val state: LinkState = LinkState.DISCONNECTED, val since: Long? = null, val error: String? = null)
 data class BatteryUi(val level: Int, val charging: Boolean, val lastCharged: String?)
-data class DeviceUi(val model: String, val mac: String, val firmware: String?, val hardware: String?, val serial: String?)
+data class DeviceUi(val model: String, val mac: String, val firmware: String?)
 data class HrPoint(val ts: Long, val bpm: Int)
 data class LiveHrUi(val streaming: Boolean = false, val bpm: Int? = null, val ts: Long? = null, val recent: List<HrPoint> = emptyList())
 data class StepsUi(val steps: Int, val distanceM: Int?, val calories: Int?)
@@ -554,7 +545,6 @@ data class PrefsUi(
     val profile: ProfileUi = ProfileUi(),
     val forwarding: ForwardingUi = ForwardingUi(),
     val onboarded: Boolean = false,
-    val hasKey: Boolean = false,
     val watchMac: String? = null,
 )
 
@@ -565,7 +555,7 @@ val SAMPLE_APPS = listOf("" to "Heartline", "com.whatsapp" to "WhatsApp", "org.t
 
 /** One automatic overnight sample: RMSSD when clean, else why it was set aside. [night] is the morning it belongs to. */
 data class OvernightSampleUi(val ts: Long, val night: java.time.LocalDate?, val rmssd: Double?, val hr: Double?, val breathing: Double?, val quality: Double, val usableS: Double, val reason: String?,
-    val attempt: Int = 0, val lengthS: Int = 0)
+    val attempt: Int = 0)
 /** An automatic heart check in progress: [night] for overnight HRV, else daytime; [attempt] counts tries since the last clean one. */
 data class HrvCheckUi(val night: Boolean, val startedAt: Long, val seconds: Int, val attempt: Int)
 data class OvernightUi(val enabled: Boolean = false, val status: String = "Off", val samples: List<OvernightSampleUi> = emptyList(),

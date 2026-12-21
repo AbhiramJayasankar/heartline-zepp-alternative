@@ -62,12 +62,10 @@ import dev.heartline.app.HeartlineController
 import dev.heartline.app.PlaceUi
 import dev.heartline.ui.Navigator
 import dev.heartline.ui.components.ButtonStyle
-import dev.heartline.ui.components.Dot
 import dev.heartline.ui.components.MutedText
 import dev.heartline.ui.components.Panel
 import dev.heartline.ui.components.PillButton
 import dev.heartline.ui.components.SectionTitle
-import dev.heartline.ui.components.Stat
 import dev.heartline.ui.theme.HL
 import kotlinx.coroutines.delay
 import java.time.DayOfWeek

@@ -11,19 +11,17 @@ internal const val CAPTURE_COACH = "capture_coach_"
 /** [stale]: the page's numbers changed after the note was written (a log edit, say); it is still shown until rewritten. */
 data class CoachUi(val note: String, val next: List<String>, val model: String, val at: Long, val stale: Boolean = false)
 
-private fun num(v: Double): String = if (v % 1.0 == 0.0) v.toInt().toString() else "%.1f".format(v)
-
 /** One logged set as the coach reads it: "50 kg x 7 (rest 3:20, 1 in reserve, to failure; stopped short)". */
 private fun setLine(r: LoggedSet): String {
     val what = when {
-        r.cardio -> listOfNotNull(r.speedKmh?.let { "${num(it)} km/h" }, r.inclinePct?.let { "${num(it)}% incline" },
+        r.cardio -> listOfNotNull(r.speedKmh?.let { "${wholeOrOne(it)} km/h" }, r.inclinePct?.let { "${wholeOrOne(it)}% incline" },
             r.durationS?.let { mmss(it) }).joinToString(", ")
-        r.assistKg != null -> "assisted ${num(r.assistKg)} kg x ${r.reps?.let(::fmtReps) ?: "?"}"
-        else -> "${r.loadKg?.let { "${num(it)} kg" } ?: "bodyweight"} x ${r.reps?.let(::fmtReps) ?: "?"}"
+        r.assistKg != null -> "assisted ${wholeOrOne(r.assistKg)} kg x ${r.reps?.let(::fmtReps) ?: "?"}"
+        else -> "${r.loadKg?.let { "${wholeOrOne(it)} kg" } ?: "bodyweight"} x ${r.reps?.let(::fmtReps) ?: "?"}"
     }
     val extra = listOfNotNull(
-        r.restBeforeS?.let { "rest ${mmss(it)}" }, r.rir?.let { "${num(it)} in reserve" }, if (r.failure) "to failure" else null,
-        r.difficulty?.let { "difficulty ${num(it)}/10" }, r.notes.trim().takeIf { it.isNotEmpty() },
+        r.restBeforeS?.let { "rest ${mmss(it)}" }, r.rir?.let { "${wholeOrOne(it)} in reserve" }, if (r.failure) "to failure" else null,
+        r.difficulty?.let { "difficulty ${wholeOrOne(it)}/10" }, r.notes.trim().takeIf { it.isNotEmpty() },
     )
     return (if (r.setType.startsWith("warm")) "warm-up " else "") + what + (if (extra.isEmpty()) "" else " (${extra.joinToString("; ")})")
 }
@@ -39,12 +37,12 @@ internal fun coachFacts(a: CaptureAnalysisUi, ins: SessionInsights, day: String?
     for (e in ins.exercises) {
         val rows = ins.session.sets.filter { it.exercise == e.exercise }
         appendLine("- ${e.exercise}: " + rows.filter { it.completed }.joinToString("; ", transform = ::setLine))
-        e.best?.let { appendLine("  best estimated 1RM ${num(it.e1rmKg)} kg, from ${num(it.loadKg)} kg x ${fmtReps(it.reps)}") }
+        e.best?.let { appendLine("  best estimated 1RM ${wholeOrOne(it.e1rmKg)} kg, from ${wholeOrOne(it.loadKg)} kg x ${fmtReps(it.reps)}") }
         if (e.volumeKg > 0) appendLine("  working volume ${e.volumeKg.roundToInt()} kg over ${e.workingSets} sets")
         e.prev?.let { p ->
             appendLine("  last time, ${p.date}" + (if (!p.name.equals(e.exercise, true)) " (logged as ${p.name})" else "") +
                 ": ${p.workingSets} working sets, volume ${p.volumeKg.roundToInt()} kg" +
-                (p.best?.let { b -> ", best ${num(b.loadKg)} kg x ${fmtReps(b.reps)} (estimated 1RM ${num(b.e1rmKg)} kg)" } ?: ""))
+                (p.best?.let { b -> ", best ${wholeOrOne(b.loadKg)} kg x ${fmtReps(b.reps)} (estimated 1RM ${wholeOrOne(b.e1rmKg)} kg)" } ?: ""))
         } ?: appendLine("  first time in the log")
         e.avgRise?.let { appendLine("  heart rate rose about ${it.roundToInt()} bpm a set, highest ${e.peakHr ?: "?"}") }
         if (e.skipped.isNotEmpty()) appendLine("  skipped: " + e.skipped.joinToString("; ", transform = ::setLine))
@@ -53,7 +51,7 @@ internal fun coachFacts(a: CaptureAnalysisUi, ins: SessionInsights, day: String?
     a.cardio.filter { it.name != null || it.end - it.start >= 300 }.forEach { k ->
         appendLine("Cardio block ${k.name ?: k.kind}: steady ${k.steadyHr ?: "?"} bpm, peak ${k.peakHr ?: "?"}, fell ${k.drop60 ?: "?"} bpm in the minute after.")
     }
-    ins.restReps.mapNotNull { r -> r.verdict?.let { "${r.exercise} at ${num(r.loadKg)} kg: $it" } }.takeIf { it.isNotEmpty() }?.let {
+    ins.restReps.mapNotNull { r -> r.verdict?.let { "${r.exercise} at ${wholeOrOne(r.loadKg)} kg: $it" } }.takeIf { it.isNotEmpty() }?.let {
         appendLine("Rest against reps:"); it.forEach { line -> appendLine("- $line") }
     }
     if (ins.findings.isNotEmpty()) {

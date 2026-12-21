@@ -268,13 +268,13 @@ internal fun CardioBlock(
             (if (f.src["calories"] == "treadmill equation") ". The equation works from the belt's speed and slope and your own weight; a treadmill display assumes a weight unless you enter one, and watches estimate from heart rate." else "."))
         Gap(4)
     }
-    prev?.let { (pa, pk) -> CardioCompare(a, k, f, pa, pk, remember(pa, pk, log, energyOf) { cardioFacts(pa, pk, log, energyOf(pa)) }, onOpenPrev) }
+    prev?.let { (pa, pk) -> CardioCompare(k, f, pa, pk, remember(pa, pk, log, energyOf) { cardioFacts(pa, pk, log, energyOf(pa)) }, onOpenPrev) }
 }
 
 /** This block against the same block last time: the settings, then what the heart did at them. */
 @Composable
 internal fun CardioCompare(
-    a: CaptureAnalysisUi, k: dev.heartline.app.CardioUi, f: CardioFacts,
+    k: dev.heartline.app.CardioUi, f: CardioFacts,
     pa: CaptureAnalysisUi, pk: dev.heartline.app.CardioUi, pf: CardioFacts, onOpen: (() -> Unit)?,
 ) {
     val c = HL.colors

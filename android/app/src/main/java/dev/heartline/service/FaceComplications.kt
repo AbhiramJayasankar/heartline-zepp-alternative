@@ -367,13 +367,15 @@ object FaceComplications {
 
     /** Glyphs of [text] ("6420", "4.2", "-12°", "72bpm"), 1 px apart, the whole centred on [mid]. */
     private fun drawNumber(canvas: Canvas, g: ComplicationParts.Glyphs, text: String, mid: Float, baseline: Float, colour: Int) {
-        val pieces = split(text).filter { it[0].isDigit() || it in g.extras }
+        // Only 0-9 have pictures: isDigit() also takes other scripts' digits ("%02d" gives ١٩ in Arabic), and their
+        // offset from '0' reached far past the strip, so drawing the date threw.
+        val pieces = split(text).filter { it[0] in '0'..'9' || it in g.extras }
         if (pieces.isEmpty()) return
         val width = pieces.sumOf { g.width(it) } + NUM_GAP * (pieces.size - 1)
         var x = mid - width / 2f
         val p = tinted(colour)
         for (piece in pieces) {
-            val b = if (piece[0].isDigit()) g.digit(piece[0] - '0') else g.extra(piece)
+            val b = if (piece[0] in '0'..'9') g.digit(piece[0] - '0') else g.extra(piece)
             canvas.drawBitmap(b, x.roundToInt().toFloat(), baseline - g.base, p)
             x += b.width + NUM_GAP
         }

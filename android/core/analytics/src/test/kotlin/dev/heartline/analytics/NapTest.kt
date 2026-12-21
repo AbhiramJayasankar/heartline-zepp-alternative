@@ -3,6 +3,7 @@ package dev.heartline.analytics
 import java.time.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Naps are kept out of the nights: an evening nap is not the next night, nor added to its hours. */
@@ -21,6 +22,16 @@ class NapTest {
         return out
     }
     private fun at(d: LocalDate, h: Int, m: Int) = d.atTime(h, m).atZone(zone)
+
+    @Test fun nightLikeUsesEightOnTheClockWhenClocksChange() {
+        // midnight + 8 h is 7:00 on the day the clocks go back and 9:00 on the day they go forward.
+        val ny = ZoneId.of("America/New_York")
+        fun block(d: LocalDate, from: LocalTime, to: LocalTime) =
+            SleepBlock(d.atTime(from).atZone(ny).toEpochSecond()).also { it.end = d.atTime(to).atZone(ny).toEpochSecond() }
+        assertTrue(nightLike(block(LocalDate.of(2026, 11, 1), LocalTime.of(7, 20), LocalTime.of(7, 50)), ny))
+        assertFalse(nightLike(block(LocalDate.of(2026, 3, 8), LocalTime.of(8, 20), LocalTime.of(8, 50)), ny))
+        assertTrue(nightLike(block(LocalDate.of(2026, 3, 8), LocalTime.of(7, 20), LocalTime.of(7, 50)), ny))
+    }
 
     /** Last night 02:40-10:21, awake, a nap 19:20-20:10, awake, then tonight 02:00-09:00. */
     private fun week(withTonight: Boolean): List<MinuteSample> =

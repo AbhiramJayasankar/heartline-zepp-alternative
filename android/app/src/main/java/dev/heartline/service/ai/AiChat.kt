@@ -140,7 +140,7 @@ class OpenAiApi(private val http: Transport) : ChatApi {
         }
         val headers = mutableMapOf("Authorization" to "Bearer $key", "Content-Type" to "application/json")
         if (p.isOpenRouter) { headers["HTTP-Referer"] = "https://github.com/AbhiramJayasankar/heartline-zepp-alternative"; headers["X-Title"] = "Heartline" }
-        val r = try { http("POST", "${p.baseUrl}/chat/completions", headers, body.toString(), timeoutMs) } catch (e: Exception) { throw AiErrors.of(e) }
+        val r = try { http("POST", "${p.baseUrl}/chat/completions", headers, body.toString(), timeoutMs) } catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e); throw AiErrors.of(e) }
         if (r.code !in 200..299) throw AiErrors.http(p.name, r.code, r.body, r.retryAfter)
         val o = runCatching { JSONObject(r.body) }.getOrElse { throw badAnswer("${p.name} sent something that isn't JSON: ${r.body.take(120)}") }
         // A routed request can also fail inside a 200 reply.
@@ -165,7 +165,7 @@ class OpenAiApi(private val http: Transport) : ChatApi {
     }
 
     override suspend fun models(p: AiProvider, key: String): List<CatalogModel> {
-        val r = try { http("GET", "${p.baseUrl}/models", mapOf("Authorization" to "Bearer $key"), null, 30_000) } catch (e: Exception) { throw AiErrors.of(e) }
+        val r = try { http("GET", "${p.baseUrl}/models", mapOf("Authorization" to "Bearer $key"), null, 30_000) } catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e); throw AiErrors.of(e) }
         if (r.code !in 200..299) throw AiErrors.http(p.name, r.code, r.body, r.retryAfter)
         val a = runCatching { JSONObject(r.body).optJSONArray("data") }.getOrNull() ?: throw badAnswer("${p.name}'s model list isn't in the usual shape")
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { m ->
@@ -217,7 +217,7 @@ class GeminiApi(private val http: Transport) : ChatApi {
             JSONObject().put("name", t.name).put("description", t.description).put("parameters", schema(t.parameters))
         }))))
         val r = try { http("POST", "${p.baseUrl}/models/$name:generateContent", mapOf("x-goog-api-key" to key, "Content-Type" to "application/json"), body.toString(), timeoutMs) }
-            catch (e: Exception) { throw AiErrors.of(e) }
+            catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e); throw AiErrors.of(e) }
         if (r.code !in 200..299) throw AiErrors.http(p.name, r.code, r.body, r.retryAfter)
         val o = runCatching { JSONObject(r.body) }.getOrElse { throw badAnswer("${p.name} sent something that isn't JSON") }
         val candidate = o.optJSONArray("candidates")?.optJSONObject(0)
@@ -244,7 +244,7 @@ class GeminiApi(private val http: Transport) : ChatApi {
         var page: String? = null
         do {
             val url = "${p.baseUrl}/models?pageSize=1000" + (page?.let { "&pageToken=$it" } ?: "")
-            val r = try { http("GET", url, mapOf("x-goog-api-key" to key), null, 30_000) } catch (e: Exception) { throw AiErrors.of(e) }
+            val r = try { http("GET", url, mapOf("x-goog-api-key" to key), null, 30_000) } catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e); throw AiErrors.of(e) }
             if (r.code !in 200..299) throw AiErrors.http(p.name, r.code, r.body, r.retryAfter)
             val o = JSONObject(r.body)
             val a = o.optJSONArray("models") ?: JSONArray()

@@ -13,7 +13,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.heartline.app.RhythmStatus
 import dev.heartline.app.SessionUi
 import dev.heartline.ui.Navigator
@@ -34,11 +33,9 @@ private fun yours(history: List<SessionUi>, pick: (SessionUi) -> Double?): Yours
 }
 
 /**
- * Everything below a heart check's charts: what stood out, then each number with what it is, how Heartline works it out,
- * your own range from earlier clean checks, the usual range for adults, and whether it is worth a look.
- * [history] is earlier checks (not this one); [resting] is your recent resting heart rate.
+ * What stood out in a check, worst first, for the top of the result page. [history] is earlier checks (not this one);
+ * [resting] is your recent resting heart rate.
  */
-/** What stood out in a check, worst first, for the top of the result page. */
 @Composable
 fun CheckGlance(s: SessionUi, history: List<SessionUi>, resting: Double?, friend: Boolean = false) {
     val c = HL.colors

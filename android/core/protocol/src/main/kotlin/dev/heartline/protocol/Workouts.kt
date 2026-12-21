@@ -39,13 +39,7 @@ fun parseWorkoutSummary(data: ByteArray): Workout? {
 /** health.parse_workout_details / HuamiActivityDetailsParser: wrapping offsets and packed HR triples. */
 fun parseWorkoutDetails(data: ByteArray): List<TrackPoint> {
     val track = mutableListOf<TrackPoint>()
-    var total = 0
-    var last = 0
-    for (n in 0 until data.size / 8) {
-        val i = n * 8
-        val off = data.u8(i + 1)
-        total += if (last <= off) off - last else off
-        last = off
+    forEachDetailRecord(data) { i, total ->
         if (data.u8(i) == 1) {
             if ((i + 3..i + 7).all { data.u8(it) == 0 }) {
                 if (data.u8(i + 2) != 0) track.add(TrackPoint(total, data.u8(i + 2)))
@@ -56,4 +50,19 @@ fun parseWorkoutDetails(data: ByteArray): List<TrackPoint> {
         }
     }
     return track
+}
+
+/**
+ * The eight-byte detail records (type u8, offset u8, payload[6]; a short tail is ignored) with each one's seconds from
+ * the start: the one-byte offset wraps, and a smaller offset than the last adds itself (HuamiActivityDetailsParser).
+ */
+internal inline fun forEachDetailRecord(data: ByteArray, block: (i: Int, total: Int) -> Unit) {
+    var total = 0
+    var last = 0
+    for (i in 0 until data.size - 7 step 8) {
+        val offset = data.u8(i + 1)
+        total += if (last <= offset) offset - last else offset
+        last = offset
+        block(i, total)
+    }
 }

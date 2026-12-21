@@ -17,8 +17,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * A watch face that ships with the app: `assets/faces/<file>.bin`, `<file>.png` to show it, and `live/<file>/` to
- * draw it with the time moving on the Watch page. [id] is the face id in the file (`watchfaces/build.py`).
+ * A watch face earlier versions shipped and sent (`watchfaces/build.py`): kept so a face still on the watch shows by
+ * name. [id] is the face id in the file.
  */
 data class BuiltInFace(val file: String, val id: Long, val name: String, val about: String)
 
@@ -31,19 +31,13 @@ data class WatchFaceStatus(
 )
 
 /**
- * Sends watch faces to the watch: the ones built into the app ([BUILT_IN], made by `watchfaces/build.py`) or a
- * GTR 2 / GTR 2e face file the person picks. The watch keeps the face and switches to it; its own face list (long
- * press on the face) switches back.
+ * Sends watch faces to the watch: a design built on the phone ([sendDesign]) or a GTR 2 / GTR 2e face file
+ * ([sendFile]). The watch keeps the face and switches to it; its own face list (long press on the face) switches back.
  */
 class WatchFaceSender(private val context: Context, private val db: HeartlineDatabase, private val watch: WatchConnection) {
     private val state = MutableStateFlow(WatchFaceStatus())
     val status: StateFlow<WatchFaceStatus> = state
     private val lock = Mutex()
-
-    suspend fun sendBuiltIn(file: String) {
-        val face = BUILT_IN.first { it.file == file }
-        send(face.name, withContext(Dispatchers.IO) { context.assets.open("faces/${face.file}.bin").use { it.readBytes() } })
-    }
 
     /** Builds [design] on the phone and sends it to its face's place on the watch; keeps it as what the watch shows. */
     suspend fun sendDesign(design: FaceDesign) {

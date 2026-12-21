@@ -273,8 +273,10 @@ class FaceTemplate private constructor(
         hypot(max(qx, 0f), max(qy, 0f)) + min(max(qx, qy), 0f) - r
     }
 
+    // The page draws on the main thread while [build] (sending a face) draws the same template's preview off it, so
+    // these caches are locked as [aodDashCache] is: a HashMap written from two threads at once can lose or break entries.
     private val digitCache = HashMap<Int, List<Bitmap>>()
-    private fun digits(colour: Int): List<Bitmap> = digitCache.getOrPut(colour) {
+    private fun digits(colour: Int): List<Bitmap> = synchronized(digitCache) { digitCache.getOrPut(colour) {
         val dw = spec.getInt("digitW"); val dh = spec.getInt("digitH")
         val digits = spec.getJSONArray("digits")
         (0 until 10).map { k ->
@@ -282,11 +284,11 @@ class FaceTemplate private constructor(
             IntArray(dw * dh) { i -> ((plain[at + 4 * i + 3].toInt() and 255) shl 24) or (colour and 0xFFFFFF) }
                 .let { Bitmap.createBitmap(it, dw, dh, Bitmap.Config.ARGB_8888) }
         }
-    }
+    } }
 
     private val handCache = HashMap<Pair<String, Int?>, Pair<Bitmap, Pair<Float, Float>>>()
     /** A hand as drawn at 12 o'clock and its pivot; [white] tints its white parts (the second hand). */
-    private fun hand(key: String, white: Int?): Pair<Bitmap, Pair<Float, Float>> = handCache.getOrPut(key to white) {
+    private fun hand(key: String, white: Int?): Pair<Bitmap, Pair<Float, Float>> = synchronized(handCache) { handCache.getOrPut(key to white) {
         val h = spec.getJSONObject("hands").getJSONObject(key)
         val w = h.getInt("w"); val ht = h.getInt("h"); val at = h.getInt("offset") + HEADER
         val px = IntArray(w * ht) { i ->
@@ -296,7 +298,7 @@ class FaceTemplate private constructor(
             else (a shl 24) or ((white shr 16 and 255) * r / 255 shl 16) or ((white shr 8 and 255) * g / 255 shl 8) or ((white and 255) * b / 255)
         }
         Bitmap.createBitmap(px, w, ht, Bitmap.Config.ARGB_8888) to (h.getInt("px").toFloat() to h.getInt("py").toFloat())
-    }
+    } }
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
 

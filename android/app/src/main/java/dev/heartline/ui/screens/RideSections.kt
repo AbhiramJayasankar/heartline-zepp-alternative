@@ -28,11 +28,10 @@ import dev.heartline.ui.components.MutedText
 import dev.heartline.ui.components.Panel
 import dev.heartline.ui.components.SectionTitle
 import dev.heartline.ui.components.clock
+import dev.heartline.ui.components.fmtOne
 import dev.heartline.ui.theme.HL
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-private fun kmh(v: Double?) = v?.let { "%.1f".format(it) } ?: "–"
 
 /** The few plain sentences that sum up a ride. */
 internal fun rideSentences(r: RideSummary): List<String> = buildList {
@@ -66,8 +65,8 @@ internal fun RideSection(r: RideSummary, speed: List<SeriesPoint> = emptyList(),
     Gap(24); SectionTitle(title); Gap(10)
     StatGrid(listOf(
         Triple("Distance", "%.2f".format(r.distanceM / 1000), "km"), Triple("Moving", clock(r.movingS.toDouble()), null),
-        Triple("Average", kmh(r.avgKmh), "km/h"),
-        Triple("Best 5 min", kmh(r.top5MinKmh), "km/h"), Triple("Best 30 s", kmh(r.top30Kmh), "km/h"),
+        Triple("Average", fmtOne(r.avgKmh), "km/h"),
+        Triple("Best 5 min", fmtOne(r.top5MinKmh), "km/h"), Triple("Best 30 s", fmtOne(r.top30Kmh), "km/h"),
         Triple("Stops", if (r.stops == 0) "0" else "${r.stops}", null),
         Triple("Climb", r.climbM?.roundToInt()?.toString() ?: "–", "m"), Triple("Descent", r.descentM?.roundToInt()?.toString() ?: "–", "m"),
         Triple("Longest stop", if (r.stops == 0) "–" else clock(r.longestStopS.toDouble()), null),

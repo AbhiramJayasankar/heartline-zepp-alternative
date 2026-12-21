@@ -29,8 +29,6 @@ data class WorkoutDetailsExt(
  */
 fun parseWorkoutDetailsExt(data: ByteArray, summary: ByteArray? = null): WorkoutDetailsExt {
     var altitude = summary?.takeIf { it.size >= 24 }?.i32(20)?.takeUnless { it == -20000 }
-    var total = 0
-    var last = 0
     val altitudes = mutableListOf<WorkoutValuePoint>()
     val pauses = mutableListOf<Int>()
     val resumes = mutableListOf<Int>()
@@ -39,10 +37,7 @@ fun parseWorkoutDetailsExt(data: ByteArray, summary: ByteArray? = null): Workout
     val cadences = mutableListOf<WorkoutValuePoint>()
     val strides = mutableListOf<WorkoutValuePoint>()
     val splits = mutableListOf<WorkoutSplit>()
-    for (i in 0 until data.size - 7 step 8) {
-        val offset = data.u8(i + 1)
-        total += if (last <= offset) offset - last else offset
-        last = offset
+    forEachDetailRecord(data) { i, total ->
         val type = data.u8(i)
         when (type) {
             0 -> {

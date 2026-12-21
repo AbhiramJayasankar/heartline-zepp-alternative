@@ -78,8 +78,9 @@ fun notificationPayload(title: String, body: String, kind: NotificationKind = No
     if (kind == NotificationKind.CALL) return bytes(3, 0, 0, 0, 0, 0) + fit(heading, 64) + bytes(0, 0, 0, 2)
     val prefix = if (kind == NotificationKind.GENERIC) bytes(5) + EXTRA_HEADER + bytes(1)
         else bytes(0xFA) + EXTRA_HEADER + bytes(1, icon and 255)
-    val suffix = if (kind == NotificationKind.GENERIC) bytes(0, 32, 0) else "\u0000$app\u0000".toByteArray(Charsets.UTF_8)
-    return prefix + fit("$heading\u0000$message\n\n", max - prefix.size - suffix.size) + suffix
+    // The app name is cut at a quarter of [max] so the text always has room (a longer name made the room negative and threw).
+    val suffix = if (kind == NotificationKind.GENERIC) bytes(0, 32, 0) else bytes(0) + fit(app, max / 4) + bytes(0)
+    return prefix + fit("$heading\u0000$message\n\n", (max - prefix.size - suffix.size).coerceAtLeast(0)) + suffix
 }
 
 /** health.chunked_writes / HuamiSupport.writeToChunkedOld; keep MTU 23 unless the watch requests more. */

@@ -13,10 +13,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -33,7 +31,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
@@ -43,7 +40,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
@@ -55,9 +51,7 @@ import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.sin
 
 /*
@@ -183,7 +177,7 @@ fun SceneArtworkHero(picture: ImageBitmap, modifier: Modifier = Modifier, testTa
 
 /**
  * Draws [scene] behind this element (the page's top block, status bar included), tinted by [tint] where the scene has
- * no colour of its own. [bpm] paces the heart monitor's beats.
+ * no colour of its own. [bpm] (else the latest of [hr]) sets how rugged the heart's ridges are.
  */
 @Composable
 fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = null, focus: Rect? = null,
@@ -195,7 +189,6 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
     val c = HL.colors
     // Still pictures, each drawn once at a moment chosen to look settled: nothing redraws while scrolling.
     val clock = rememberSceneClock(false, still = 2.4f)
-    val beats = (bpm ?: 62).coerceIn(35, 190)
     val look = rememberTodayLook()
     val daySky = LocalDaySky.current ?: look.sky
     val style = LocalSceneStyle.current ?: look.style
@@ -216,8 +209,8 @@ fun Modifier.scenery(scene: Scene, tint: Color = HL.colors.pulse, bpm: Int? = nu
             val drawScene: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = { if (drawn != null) when (scene) {
                 Scene.DAY -> drawTodayLines(c, t, pinnedHour ?: LocalTime.now().let { it.hour + it.minute / 60f }, inset, drawn)
                 Scene.NIGHT -> drawSleepLines(c, t, inset, drawn, lineStars)
-                Scene.PULSE -> drawHeartLines(c, t, beats, inset, drawn)
-                Scene.WATCH -> drawWatchLines(c, t, drawn, focus)
+                Scene.PULSE -> drawHeartLines(c, t, inset, drawn)
+                Scene.WATCH -> drawWatchLines(c, drawn, focus)
                 else -> Unit
             } else when (scene) {
                 Scene.DAY -> {
@@ -266,9 +259,6 @@ private fun Palette.strength(k: Float = 1f) = (if (isDark) 0.30f else 0.17f) * k
 /** The sky: [top] at the top, fading into the page by the scene's bottom edge. */
 private fun DrawScope.sky(top: Color) =
     drawRect(Brush.verticalGradient(0f to top, 0.5f to top.copy(alpha = top.alpha * 0.55f), 1f to Color.Transparent))
-
-/** 1 at the top of the scene, 0 at its bottom: how much of a detail at [y] shows. */
-private fun DrawScope.fall(y: Float) = (1f - y / size.height).coerceIn(0f, 1f).pow(1.3f)
 
 // ---- Today ----
 
