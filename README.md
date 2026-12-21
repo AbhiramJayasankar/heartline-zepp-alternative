@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/screens.png" alt="Heartline app screens: a gym session's heart-rate chart with exercise lanes, the AI coach's note, calories by exercise, the sleep page and trends" width="100%">
+  <img src="docs/images/screens.webp" alt="Heartline's five tabs, each under a 3D scene: Today with a sea, Sleep with a moonlit lake, Heart with red mountain ranges, Activity with a path up a green hill, and Watch with the watch showing its live face" width="100%">
 </p>
 
 <h1 align="center">Heartline: an open-source Zepp app alternative for the Amazfit GTR 2e</h1>
@@ -19,7 +19,7 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-> **Status: 0.15.0.** Built and used daily on one Amazfit GTR 2e (firmware V1.7.3.1) with a Samsung Galaxy S24 Ultra.
+> **Status: 0.25.0.** Built and used daily on one Amazfit GTR 2e (firmware V1.7.3.1) with a Samsung Galaxy S24 Ultra.
 > Other Huami/Zepp watches of the same generation (GTR 2, GTS 2, GTS 2e) speak a similar protocol but are untested.
 
 ## Highlights
@@ -32,6 +32,8 @@
 | 🌙 **A page for every part of you** | Sleep with a stage-by-stage hypnogram and overnight SpO2, heart rate with resting and HRV against your usual, activity against your goal, and a Today overview that ties them together, each tile with a small graph of its day. |
 | ✨ **AI insights** | The model you choose reads two weeks of your data and writes what stands out, with the numbers and one thing to try. |
 | 🧠 **Your AI, your models** | Gemini, OpenRouter or any OpenAI-compatible API, as many keys as you like. Every AI feature gets a main model and two fallbacks, and an out-of-quota key hands over to the next. |
+| 🏔️ **Tabs that show your day** | Today, Heart, Activity and Sleep each open on a 3D scene picked by your numbers: a sea that is calmer the readier you are, mountains that steepen with your heart rate, a path that reaches the summit at your step goal, and a lake that clears with your sleep score. |
+| 🕙 **Watch faces you design on the phone** | Pick a face's colours, complications and always-on screen with a live preview, and send it to the watch without Zepp. |
 | 🎨 **Seven themes** | Paper, Night, Sage, Dusk, Lilac, Forest and a true-black OLED theme, or follow the phone. |
 | 🫀 **Heart checks from the raw pulse** | Records the optical pulse waveform and measures HRV, rhythm regularity and breathing rate beat by beat. |
 | 🔬 **Every sensor, raw** | Live pulse, accelerometer, gyroscope, compass, GPS and microphone streams, saved to CSV. |
@@ -65,7 +67,7 @@ Heartline lines the log up with what the watch's accelerometer, gyroscope and he
   workout beside what the sensors measured.
 
 <p align="center">
-  <img src="docs/images/around.png" alt="Workout captures list, the gym log, a treadmill block with steps and calories, the activity page and the 24-hour heart rate trace" width="100%">
+  <img src="docs/images/around.png" alt="Workout captures list, the gym log, and a treadmill block with steps and calories" width="100%">
 </p>
 
 ## The Alexa button, rebuilt
@@ -122,7 +124,7 @@ microphone, and answers on the watch's own Alexa screens: text, cards, tables, a
   the sleep that falls in your usual sleeping hours (learnt from your own last weeks), so a long evening nap before a
   short, broken night is still a nap.
 - **Automatic HRV**: samples overnight while you sleep and during still moments in the day. A check that is recording
-  can be stopped from the banner at any time; one gives way to a workout capture, and daytime checks pause during a
+  can be stopped from the pill at the top of the page at any time; one gives way to a workout capture, and daytime checks pause during a
   watch workout and for an hour after three that aren't clean. A daytime check first watches your wrist for 20 s and
   stops if it was still for under 6 s of them (trying again 10 minutes later), then records only until it has 50 s of
   clean beats, or until that is out of reach.
@@ -187,10 +189,12 @@ microphone, and answers on the watch's own Alexa screens: text, cards, tables, a
 - **GPS assist (A-GPS)**: sends the week's satellite almanacs and orbit predictions to the watch, so its GPS gets a
   fix in seconds. Needs a Zepp sign-in (the data is only served to Zepp accounts), done in your phone's browser, so Google
   and Apple accounts work in a tap; updates every 3 days.
-- **Watch faces**: six Vortex faces come with the app, after the Pixel Watch's flowing-dash look: rows of rounded dashes
-  flowing round a soft swirl in rose, fern, iris, tide or ember, with outline hands and the date, or big leaning
-  digits, and glowing discs with live heart rate, steps and battery. Heartline sends one to the watch itself, or any
-  GTR 2 / GTR 2e `.bin` face file you pick. The faces are drawn from code in [`watchfaces/`](watchfaces/README.md).
+- **Watch faces**: design a face on the phone and send it to the watch. **Weave** has tall digits over rows of rippled
+  dashes, **Weave analogue** has hollow hands over the same dashes, and **Cyber** is a digital dial with pulse and step
+  rings, in three colours. On the Weave faces you choose the colours, how many complications there are and what each
+  one shows: heart rate, steps, battery, calories, temperature, humidity, UV index, sunrise and sunset, distance,
+  stress, PAI, or the weekday and date. The always-on screen has its own colour, brightness and complications. The
+  Watch page shows the face the watch is wearing, with its live numbers.
 - **Gym workout capture**: streams raw accelerometer, gyroscope and pulse during a session and finds your
   **sets, reps, rest times, heart-rate recovery, zones, load and calories**, tuned on real logged gym sessions.
 - **Gym log import** (CSV or JSON, [format](docs/GYM_LOG_FORMAT.md)): sets, loads, reps in reserve and treadmill
@@ -245,7 +249,7 @@ microphone, and answers on the watch's own Alexa screens: text, cards, tables, a
 ## Download
 
 Get the APK from the [latest release](https://github.com/AbhiramJayasankar/heartline-zepp-alternative/releases/latest)
-and open it on your phone, or install it with `adb install -r heartline-*.apk`.
+and open it on your phone, or install it with `adb install -r app-release.apk`.
 
 ## Set up
 
@@ -282,6 +286,9 @@ cd heartline-zepp-alternative/android
 `./gradlew assembleRelease` signs with your own key when `android/keystore.properties` names one (`storeFile`,
 `storePassword`, `keyAlias`, `keyPassword`; keep it out of git), and with the debug key otherwise.
 
+The files the Weave faces are built from, and the picture of the watch on the Watch page, are in the release APK but not
+in this repository. A build from source leaves them out: Cyber still works, and the Watch page shows a simple drawing of the watch.
+
 ## How it works
 
 Heartline speaks the watch's Bluetooth LE protocol directly: the Huami authentication handshake, the activity and
@@ -308,7 +315,7 @@ Changing the code? [`AGENTS.md`](AGENTS.md) is the guide to the codebase, and [`
 
 - **Some data is handed over once.** After Heartline syncs skin temperature, stress, SpO2 and the event log, the watch
   moves past those records, so Zepp won't get them. Activity, heart rate, PAI and workouts stay on the watch.
-- **Not supported:** watch faces, firmware updates and world clocks. Vibration *patterns* don't change on the
+- **Not supported:** firmware updates and world clocks. Vibration *patterns* don't change on the
   GTR 2e; the count does.
 - **Automatic workout capture** can start up to about 30 minutes late, because the watch reports workout starts
   in batches. For a whole gym session, start the capture in the app.

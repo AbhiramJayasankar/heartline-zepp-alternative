@@ -13,6 +13,9 @@ code in `design.py`, with no fonts or outside images, and no Google logos; the d
 
 `previews/` shows each one at 10:08:36.
 
+Heartline 0.16.0 and 0.17.0 offered these on its Watch faces page. Since 0.18.0 the page has Weave, Weave analogue and
+Cyber instead (see "Faces built on the phone" in `android/docs/watch-faces.md`).
+
 ## Build
 
 ```bash
