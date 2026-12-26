@@ -20,8 +20,8 @@ android {
         minSdk = 31
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 41
-        versionName = "0.26.0"
+        versionCode = 42
+        versionName = "0.27.0"
     }
 
     // A release key, when android/keystore.properties names one (storeFile, storePassword, keyAlias, keyPassword; never in
@@ -73,9 +73,6 @@ android {
 
     testOptions.unitTests.isIncludeAndroidResources = screenshots
 }
-
-// The Glass faces' digits are drawn from a font that may not be passed on, so their pictures never go in a release.
-androidComponents { onVariants(selector().withBuildType("release")) { it.androidResources.ignoreAssetsPatterns.add("glass") } }
 
 tasks.withType<Test>().configureEach {
     if (screenshots) {

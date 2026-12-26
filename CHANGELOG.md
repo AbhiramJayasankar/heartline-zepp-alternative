@@ -2,6 +2,21 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.27.0 (2026-12-26)
+
+### Added
+
+- **Glass, a watch face with a tall time of clear glass standing in a 3D scene.** There are ten scenes: a hill, a sea, a tree, a lighthouse, a mountain peak, a lake, stones, ridges, an observatory and a gym. Several have versions to choose from, such as how rough the sea is and the time of day, which makes 37 pictures in all.
+  - **Moving**: the scene changes a step each second. Waves roll, stars turn and the lighthouse beam sweeps round.
+  - **Still**: the scene holds still. It is a smaller file, so it sends faster.
+  - **Perfect**: the glass bends exactly what is behind each digit. It has no always-on screen of its own.
+  - Moving and Still have an always-on screen with the same scene, and you set how bright the scene and the time are on it.
+- Glass shares its place on the watch with Send to watch, so sending one replaces the other.
+
+### Changed
+
+- **The download is about 31 MB**, up from 12 MB, because of the scenes' pictures.
+
 ## 0.26.0 (2026-12-26)
 
 ### Added

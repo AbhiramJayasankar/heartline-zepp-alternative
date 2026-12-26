@@ -19,7 +19,7 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-> **Status: 0.26.0.** Built and used daily on one Amazfit GTR 2e (firmware V1.7.3.1) with a Samsung Galaxy S24 Ultra.
+> **Status: 0.27.0.** Built and used daily on one Amazfit GTR 2e (firmware V1.7.3.1) with a Samsung Galaxy S24 Ultra.
 > Other Huami/Zepp watches of the same generation (GTR 2, GTS 2, GTS 2e) speak a similar protocol but are untested.
 
 ## Highlights
@@ -193,7 +193,8 @@ microphone, and answers on the watch's own Alexa screens: text, cards, tables, a
   and Apple accounts work in a tap; updates every 3 days.
 - **Watch faces**: design a face on the phone and send it to the watch. **Weave** has tall digits over rows of rippled
   dashes, **Weave analogue** has hollow hands over the same dashes, and **Cyber** is a digital dial with pulse and step
-  rings, in three colours. On the Weave faces you choose the colours, how many complications there are and what each
+  rings, in three colours. **Glass** is a tall time of clear glass standing in one of ten 3D scenes, moving or still, with
+  its own always-on screen. On the Weave faces you choose the colours, how many complications there are and what each
   one shows: heart rate, steps, battery, calories, temperature, humidity, UV index, sunrise and sunset, distance,
   stress, PAI, or the weekday and date. The always-on screen has its own colour, brightness and complications. The
   Watch page shows the face the watch is wearing, with its live numbers. A Weave face can also be made editable on the
@@ -298,7 +299,7 @@ cd heartline-zepp-alternative/android
 `./gradlew assembleRelease` signs with your own key when `android/keystore.properties` names one (`storeFile`,
 `storePassword`, `keyAlias`, `keyPassword`; keep it out of git), and with the debug key otherwise.
 
-The files the Weave faces are built from, and the picture of the watch on the Watch page, are in the release APK but not
+The files the Weave and Glass faces are built from, and the picture of the watch on the Watch page, are in the release APK but not
 in this repository. A build from source leaves them out: Cyber still works, and the Watch page shows a simple drawing of the watch.
 
 ## How it works
