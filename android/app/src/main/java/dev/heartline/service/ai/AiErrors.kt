@@ -1,5 +1,10 @@
 package dev.heartline.service.ai
 
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import kotlinx.coroutines.TimeoutCancellationException
 import org.json.JSONObject
 
 /** Why a request failed, which decides what the router does next (see [RetryPolicy]). */
@@ -64,9 +69,9 @@ object AiErrors {
     /** Sorts any exception from a request. */
     fun of(e: Throwable): AiError = when (e) {
         is AiError -> e
-        is java.net.SocketTimeoutException, is kotlinx.coroutines.TimeoutCancellationException -> AiError("timed out", FailKind.TIMEOUT)
-        is java.net.UnknownHostException, is java.net.ConnectException, is javax.net.ssl.SSLException -> AiError("no connection (${e.message})", FailKind.NETWORK)
-        is java.io.IOException -> AiError(e.message ?: "connection failed", FailKind.NETWORK)
+        is SocketTimeoutException, is TimeoutCancellationException -> AiError("timed out", FailKind.TIMEOUT)
+        is UnknownHostException, is ConnectException, is javax.net.ssl.SSLException -> AiError("no connection (${e.message})", FailKind.NETWORK)
+        is IOException -> AiError(e.message ?: "connection failed", FailKind.NETWORK)
         else -> text(e.message ?: e.toString())
     }
 

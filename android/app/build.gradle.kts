@@ -18,11 +18,10 @@ android {
     defaultConfig {
         applicationId = "dev.heartline"
         minSdk = 31
-        // Keep native code for the phone (arm64) and the emulator (x86_64) only.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 40
-        versionName = "0.25.1"
+        versionCode = 41
+        versionName = "0.26.0"
     }
 
     // A release key, when android/keystore.properties names one (storeFile, storePassword, keyAlias, keyPassword; never in
@@ -44,6 +43,25 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "debug")
         }
+        // The release code for the owner's own phones, with the watch and data tools in src/tools (only adb can call them).
+        // A debug build is never compiled ahead of time by Android, which made it several times slower to use.
+        create("fast") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+            isProfileable = true
+            proguardFiles("proguard-fast.pro")
+            buildConfigField("boolean", "TOOLS", "true")
+        }
+        getByName("debug") { buildConfigField("boolean", "TOOLS", "true") }
+        getByName("release") { buildConfigField("boolean", "TOOLS", "false") }
+    }
+    // The owner's tools, in both builds that go on the owner's phones and never in a release.
+    sourceSets {
+        for (name in listOf("debug", "fast")) getByName(name) {
+            kotlin.directories += "src/tools/java"
+            manifest.srcFile("src/tools/AndroidManifest.xml")
+        }
     }
 
     compileOptions {
@@ -51,10 +69,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 
     testOptions.unitTests.isIncludeAndroidResources = screenshots
 }
+
+// The Glass faces' digits are drawn from a font that may not be passed on, so their pictures never go in a release.
+androidComponents { onVariants(selector().withBuildType("release")) { it.androidResources.ignoreAssetsPatterns.add("glass") } }
 
 tasks.withType<Test>().configureEach {
     if (screenshots) {
@@ -82,8 +103,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
-    implementation("androidx.work:work-runtime-ktx:2.12.0")
     // First stable release, 2025-10-08; no experimental APIs used.
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")

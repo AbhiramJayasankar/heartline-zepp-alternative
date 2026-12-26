@@ -22,7 +22,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import kotlin.math.abs
 import dev.heartline.app.CaptureRunUi
 import dev.heartline.app.CheckRunUi
-import dev.heartline.app.DemoController
+import dev.heartline.app.demo.DemoController
 import dev.heartline.app.HrvCheckUi
 import dev.heartline.app.RhythmStatus
 import dev.heartline.app.SessionUi
@@ -317,7 +317,15 @@ class FloatingChromeTest(private val theme: ThemeMode) {
         rule.onNodeWithText("68%").assertDoesNotExist()
     }
 
-    @Test fun sleepHeartActivityReserveRoomBelowActiveBannersAndKeepHeadingBelowArt() {
+    /** The title sits on the picture's sky, and the page's number at its foot, clear of the title. */
+    private fun assertHeadingAboveNumber(tab: Tab, heading: androidx.compose.ui.geometry.Rect, art: androidx.compose.ui.geometry.Rect) {
+        val foot = rule.onNodeWithTag("${tab.name.lowercase()}-hero-foot").fetchSemanticsNode().boundsInRoot
+        assertTrue("Expected the $tab heading ($heading) inside its picture ($art)", heading.top >= art.top && heading.bottom <= art.bottom)
+        assertTrue("Expected the $tab number (${foot.top}) below its heading (${heading.bottom})", foot.top >= heading.bottom)
+        assertTrue("Expected the $tab number (${foot.top}) in the lower quarter of its picture ($art)", foot.top in (art.top + art.height * 0.75f)..art.bottom)
+    }
+
+    @Test fun sleepHeartActivityReserveRoomBelowActiveBannersAndKeepHeadingOnTheSkyAndNumberAtTheFoot() {
         val demo = demo()
         rule.mainClock.autoAdvance = false
         rule.setContent { HeartlineTheme(theme) { AppRoot(demo) } }
@@ -342,7 +350,7 @@ class FloatingChromeTest(private val theme: ThemeMode) {
                 val headingBounds = rule.onNodeWithTag(headingTag).fetchSemanticsNode().boundsInRoot
                 assertTrue("Expected $artTag to span full width (${artBounds.width} vs ${rootBounds.width})", abs(artBounds.width - rootBounds.width) < 1f)
                 assertTrue("Expected $artTag top (${artBounds.top}) at root top (${rootBounds.top})", artBounds.top <= rootBounds.top + 1f)
-                assertTrue("Expected $headingTag top (${headingBounds.top}) >= $artTag bottom (${artBounds.bottom})", headingBounds.top >= artBounds.bottom)
+                assertHeadingAboveNumber(tab, headingBounds, artBounds)
             }
 
             demo.hrvCheck.value = HrvCheckUi(night = false, startedAt = System.currentTimeMillis() / 1000 - 25, seconds = 120, attempt = 0)
@@ -354,7 +362,7 @@ class FloatingChromeTest(private val theme: ThemeMode) {
                 val artWithHrv = rule.onNodeWithTag(artTag).fetchSemanticsNode().boundsInRoot
                 assertTrue("Expected $artTag top (${artWithHrv.top}) at root top (${rootBounds.top})", artWithHrv.top <= rootBounds.top + 1f)
                 assertTrue("Expected $artTag ($artWithHrv) to intersect HRV banner ($hrvBounds)", artWithHrv.overlaps(hrvBounds))
-                assertTrue("Expected $headingTag top (${headingWithHrv.top}) >= $artTag bottom (${artWithHrv.bottom})", headingWithHrv.top >= artWithHrv.bottom)
+                assertHeadingAboveNumber(tab, headingWithHrv, artWithHrv)
             }
 
             demo.hrvCheck.value = null
@@ -367,7 +375,7 @@ class FloatingChromeTest(private val theme: ThemeMode) {
                 val artWithCapture = rule.onNodeWithTag(artTag).fetchSemanticsNode().boundsInRoot
                 assertTrue("Expected $artTag top (${artWithCapture.top}) at root top (${rootBounds.top})", artWithCapture.top <= rootBounds.top + 1f)
                 assertTrue("Expected $artTag ($artWithCapture) to intersect capture banner ($captureBounds)", artWithCapture.overlaps(captureBounds))
-                assertTrue("Expected $headingTag top (${headingWithCapture.top}) >= $artTag bottom (${artWithCapture.bottom})", headingWithCapture.top >= artWithCapture.bottom)
+                assertHeadingAboveNumber(tab, headingWithCapture, artWithCapture)
             }
         }
     }

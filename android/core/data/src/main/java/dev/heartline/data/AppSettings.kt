@@ -12,7 +12,7 @@ import org.json.JSONObject
 
 class AppSettings(context: Context) : AutoCloseable {
     private val prefs = context.applicationContext.getSharedPreferences("heartline_settings", Context.MODE_PRIVATE)
-    private val themeState = MutableStateFlow(enumValue(prefs.getString("theme", null), Theme.SYSTEM))
+    private val themeState = MutableStateFlow(readTheme(prefs))
     private val unitsState = MutableStateFlow(enumValue(prefs.getString("units", null), Units.METRIC))
     private val profileState = MutableStateFlow(readProfile())
     private val watchState = MutableStateFlow(readWatch())
@@ -74,7 +74,7 @@ class AppSettings(context: Context) : AutoCloseable {
         reload()
     }
     @Synchronized private fun reload() {
-        themeState.value = enumValue(prefs.getString("theme", null), Theme.SYSTEM)
+        themeState.value = readTheme(prefs)
         unitsState.value = enumValue(prefs.getString("units", null), Units.METRIC)
         profileState.value = readProfile()
         watchState.value = readWatch()
@@ -109,6 +109,12 @@ class AppSettings(context: Context) : AutoCloseable {
     override fun close() { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
 }
 
+/** The chosen theme. The five coloured themes from before 0.26 became the light and dark ones that take the pictures' colours. */
+private fun readTheme(prefs: SharedPreferences): Theme = when (val name = prefs.getString("theme", null)) {
+    "SAGE", "LILAC" -> Theme.LIGHT
+    "DUSK", "FOREST" -> Theme.DARK
+    else -> enumValue(name, Theme.SYSTEM)
+}
 private inline fun <reified T : Enum<T>> enumValue(value: String?, default: T): T =
     enumValues<T>().firstOrNull { it.name == value } ?: default
 private fun JSONObject.intOrNull(key: String): Int? = if (isNull(key)) null else optInt(key)

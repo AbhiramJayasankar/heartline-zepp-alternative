@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.annotation.RequiresApi
 import dev.heartline.data.KeyStore
 
 /**
@@ -28,7 +29,7 @@ object CompanionLink {
     private fun manager(context: Context): CompanionDeviceManager? =
         if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_COMPANION_DEVICE_SETUP)) context.getSystemService(CompanionDeviceManager::class.java) else null
 
-    @androidx.annotation.RequiresApi(33)
+    @RequiresApi(33)
     private fun association(context: Context, mac: String): AssociationInfo? = manager(context)?.myAssociations
         ?.firstOrNull { it.deviceMacAddress?.toString().equals(mac, ignoreCase = true) }
 
@@ -86,11 +87,11 @@ class HeartlineCompanionService : CompanionDeviceService() {
         try { startForegroundService(Intent(this, WatchService::class.java)) }
         catch (e: RuntimeException) { Log.w("Heartline", "Companion wake-up could not start the watch service", e) }
     }
-    @androidx.annotation.RequiresApi(36)
+    @RequiresApi(36)
     override fun onDevicePresenceEvent(event: DevicePresenceEvent) {
         if (event.event == DevicePresenceEvent.EVENT_BLE_APPEARED || event.event == DevicePresenceEvent.EVENT_BT_CONNECTED) wake()
     }
-    @androidx.annotation.RequiresApi(33)
+    @RequiresApi(33)
     override fun onDeviceAppeared(info: AssociationInfo) = wake()
     override fun onDeviceAppeared(address: String) = wake()
 }

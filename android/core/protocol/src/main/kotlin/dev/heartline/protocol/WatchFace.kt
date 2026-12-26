@@ -35,6 +35,39 @@ object WatchFaceFile {
         return (5 until minOf(a.size, 9)).fold(0L) { acc, i -> acc or ((a[i].toLong() and 0xFF) shl (8 * (i - 5))) }
     }
 
+    /**
+     * Switches to a face the watch already has: the write form of the same setting, `FE 00 00 id32`. It takes under half a
+     * second and no file goes, so the face stays exactly as it is there. Answered `10 FE 00 00 01` (2026-12-22).
+     */
+    fun switchCommand(id: Long): ByteArray = byteArrayOf(0xFE.toByte(), 0, 0) + le32(id)
+
+    /** The status in the answer to a [switchCommand]: [SWITCHED], [NOT_THERE] or another refusal; null when it isn't one. */
+    fun switchStatus(answer: ByteArray?): Int? =
+        if (answer == null || answer.size < 5 || !answer.starts(0x10, 0xFE, 0, 0)) null else answer.u8(4)
+    const val SWITCHED = 1
+    /** The watch has no face with that id and keeps the one it shows (`10 FE 00 00 03` for 61099, 2026-12-22). */
+    const val NOT_THERE = 3
+
+    /**
+     * Asks for the ids of every face the watch has, in its own order: Zepp 10.11.4's generic command 3 (`FF 03 00 00 00` on
+     * CONFIG). Answered in pieces, `80 module flags sequence` and then the data; the last piece has 0x80 in its flags
+     * (0xC0: the only one). The data is the command again, `01`, a byte of 0, and the ids as 32-bit numbers
+     * (seen on the owner's watch with 18 faces, 2026-12-26).
+     */
+    val LIST_QUERY = byteArrayOf(0xFF.toByte(), 3, 0, 0, 0)
+    fun isListPiece(a: ByteArray): Boolean = a.size > 4 && a[0] == 0x80.toByte()
+    fun isLastPiece(a: ByteArray): Boolean = a.u8(2) and 0x80 != 0
+
+    /** The ids in the pieces of an answer to [LIST_QUERY], or null when it isn't one or the watch refused. */
+    fun parseList(pieces: List<ByteArray>): List<Long>? {
+        val d = pieces.fold(ByteArray(0)) { all, p -> all + p.copyOfRange(4, p.size) }
+        if (d.size < 6 || !d.starts(3, 0, 0, 0, 1)) return null
+        return (6..d.size - 4 step 4).map { d.u32(it) }
+    }
+
+    /** Takes faces off the watch: `3F count id32...` on CONFIG, as Zepp's "My watch faces" does. Answered `10 3F 01`. */
+    fun removeCommand(ids: List<Long>): ByteArray = ids.fold(byteArrayOf(0x3F, ids.size.toByte())) { all, id -> all + le32(id) }
+
     /** The face's id (bytes 18-21). */
     fun faceId(face: ByteArray): Long = face.u32(18)
 

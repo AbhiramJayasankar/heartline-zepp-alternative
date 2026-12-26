@@ -84,4 +84,18 @@ class Chunked2021Test {
         assertEquals(false, userInfo2021Accepted(hex("0202")))
         assertEquals(false, userInfo2021Accepted(null))
     }
+
+    @Test fun firmwareAndPairingAreNeverWrittenTo() {
+        assertEquals(true, neverSendTo(0x000C))
+        assertEquals(true, neverSendTo(0x0082))
+        for (used in listOf(Endpoint2021.CONFIG, Endpoint2021.ALEXA, Endpoint2021.USER_INFO)) assertEquals(false, neverSendTo(used))
+    }
+
+    @Test fun aReadOfTheLockScreenSettingsIsRecognised() {
+        assertEquals(true, asksForPasscode(Endpoint2021.CONFIG, bytes(3, 1, 1, 4, 1)))
+        assertEquals(true, asksForPasscode(Endpoint2021.CONFIG, bytes(3, 0, 2, 1, 1, 4, 1)))
+        assertEquals(false, asksForPasscode(Endpoint2021.CONFIG, bytes(3, 1, 1, 1, 1)))
+        assertEquals(false, asksForPasscode(Endpoint2021.CONFIG, bytes(5, 1, 4, 1, 0, 1, 1, 0x0B, 0)))
+        assertEquals(false, asksForPasscode(Endpoint2021.USER_INFO, bytes(3, 1, 1, 4, 1)))
+    }
 }

@@ -6,6 +6,7 @@ import dev.heartline.data.HeartlineDatabase
 import dev.heartline.data.model.ActivityRow
 import dev.heartline.data.model.Recording
 import dev.heartline.protocol.*
+import dev.heartline.service.phone.rows
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -23,8 +24,11 @@ class WatchStore(private val db: HeartlineDatabase, private val settings: AppSet
     })
     override suspend fun lastWorkout() = db.health.workoutLastStart()
     override suspend fun workout(row: Workout) { db.health.upsertWorkout(row.stored()) }
-    override suspend fun rawFetch(type: String, reply: ByteArray, start: Long?, data: ByteArray) =
+    override suspend fun rawFetch(type: String, reply: ByteArray, start: Long?, data: ByteArray) {
         db.health.addRawFetch(System.currentTimeMillis() / 1000.0, type, start?.toDouble(), reply, data)
+        // The watch's event log is told apart here, where the whole transfer is at hand; the raw copy is pruned later.
+        if (type == FetchType.STATISTICS.key) db.watchLog.add(watchLogEntries(parseStatisticsEvents(data)).rows())
+    }
     override suspend fun meta(key: String, value: String) = db.meta.set(key, value)
     override suspend fun meta(key: String) = db.meta.get(key)
     override suspend fun recording(file: File, start: Double, duration: Double, sensors: Set<RawSensor>, hasAudio: Boolean) {

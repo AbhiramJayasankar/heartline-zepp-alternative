@@ -54,6 +54,43 @@ fun parseSpo2(data: ByteArray, type: String = "spo2"): List<HealthPoint> {
 
 fun parseSpo2Sleep(data: ByteArray): List<HealthPoint> = parseSpo2(data, "spo2_sleep")
 
+/**
+ * What the watch's sleep breathing setting (`06 3D`) records: a falling blood oxygen, with the seconds around it.
+ * Records are 485 bytes: u32 time of the first second, the fall in points, then 240 bytes of SpO2 and 240 of pulse, one
+ * a second. 1 is a second without a reading and 0 pads the end; the runs were 125 to 189 s in the 44 dips of
+ * 14 to 22 December 2026. Readings below 70 sat among sudden jumps to 40-50, the sensor losing the skin, so the
+ * lowest value leaves them out.
+ */
+fun parseBreathingDips(data: ByteArray): List<HealthPoint> = (0 until data.size / DIP_SIZE).mapNotNull { n ->
+    val i = n * DIP_SIZE
+    val ts = data.u32(i)
+    if (ts == 0L) return@mapNotNull null
+    val seconds = (DIP_SECONDS downTo 1).firstOrNull { data.u8(i + 4 + it) != 0 } ?: 0
+    fun trace(at: Int, valid: IntRange) = (0 until seconds).map { s -> data.u8(at + s).takeIf { it in valid } ?: 0 }
+    val spo2 = trace(i + 5, 70..100)
+    HealthPoint("breathing_dip", ts, data.u8(i + 4).toDouble(), linkedMapOf(
+        "lowest" to (spo2.filter { it > 0 }.minOrNull() ?: 0).toString(), "seconds" to seconds.toString(),
+        "spo2" to spo2.joinToString(","), "pulse" to trace(i + 5 + DIP_SECONDS, 30..220).joinToString(",")))
+}
+private const val DIP_SECONDS = 240
+private const val DIP_SIZE = 5 + 2 * DIP_SECONDS
+
+/**
+ * The watch's own body temperature estimates, each from an 80-second measurement (its log calls the file
+ * `therm_store_80s_data`). Records are 1,292 bytes: u16 1, u16 body temperature, u32 time, i32 -79, then 80 places of
+ * 16 bytes of which one is filled: skin, second sensor, a third value, body temperature (all in hundredths of a degree),
+ * u32, u32 time. In 54 records of 19 November to 22 December 2026 the estimate was 35.90 to 36.68 °C.
+ */
+fun parseBodyTemperature(data: ByteArray): List<HealthPoint> = (0 until data.size / BODY_TEMP_SIZE).mapNotNull { n ->
+    val i = n * BODY_TEMP_SIZE
+    val body = data.i16(i + 2)
+    if (data.u32(i + 4) == 0L || body !in 3000..4500) return@mapNotNull null
+    val place = (0 until 80).map { i + 12 + 16 * it }.firstOrNull { data.i16(it + 6) == body }
+    HealthPoint("body_temperature", data.u32(i + 4), body / 100.0,
+        place?.let { mapOf("skin" to (data.i16(it) / 100.0).toString(), "sensor2" to (data.i16(it + 2) / 100.0).toString()) }.orEmpty())
+}
+private const val BODY_TEMP_SIZE = 12 + 80 * 16
+
 /** health.parse_temperature: the ring-buffer header can be years old; anchor inconsistent headers to END. */
 fun parseTemperature(data: ByteArray, startEpoch: Long?, endEpoch: Long): List<HealthPoint> {
     val n = data.size / 8
@@ -85,6 +122,8 @@ fun parseHealth(type: FetchType, data: ByteArray, startEpoch: Long?, endEpoch: L
     FetchType.PAI -> parsePai(data)
     FetchType.SPO2 -> parseSpo2(data)
     FetchType.SPO2_SLEEP -> parseSpo2Sleep(data)
+    FetchType.BREATHING_DIPS -> parseBreathingDips(data)
+    FetchType.BODY_TEMPERATURE -> parseBodyTemperature(data)
     FetchType.TEMPERATURE -> parseTemperature(data, startEpoch, endEpoch)
     FetchType.STATISTICS -> parseStatistics(data, endEpoch)
     FetchType.SLEEP_RESPIRATORY_RATE, FetchType.RESTING_HR, FetchType.MAX_HR,

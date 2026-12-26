@@ -1,101 +1,98 @@
 package dev.heartline.ui.screens
 
-import androidx.compose.animation.core.animateFloatAsState
+import dev.heartline.ui.components.scenes.DayChip
+import dev.heartline.ui.components.scenes.FadingPicture
+import dev.heartline.ui.components.scenes.LocalPageLook
+import dev.heartline.ui.components.scenes.LocalPageScroll
+import dev.heartline.ui.components.scenes.PictureHeader
+import dev.heartline.ui.components.scenes.ScenePicture
+import dev.heartline.ui.components.scenes.SkyRoom
+import dev.heartline.ui.components.scenes.SkyTitle
+import dev.heartline.ui.components.scenes.rememberScenePicture
+import android.app.Activity
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
-import androidx.compose.foundation.border
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import kotlinx.coroutines.flow.first
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.heartline.ui.Icons
-import dev.heartline.ui.components.Scene
-import dev.heartline.ui.components.scenery
-import androidx.compose.foundation.layout.widthIn
+import dev.heartline.ui.Navigator
+import dev.heartline.ui.components.*
 import dev.heartline.ui.theme.HL
+import dev.heartline.ui.theme.Radius
+import dev.heartline.ui.theme.raised
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.sp
-import dev.heartline.ui.theme.raised
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 val Gutter = 20.dp
 
 /** Tabs keep one scroll position each, so coming back from a sub-screen lands where you left. Sub-screens get null. */
-val LocalTabScroll = androidx.compose.runtime.staticCompositionLocalOf<ScrollState?> { null }
+val LocalTabScroll = staticCompositionLocalOf<ScrollState?> { null }
 /** True while a banner (a heart check, a capture, find phone) sits under the status bar, so screens don't leave room for it again. */
-val LocalStatusBarCovered = androidx.compose.runtime.compositionLocalOf { false }
+val LocalStatusBarCovered = compositionLocalOf { false }
 /** Measured height of the pinned top floating banner overlay (including status bar inset), or 0.dp when none is shown. */
-val LocalFloatingBannerHeight = androidx.compose.runtime.compositionLocalOf { 0.dp }
+val LocalFloatingBannerHeight = compositionLocalOf { 0.dp }
 /** Bottom space reserved for the floating tab capsule on main tabs, so scrollable content clears it. */
-val LocalBottomBarPadding = androidx.compose.runtime.compositionLocalOf { 0.dp }
+val LocalBottomBarPadding = compositionLocalOf { 0.dp }
 
 /** Pull down to refresh on the tabs: whether a refresh is running, and what pulling starts. */
-class PageRefresh(val refreshing: Boolean, val onRefresh: () -> Unit)
-val LocalPageRefresh = androidx.compose.runtime.compositionLocalOf<PageRefresh?> { null }
-
-/** Where each tab was left, kept apart from its ScrollState, which clamps to the top while a returning tab is still loading. */
-private val leftAt = java.util.WeakHashMap<ScrollState, Int>()
+data class PageRefresh(val refreshing: Boolean, val onRefresh: () -> Unit)
+val LocalPageRefresh = compositionLocalOf<PageRefresh?> { null }
 
 /**
- * A full-height scrolling page. Headers may draw behind the status bar at rest; once the page scrolls,
- * a paper scrim fades in under the status bar so content never runs into the clock and icons.
+ * A full-height scrolling page. It draws behind the status bar, at rest and scrolled: nothing is laid under the clock
+ * and icons (the owner doesn't want that strip darkened). [wholePicture]: it opens on its whole picture, not a slice.
  */
 @Composable
-fun ScrollPage(state: ScrollState = LocalTabScroll.current ?: rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
-    if (state === LocalTabScroll.current) {
-        androidx.compose.runtime.DisposableEffect(state) { onDispose { leftAt[state] = state.value } }
-        // Coming back to a tab: once its content is tall enough again, put it back where it was left.
-        androidx.compose.runtime.LaunchedEffect(state) {
-            val want = leftAt[state] ?: return@LaunchedEffect
-            if (want == 0 || state.value >= want) return@LaunchedEffect
-            kotlinx.coroutines.withTimeoutOrNull(3000) { androidx.compose.runtime.snapshotFlow { state.maxValue }.first { it >= want } }
-            if (state.value < want) state.scrollTo(minOf(want, state.maxValue))
-        }
+fun ScrollPage(state: ScrollState = LocalTabScroll.current ?: rememberScrollState(), wholePicture: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    // Where the picture under the clock has given way to the page: about half the screen's width down a whole picture.
+    val pictureEnds = with(LocalDensity.current) {
+        (if (wholePicture) LocalConfiguration.current.screenWidthDp.dp / 2 else 80.dp).roundToPx()
     }
-    val scrolled by remember(state) { derivedStateOf { state.value > 0 } }
-    val alpha by animateFloatAsState(if (scrolled) 0.96f else 0f, label = "scrim")
+    val pastPicture by remember(state, pictureEnds) { derivedStateOf { state.value > pictureEnds } }
+    val look = LocalPageLook.current
+    val iconsDark = rememberUpdatedState(if (look.picture != null && !pastPicture) look.lightSky else !HL.colors.isDark)
+    LocalStatusBarIcons.current?.let { icons ->
+        LifecycleStartEffect(icons) { icons.pages += iconsDark; onStopOrDispose { icons.pages -= iconsDark } }
+    }
     val refresh = LocalPageRefresh.current
     val bottomPad = LocalBottomBarPadding.current
     val body: @Composable ColumnScope.() -> Unit = {
@@ -103,17 +100,28 @@ fun ScrollPage(state: ScrollState = LocalTabScroll.current ?: rememberScrollStat
         if (bottomPad > 0.dp) Spacer(Modifier.height(bottomPad + 12.dp))
     }
     Box(Modifier.fillMaxSize()) {
-        androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.components.LocalPageScroll provides state) {
+        CompositionLocalProvider(LocalPageScroll provides state) {
             if (refresh == null) Column(Modifier.fillMaxSize().verticalScroll(state), content = body)
-            else androidx.compose.material3.pulltorefresh.PullToRefreshBox(refresh.refreshing, refresh.onRefresh, Modifier.fillMaxSize()) {
+            else PullToRefreshBox(refresh.refreshing, refresh.onRefresh, Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().verticalScroll(state), content = body)
             }
         }
-        if (!LocalStatusBarCovered.current) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(HL.colors.paper.copy(alpha = alpha)))
     }
 }
 
-/** A scrolling screen with a display-face title, optional back arrow and trailing actions. */
+/**
+ * The part of a page below the first screenful, built [after] frames later, so opening the page waits only for what
+ * shows. At once when the page opens further down.
+ */
+@Composable
+internal fun ColumnScope.BelowFold(after: Int = 1, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = LocalPageScroll.current
+    var built by remember { mutableStateOf(after == 0 || scroll == null || scroll.value > 0) }
+    if (built) content()
+    else LaunchedEffect(Unit) { repeat(after) { withFrameNanos {} }; built = true }
+}
+
+/** A scrolling screen with a display-face title, optional back arrow and trailing actions, opening on a slice of its picture. */
 @Composable
 fun Screen(
     title: String?,
@@ -121,52 +129,115 @@ fun Screen(
     subtitle: String? = null,
     trailing: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = Gutter),
-    /** With an icon, the subtitle sits beside a tinted badge in a header card, so each inner page has its own face. */
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    tint: androidx.compose.ui.graphics.Color? = null,
     /** Pass one in to scroll the page from outside (to a focused section, say). */
     scroll: ScrollState? = null,
+    /** The page's number, standing at the foot of its whole picture; without it the page opens on a slice. */
+    foot: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ScrollPage(scroll ?: LocalTabScroll.current ?: rememberScrollState()) {
-        val accent = tint ?: dev.heartline.ui.components.LocalPageAccent.current ?: HL.colors.pulse
-        // The page's top block, status bar included, over a soft glow in the page's colour.
-        Column(Modifier.fillMaxWidth().scenery(Scene.GLOW, accent)) {
-        if (!LocalStatusBarCovered.current) Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-        // Room for the page's glow to show above the title.
-        Spacer(Modifier.height(dev.heartline.ui.components.SkyRoom / 2))
-        if (title != null || onBack != null) {
-            Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 6.dp else Gutter, end = Gutter, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) {
-                    IconButton(onClick = onBack) { Icon(Icons.back, contentDescription = "Back", tint = HL.colors.ink) }
-                }
-                if (title != null) Text(title, style = HL.type.title, color = HL.colors.ink, modifier = Modifier.weight(1f).semantics { heading() })
+    ScrollPage(scroll ?: LocalTabScroll.current ?: rememberScrollState(), wholePicture = foot != null) {
+        val look = LocalPageLook.current
+        val picture = rememberScenePicture(look.picture)
+        val statusTop = if (LocalStatusBarCovered.current) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val onTop = if (picture != null) look.onSky else HL.colors.ink
+        val titleRow = @Composable {
+            if (title != null || onBack != null) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (onBack != null) 6.dp else Gutter, end = Gutter), verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.back, contentDescription = "Back", tint = onTop) }
+                if (title != null) Text(title, style = HL.type.title, color = onTop, maxLines = 1, modifier = Modifier.weight(1f).semantics { heading() })
                 else Spacer(Modifier.weight(1f))
                 trailing?.invoke()
             }
-            // Every inner page states what it's for the same way: on a plain panel, with the page's badge where it has one.
-            if (subtitle != null || icon != null) {
-                val c = HL.colors; val t = accent
-                val shape = androidx.compose.foundation.shape.RoundedCornerShape(dev.heartline.ui.theme.Radius.card)
-                Row(Modifier.padding(horizontal = Gutter, vertical = 10.dp).fillMaxWidth().clip(shape)
-                    .background(c.surface)
-                    .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (icon != null) {
-                        Box(Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(t.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                            Icon(icon, null, tint = t, modifier = Modifier.size(22.dp))
-                        }
-                        if (subtitle != null) Spacer(Modifier.width(14.dp))
-                    }
-                    if (subtitle != null) Text(subtitle, style = HL.type.bodySmall, color = c.ink, modifier = Modifier.weight(1f).widthIn(max = 560.dp))
-                }
+        }
+        if (picture != null && foot != null) {
+            PictureHeader(picture, "page-hero-art", sky = { Column(Modifier.padding(top = statusTop + 6.dp)) { titleRow() } }) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = Gutter), content = foot)
             }
             Spacer(Modifier.height(18.dp))
-        }
+        } else {
+            // It takes no room of its own: the page's first lines stand on the part that has thinned away.
+            if (picture != null) FadingPicture(picture, Modifier.layout { m, cs -> val p = m.measure(cs); layout(p.width, 0) { p.place(0, 0) } }
+                .fillMaxWidth().height(statusTop + 176.dp), fadeFrom = 0.3f, alignment = BiasAlignment(0f, -0.32f))
+            Column(Modifier.fillMaxWidth().padding(top = statusTop + 6.dp)) {
+                titleRow()
+                Spacer(Modifier.height(if (picture != null) 46.dp else if (subtitle != null) 4.dp else 14.dp))
+                if (subtitle != null) ShortText(subtitle, HL.type.lead, if (picture != null) HL.colors.ink.copy(alpha = 0.86f) else HL.colors.inkSoft,
+                    Modifier.padding(horizontal = Gutter).padding(bottom = 16.dp).widthIn(max = 560.dp))
+                if (foot != null) Column(Modifier.fillMaxWidth().padding(horizontal = Gutter).padding(bottom = 18.dp), content = foot)
+            }
         }
         Column(Modifier.padding(contentPadding), verticalArrangement = Arrangement.spacedBy(0.dp), content = content)
         Spacer(Modifier.height(32.dp))
     }
+}
+
+/**
+ * The top of Sleep, Heart and Activity: the title and the day on the picture's sky, and [foot] (the page's number) at
+ * its foot. Without a picture they follow each other over [drawn], the scene drawn in code.
+ */
+@Composable
+internal fun TabHeader(title: String, name: String, picture: ScenePicture?, drawn: Modifier, day: String, dayInFull: String, onPrev: () -> Unit, onNext: () -> Unit,
+                       nextEnabled: Boolean, foot: @Composable ColumnScope.() -> Unit) {
+    val chip = @Composable { DayChip(day, dayInFull, onPrev, onNext, nextEnabled) }
+    if (picture != null) PictureHeader(picture, "$name-hero-art", sky = {
+        SkyTitle(title, LocalPageLook.current.onSky, "$name-hero-heading", Modifier.heroFallbackTopPadding(6.dp).padding(horizontal = Gutter), chip)
+    }) { Column(Modifier.fillMaxWidth().padding(horizontal = Gutter).testTag("$name-hero-foot"), content = foot) }
+    else Column(Modifier.fillMaxWidth().then(drawn).heroFallbackTopPadding().padding(horizontal = Gutter)) {
+        SkyTitle(title, HL.colors.ink, "$name-hero-heading", trailing = chip)
+        Gap(12)
+        foot()
+    }
+}
+
+/** True inside a [FoldGroup], where folds are lines on one card rather than cards of their own. */
+private val LocalFoldGroup = compositionLocalOf { false }
+
+/** Several folds that belong together, on one card. Put a [FoldLine] between them. */
+@Composable
+internal fun FoldGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(HL.colors.surface)) {
+        CompositionLocalProvider(LocalFoldGroup provides true) { content() }
+    }
+}
+
+@Composable
+internal fun FoldLine() = HorizontalDivider(color = HL.colors.line, modifier = Modifier.padding(horizontal = 16.dp))
+
+/** Something folded away under a line that opens it. [status] says what's inside in a word, on the right while closed. */
+@Composable
+internal fun Fold(title: String, modifier: Modifier = Modifier, status: String? = null, startOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val c = HL.colors
+    var open by rememberSaveable(title) { mutableStateOf(startOpen) }
+    val card = if (LocalFoldGroup.current) Modifier else Modifier.clip(RoundedCornerShape(Radius.card)).background(c.surface)
+    Column(modifier.fillMaxWidth().then(card).animateContentSize()) {
+        Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Close" else "Open", role = Role.Button) { open = !open }.heightIn(min = 54.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = HL.type.rowTitle, color = c.ink, modifier = Modifier.weight(1f))
+            if (status != null && !open) Text(status, style = HL.type.small, color = c.inkSoft, maxLines = 1, modifier = Modifier.padding(end = 10.dp))
+            Turning(open)
+        }
+        if (open) CompositionLocalProvider(LocalFullText provides true, LocalFoldGroup provides false) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), content = content)
+        }
+    }
+}
+
+/**
+ * Whether the clock and icons at the top are dark. A page at rest follows its picture's sky, which can be dark on a light
+ * theme and light on a dark one; once scrolled past it, or without a picture, it follows the theme. Pages say so while they are
+ * shown, the newest one winning during a cross-fade.
+ */
+class StatusBarIcons { internal val pages = mutableStateListOf<State<Boolean>>() }
+val LocalStatusBarIcons = staticCompositionLocalOf<StatusBarIcons?> { null }
+
+@Composable
+internal fun rememberStatusBarIcons(darkByDefault: Boolean): StatusBarIcons {
+    val icons = remember { StatusBarIcons() }
+    val dark = icons.pages.lastOrNull()?.value ?: darkByDefault
+    val view = LocalView.current
+    SideEffect {
+        (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = dark }
+    }
+    return icons
 }
 
 /** A tappable list row with an optional detail line and chevron. */
@@ -189,7 +260,7 @@ fun NavRow(title: String, detail: String? = null, onClick: () -> Unit) {
 /** Rows grouped on one rounded card; the last row's divider is tucked away under the card's edge. */
 @Composable
 fun NavGroup(content: @Composable ColumnScope.() -> Unit) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(dev.heartline.ui.theme.Radius.card)
+    val shape = RoundedCornerShape(Radius.card)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape).background(HL.colors.surface)
         .padding(horizontal = 16.dp)
         .layout { m, c -> val p = m.measure(c); layout(p.width, (p.height - 1.dp.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) } }
@@ -201,11 +272,11 @@ fun NavGroup(content: @Composable ColumnScope.() -> Unit) {
  * status bar, or clears [LocalFloatingBannerHeight] without double-insetting the status bar.
  */
 @Composable
-fun Modifier.heroFallbackTopPadding(extraTop: androidx.compose.ui.unit.Dp = 22.dp + dev.heartline.ui.components.SkyRoom): Modifier {
+fun Modifier.heroFallbackTopPadding(extraTop: Dp = 22.dp + SkyRoom): Modifier {
     val covered = LocalStatusBarCovered.current
     val overlayHeight = LocalFloatingBannerHeight.current
     if (overlayHeight > 0.dp) {
-        val statusTop = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
+        val statusTop = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
         return this.padding(top = maxOf(statusTop + extraTop, overlayHeight + 16.dp))
     }
     return (if (covered) this else this.statusBarsPadding()).padding(top = extraTop)
@@ -215,14 +286,14 @@ fun Modifier.heroFallbackTopPadding(extraTop: androidx.compose.ui.unit.Dp = 22.d
 fun Gap(h: Int = 16) = Spacer(Modifier.height(h.dp))
 
 private val zone get() = ZoneId.systemDefault()
-fun timeOf(ts: Long): String = dev.heartline.ui.components.epochClock(ts.toDouble())
-fun dateTimeOf(ts: Long): String = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm").format(Instant.ofEpochSecond(ts).atZone(zone))
+fun timeOf(ts: Long): String = epochClock(ts.toDouble())
+fun dateTimeOf(ts: Long): String = weekdayDateTime.local.format(Instant.ofEpochSecond(ts).atZone(zone))
 fun dayLabel(d: LocalDate): String {
     val today = LocalDate.now(zone)
     return when (d) {
         today -> "Today"
         today.minusDays(1) -> "Yesterday"
-        else -> DateTimeFormatter.ofPattern("EEE d").format(d)
+        else -> shortWeekdayDay.local.format(d)
     }
 }
 fun agoOf(ts: Long): String {
@@ -240,25 +311,23 @@ fun agoOf(ts: Long): String {
  * it for a moment. Only works on tab pages (they share [LocalTabScroll]).
  */
 @Composable
-fun Modifier.section(nav: dev.heartline.ui.Navigator, key: String): Modifier {
+fun Modifier.section(nav: Navigator, key: String): Modifier {
     val scroll = LocalTabScroll.current ?: return this
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    var top by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Float?>(null) }
-    var flash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val density = LocalDensity.current
+    var top by remember { mutableStateOf<Float?>(null) }
+    var flash by remember { mutableStateOf(false) }
     val focused = nav.focus == key
     // Keyed on the position becoming known, not on its value, which changes while scrolling.
-    androidx.compose.runtime.LaunchedEffect(focused, top != null) {
+    LaunchedEffect(focused, top != null) {
         if (!focused || top == null) return@LaunchedEffect
-        kotlinx.coroutines.delay(150)
-        val y = top ?: return@LaunchedEffect
-        scroll.animateScrollTo((scroll.value + y - with(density) { 96.dp.toPx() }).toInt().coerceAtLeast(0))
+        if (!scroll.focusAt(density, Float::toInt) { top }) return@LaunchedEffect
         flash = true
         // Done: forget the focus now, so coming back to this tab later keeps wherever you scrolled.
         nav.focus = null
     }
-    androidx.compose.runtime.LaunchedEffect(flash) { if (flash) { kotlinx.coroutines.delay(1800); flash = false } }
-    return this.then(androidx.compose.ui.Modifier.onGloballyPositioned { top = it.positionInRoot().y })
-        .then(if (flash) androidx.compose.ui.Modifier.border(2.dp, HL.colors.pulse, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) else androidx.compose.ui.Modifier)
+    LaunchedEffect(flash) { if (flash) { delay(1800); flash = false } }
+    return this.then(Modifier.onGloballyPositioned { top = it.positionInRoot().y })
+        .then(if (flash) Modifier.border(2.dp, HL.colors.pulse, RoundedCornerShape(18.dp)) else Modifier)
 }
 
 /**
@@ -266,9 +335,9 @@ fun Modifier.section(nav: dev.heartline.ui.Navigator, key: String): Modifier {
  * with room above and below, so the highlight frames the title like a card instead of clipping the letters.
  */
 @Composable
-fun FocusTitle(nav: dev.heartline.ui.Navigator, key: String, title: String) {
+fun FocusTitle(nav: Navigator, key: String, title: String) {
     val bleed = 12.dp
-    androidx.compose.foundation.layout.Box(
+    Box(
         Modifier.fillMaxWidth()
             .layout { m, c ->
                 val extra = bleed.roundToPx()
@@ -277,7 +346,7 @@ fun FocusTitle(nav: dev.heartline.ui.Navigator, key: String, title: String) {
             }
             .section(nav, key)
             .padding(horizontal = bleed, vertical = 10.dp),
-    ) { dev.heartline.ui.components.SectionTitle(title) }
+    ) { SectionTitle(title) }
 }
 
 /** Monospaced, selectable text on a tinted panel: JSON, prompts, tool results, AI replies. */
@@ -287,4 +356,24 @@ internal fun Code(text: String) {
         Text(text, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp, color = HL.colors.ink),
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HL.colors.raised).padding(10.dp))
     }
+}
+
+internal suspend fun ScrollState.focusAt(density: Density, pixels: (Float) -> Int, top: () -> Float?): Boolean {
+    delay(150)
+    val y = top() ?: return false
+    animateScrollTo(pixels(value + y - with(density) { 96.dp.toPx() }).coerceAtLeast(0))
+    return true
+}
+
+@Composable
+internal fun rememberFocusScroller(scroll: ScrollState, focus: String?): (String) -> Modifier {
+    val tops = remember { mutableStateMapOf<String, Float>() }
+    val density = LocalDensity.current
+    // The position changes while scrolling. Only start when the heading first appears.
+    val anchored = focus != null && tops.containsKey(focus)
+    LaunchedEffect(focus, anchored) {
+        if (!anchored) return@LaunchedEffect
+        scroll.focusAt(density, Float::roundToInt) { tops[focus] }
+    }
+    return { key -> Modifier.onGloballyPositioned { tops[key] = it.positionInRoot().y } }
 }

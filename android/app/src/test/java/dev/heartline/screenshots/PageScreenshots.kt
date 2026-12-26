@@ -13,12 +13,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.heartline.app.DemoController
-import dev.heartline.service.FaceStyle
+import dev.heartline.app.demo.DemoController
+import dev.heartline.service.faces.FaceStyle
 import dev.heartline.ui.AppRoot
 import dev.heartline.ui.Navigator
 import dev.heartline.ui.Tab
-import dev.heartline.ui.screens.WatchFaceEditScreen
+import dev.heartline.ui.screens.faces.WatchFaceEditScreen
 import dev.heartline.ui.theme.HeartlineTheme
 import dev.heartline.ui.theme.ThemeMode
 import kotlinx.coroutines.CoroutineScope

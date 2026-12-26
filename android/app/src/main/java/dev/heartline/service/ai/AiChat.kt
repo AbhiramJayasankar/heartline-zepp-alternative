@@ -1,12 +1,19 @@
 package dev.heartline.service.ai
 
-import dev.heartline.service.Tool
+import dev.heartline.app.optObjects
+import dev.heartline.app.optStrings
+import dev.heartline.ble.rethrowIfCancelled
+import dev.heartline.service.assistant.Tool
+import java.net.HttpURLConnection
+import java.net.URI
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URI
 
 /** A tool call the model asked for. [signature] is Gemini's thought signature, sent back with the call. */
 data class ToolCall(val id: String, val name: String, val args: JSONObject, val signature: String? = null)
@@ -16,7 +23,7 @@ class Audio(val pcm: ShortArray, val rate: Int = 16_000) {
     /** As a WAV file, for APIs that take a file. */
     fun wav(): ByteArray {
         val data = ByteArray(pcm.size * 2).also { b -> pcm.forEachIndexed { i, v -> b[2 * i] = v.toByte(); b[2 * i + 1] = (v.toInt() shr 8).toByte() } }
-        val h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val h = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
         h.put("RIFF".toByteArray()).putInt(36 + data.size).put("WAVE".toByteArray()).put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
             .putInt(rate).putInt(rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(data.size)
         return h.array() + data
@@ -86,8 +93,8 @@ class AiClients(private val http: Transport = Http.default) : ChatApi {
  * reason (OpenRouter: "Reasoning is mandatory") is asked again with a little, and remembered.
  */
 class OpenAiApi(private val http: Transport) : ChatApi {
-    private val mustReason = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    private val tokenCap = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val mustReason = ConcurrentHashMap.newKeySet<String>()
+    private val tokenCap = ConcurrentHashMap<String, Int>()
 
     override suspend fun chat(p: AiProvider, key: String, model: String, req: ChatRequest, timeoutMs: Int): ChatReply {
         val effort = req.reasoning ?: if (model in mustReason) "low" else null
@@ -118,7 +125,7 @@ class OpenAiApi(private val http: Transport) : ChatApi {
                 is ChatMsg.User -> messages.put(JSONObject().put("role", "user").put("content", if (m.audio == null) m.text as Any else JSONArray()
                     .put(JSONObject().put("type", "text").put("text", m.text))
                     .put(JSONObject().put("type", "input_audio").put("input_audio", JSONObject()
-                        .put("data", java.util.Base64.getEncoder().encodeToString(m.audio.wav())).put("format", "wav")))))
+                        .put("data", Base64.getEncoder().encodeToString(m.audio.wav())).put("format", "wav")))))
                 is ChatMsg.Assistant -> messages.put(m.openAi ?: JSONObject().put("role", "assistant").put("content", m.text ?: "").apply {
                     if (m.calls.isNotEmpty()) put("tool_calls", JSONArray(m.calls.map { c ->
                         JSONObject().put("id", c.id).put("type", "function").put("function", JSONObject().put("name", c.name).put("arguments", c.args.toString()))
@@ -140,14 +147,14 @@ class OpenAiApi(private val http: Transport) : ChatApi {
         }
         val headers = mutableMapOf("Authorization" to "Bearer $key", "Content-Type" to "application/json")
         if (p.isOpenRouter) { headers["HTTP-Referer"] = "https://github.com/AbhiramJayasankar/heartline-zepp-alternative"; headers["X-Title"] = "Heartline" }
-        val r = try { http("POST", "${p.baseUrl}/chat/completions", headers, body.toString(), timeoutMs) } catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e); throw AiErrors.of(e) }
+        val r = try { http("POST", "${p.baseUrl}/chat/completions", headers, body.toString(), timeoutMs) } catch (e: Exception) { rethrowIfCancelled(e); throw AiErrors.of(e) }
         if (r.code !in 200..299) throw AiErrors.http(p.name, r.code, r.body, r.retryAfter)
         val o = runCatching { JSONObject(r.body) }.getOrElse { throw badAnswer("${p.name} sent something that isn't JSON: ${r.body.take(120)}") }
         // A routed request can also fail inside a 200 reply.
         o.optJSONObject("error")?.let { e -> throw AiErrors.http(p.name, e.optInt("code", 502).takeIf { it in 400..599 } ?: 502, r.body) }
         val choice = o.optJSONArray("choices")?.optJSONObject(0) ?: throw badAnswer("no answer in ${p.name}'s reply")
         val message = choice.optJSONObject("message") ?: JSONObject()
-        val calls = message.optJSONArray("tool_calls")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty().map { c ->
+        val calls = message.optJSONArray("tool_calls").optObjects().map { c ->
             val fn = c.optJSONObject("function") ?: JSONObject()
             ToolCall(c.optString("id").ifEmpty { "call_${System.nanoTime()}" }, fn.optString("name"),
                 runCatching { JSONObject(fn.optString("arguments").ifBlank { "{}" }) }.getOrDefault(JSONObject()))
@@ -165,13 +172,13 @@ class OpenAiApi(private val http: Transport) : ChatApi {
     }
 
     override suspend fun models(p: AiProvider, key: String): List<CatalogModel> {
-        val r = try { http("GET", "${p.baseUrl}/models", mapOf("Authorization" to "Bearer $key"), null, 30_000) } catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e); throw AiErrors.of(e) }
+        val r = try { http("GET", "${p.baseUrl}/models", mapOf("Authorization" to "Bearer $key"), null, 30_000) } catch (e: Exception) { rethrowIfCancelled(e); throw AiErrors.of(e) }
         if (r.code !in 200..299) throw AiErrors.http(p.name, r.code, r.body, r.retryAfter)
         val a = runCatching { JSONObject(r.body).optJSONArray("data") }.getOrNull() ?: throw badAnswer("${p.name}'s model list isn't in the usual shape")
-        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { m ->
+        return a.optObjects().mapNotNull { m ->
             val id = m.optString("id").ifEmpty { return@mapNotNull null }
-            val params = m.optJSONArray("supported_parameters")?.let { x -> (0 until x.length()).map { x.optString(it) } }
-            val inputs = m.optJSONObject("architecture")?.optJSONArray("input_modalities")?.let { x -> (0 until x.length()).map { x.optString(it) } }
+            val params = m.optJSONArray("supported_parameters")?.optStrings()
+            val inputs = m.optJSONObject("architecture")?.optJSONArray("input_modalities")?.optStrings()
             val pricing = m.optJSONObject("pricing")
             val free = pricing?.let { pr -> pr.optString("prompt") in setOf("0", "0.0") && pr.optString("completion") in setOf("0", "0.0") } ?: id.endsWith(":free").takeIf { it }
             CatalogModel(ModelRef(p.id, id), m.optString("name").ifEmpty { id }, m.optInt("context_length", -1).takeIf { it > 0 },
@@ -196,7 +203,7 @@ class GeminiApi(private val http: Transport) : ChatApi {
             when (m) {
                 is ChatMsg.User -> contents.put(JSONObject().put("role", "user").put("parts", JSONArray().apply {
                     if (m.text.isNotBlank()) put(JSONObject().put("text", m.text))
-                    m.audio?.let { a -> put(JSONObject().put("inlineData", JSONObject().put("mimeType", "audio/wav").put("data", java.util.Base64.getEncoder().encodeToString(a.wav())))) }
+                    m.audio?.let { a -> put(JSONObject().put("inlineData", JSONObject().put("mimeType", "audio/wav").put("data", Base64.getEncoder().encodeToString(a.wav())))) }
                 }))
                 is ChatMsg.Assistant -> contents.put(m.gemini ?: JSONObject().put("role", "model").put("parts", JSONArray().apply {
                     m.text?.takeIf { it.isNotBlank() }?.let { put(JSONObject().put("text", it)) }
@@ -217,7 +224,7 @@ class GeminiApi(private val http: Transport) : ChatApi {
             JSONObject().put("name", t.name).put("description", t.description).put("parameters", schema(t.parameters))
         }))))
         val r = try { http("POST", "${p.baseUrl}/models/$name:generateContent", mapOf("x-goog-api-key" to key, "Content-Type" to "application/json"), body.toString(), timeoutMs) }
-            catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e); throw AiErrors.of(e) }
+            catch (e: Exception) { rethrowIfCancelled(e); throw AiErrors.of(e) }
         if (r.code !in 200..299) throw AiErrors.http(p.name, r.code, r.body, r.retryAfter)
         val o = runCatching { JSONObject(r.body) }.getOrElse { throw badAnswer("${p.name} sent something that isn't JSON") }
         val candidate = o.optJSONArray("candidates")?.optJSONObject(0)
@@ -225,7 +232,7 @@ class GeminiApi(private val http: Transport) : ChatApi {
                 ?.let { AiError("${p.name} blocked the request ($it)", FailKind.REQUEST) } ?: badAnswer("$name gave no answer"))
         val content = candidate.optJSONObject("content") ?: JSONObject().put("role", "model").put("parts", JSONArray())
         val parts = content.optJSONArray("parts") ?: JSONArray()
-        val list = (0 until parts.length()).mapNotNull { parts.optJSONObject(it) }
+        val list = parts.optObjects()
         // Thought summaries, if any, are marked "thought"; the answer is the rest.
         val text = list.filter { !it.optBoolean("thought") && it.has("text") }.joinToString("") { it.optString("text") }.trim().ifEmpty { null }
         val calls = list.filter { it.has("functionCall") }.mapIndexed { i, part ->
@@ -244,13 +251,13 @@ class GeminiApi(private val http: Transport) : ChatApi {
         var page: String? = null
         do {
             val url = "${p.baseUrl}/models?pageSize=1000" + (page?.let { "&pageToken=$it" } ?: "")
-            val r = try { http("GET", url, mapOf("x-goog-api-key" to key), null, 30_000) } catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e); throw AiErrors.of(e) }
+            val r = try { http("GET", url, mapOf("x-goog-api-key" to key), null, 30_000) } catch (e: Exception) { rethrowIfCancelled(e); throw AiErrors.of(e) }
             if (r.code !in 200..299) throw AiErrors.http(p.name, r.code, r.body, r.retryAfter)
             val o = JSONObject(r.body)
             val a = o.optJSONArray("models") ?: JSONArray()
             for (i in 0 until a.length()) {
                 val m = a.optJSONObject(i) ?: continue
-                val methods = m.optJSONArray("supportedGenerationMethods")?.let { x -> (0 until x.length()).map { x.optString(it) } }.orEmpty()
+                val methods = m.optJSONArray("supportedGenerationMethods")?.optStrings().orEmpty()
                 val id = m.optString("name").removePrefix("models/")
                 val live = "bidiGenerateContent" in methods
                 if (id.isEmpty() || ("generateContent" !in methods && !live)) continue

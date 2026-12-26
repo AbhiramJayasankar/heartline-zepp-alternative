@@ -2,8 +2,8 @@ package dev.heartline.ui
 
 import dev.heartline.app.MinuteState
 import dev.heartline.app.MinuteUi
-import dev.heartline.ui.components.smoothStretches
-import dev.heartline.ui.components.stageStretches
+import dev.heartline.ui.components.charts.smoothStretches
+import dev.heartline.ui.components.charts.stageStretches
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

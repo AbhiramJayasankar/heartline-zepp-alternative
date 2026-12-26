@@ -263,20 +263,29 @@ internal fun detectBeats(rec: Recording, motion: Motion, expectedHr: Double? = n
     // those swings set a threshold most real beats never reach and a template they don't match. Needs 8 s of quiet.
     val still = if (motion.t.isEmpty()) null else interpolate(motion.t, motion.g, t).let { mv -> BooleanArray(t.size) { mv[it] <= MOVING_G } }
         .takeIf { q -> q.count { it } >= 800 }
-    val d = DoubleArray(y.size - 1) { y[it + 1] - y[it] }.let { all -> still?.let { q -> all.filterIndexed { i, _ -> q[i + 1] }.toDoubleArray() } ?: all }
+    val quietCount = still?.count { it } ?: y.size
+    val d = DoubleArray(quietCount - if (still == null || still[0]) 1 else 0)
+    var at = 0
+    for (i in 1 until y.size) if (still == null || still[i]) d[at++] = y[i] - y[i - 1]
     val dm = mean(d)
     var skew = 0.0
     for (v in d) skew += (v - dm).pow(3)
     skew /= d.size * (variance(d).pow(1.5) + 1e-12)
     if (skew < 0) for (i in y.indices) y[i] = -y[i]
-    val quietY = still?.let { q -> y.filterIndexed { i, _ -> q[i] }.toDoubleArray() } ?: y
     // Green-PPG systolic edges are more stable than rounded peaks at elevated HR.
     // Capture mode uses the same detector/quality pipeline on the rising edge of the
     // polarity-corrected waveform. Live HR sets a refractory distance, never beat times.
     val detector = if (expectedHr == null) y else DoubleArray(y.size) { i ->
         (y[min(y.lastIndex, i + 1)] - y[max(0, i - 1)]) * 50
     }
-    val spread = percentile(quietY, 95.0) - percentile(quietY, 5.0)
+    // The slope detector uses its own prominence. Only ordinary checks need the two tails.
+    val spread = if (expectedHr == null) {
+        val quiet = DoubleArray(quietCount)
+        at = 0
+        for (i in y.indices) if (still == null || still[i]) quiet[at++] = y[i]
+        quiet.sort()
+        sortedPercentile(quiet, quietCount, 95.0) - sortedPercentile(quiet, quietCount, 5.0)
+    } else 0.0
     val distance = expectedHr?.let { (.55 * 60 / it * 100).toInt().coerceAtLeast(20) } ?: 33
     val prominence = if (expectedHr == null) .25 * spread else max(0.0, .3 * percentile(detector, 90.0))
     val peaks = findPeaks(detector, distance, prominence)

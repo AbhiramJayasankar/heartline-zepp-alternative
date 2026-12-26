@@ -39,6 +39,8 @@ data class Check(
     val start: Double, val file: String?, val hr: Double?, val rmssd: Double?, val sdnn: Double?,
     val rhythm: String?, val json: String?,
 )
+/** Something the watch wrote down about itself, or the phone about the watch: see `LogKind` in core/protocol for the kinds. */
+data class LogRow(val kind: String, val ts: Double, val value: Double? = null, val extra: String? = null)
 data class ImportReport(val counts: Map<String, Int>, val updatedCounts: Map<String, Int>) {
     val added: Int get() = counts.values.sum()
     val updated: Int get() = updatedCounts.values.sum()

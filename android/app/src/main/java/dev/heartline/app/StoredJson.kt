@@ -1,17 +1,19 @@
 package dev.heartline.app
 
+import dev.heartline.app.health.rhythmStatus
 import dev.heartline.analytics.SessionResult
 import dev.heartline.analytics.readRecordingCsv
-import dev.heartline.protocol.Workout
 import dev.heartline.data.model.Workout as StoredWorkout
+import dev.heartline.protocol.SETTINGS
+import dev.heartline.protocol.Workout
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 internal fun JSONObject.number(key: String): Double? = if (isNull(key)) null else optDouble(key).takeIf { it.isFinite() }
 internal fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 internal fun JSONArray.numbers(): List<Double> = (0 until length()).map { getDouble(it) }
-internal fun settingValue(key: String, text: String): Any = when (dev.heartline.protocol.SETTINGS.firstOrNull { it.key == key }?.type) {
+internal fun settingValue(key: String, text: String): Any = when (SETTINGS.firstOrNull { it.key == key }?.type) {
     "bool" -> text == "true"
     "int" -> text.toIntOrNull() ?: text
     "pin" -> text
@@ -53,7 +55,7 @@ internal fun sessionFromJson(text: String, id: String): SessionUi {
     val j = JSONObject(text); val h = j.getJSONObject("hrv"); val r = j.getJSONObject("rhythm")
     return SessionUi(id, j.getDouble("start").toLong(), j.getDouble("duration_s"), j.getDouble("signal_quality"), j.number("hr_bpm"),
         h.number("rmssd_ms"), h.number("sdnn_ms"), h.number("pnn50"), h.number("stress_index"), h.number("lf_hf"), j.number("respiratory_rate"),
-        rhythmStatus(r.optString("status")), r.optInt("ectopic_beats"), r.optJSONArray("notes")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+        rhythmStatus(r.optString("status")), r.optInt("ectopic_beats"), r.optJSONArray("notes")?.strings().orEmpty(),
         j.optJSONArray("rr")?.objects()?.map { RrUi(it.getDouble("t"), it.getDouble("rr_ms"), it.optBoolean("ectopic")) }.orEmpty(),
         j.optJSONArray("ppg_preview")?.numbers()?.map { it.toFloat() }?.toFloatArray() ?: FloatArray(0), j.number("preview_fs") ?: 25.0,
         j.optJSONArray("beat_times")?.numbers()?.toDoubleArray() ?: DoubleArray(0), usableS = j.optDouble("usable_s", 0.0),
@@ -61,3 +63,13 @@ internal fun sessionFromJson(text: String, id: String): SessionUi {
 }
 
 internal fun readRecording(file: File) = file.bufferedReader().use(::readRecordingCsv)
+
+internal fun JSONObject.int(key: String): Int? = if (isNull(key)) null else getInt(key)
+internal fun JSONObject.double(key: String): Double? = if (isNull(key)) null else getDouble(key)
+internal fun JSONArray.int(i: Int): Int? = if (isNull(i)) null else getInt(i)
+internal fun JSONArray.double(i: Int): Double? = if (isNull(i)) null else getDouble(i)
+internal fun JSONArray.str(i: Int): String? = if (isNull(i)) null else getString(i)
+internal fun <T> JSONArray.rows(f: (JSONArray) -> T) = (0 until length()).map { f(getJSONArray(it)) }
+internal fun JSONArray.strings() = (0 until length()).map { getString(it) }
+internal fun JSONArray.optStrings() = (0 until length()).map { optString(it) }
+internal fun JSONArray?.optObjects(): List<JSONObject> = this?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()

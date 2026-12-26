@@ -13,6 +13,8 @@ class CheckRepository(private val db: HeartlineDatabase) {
             listOf(from, to)) { c -> Check(c.getDouble(0), c.getString(1), c.doubleOrNull(2), c.doubleOrNull(3),
             c.doubleOrNull(4), c.getString(5), c.getString(6)) }
     }
+    /** The check that started at [start]. */
+    suspend fun at(start: Double): Check? = list(start, start).firstOrNull()
     suspend fun delete(start: Double) = db.write(setOf("checks")) {
         it.delete("checks", "start = ?", arrayOf(start.toString())); Unit
     }

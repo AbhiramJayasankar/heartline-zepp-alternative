@@ -18,15 +18,6 @@ class WatchSettingsTest {
         assertEquals("06230001", cmd("lift_wrist_sensitive", true).second) // COMMAND_DISPLAY_ON_LIFT_WRIST_SPEED_SENSITIVE
     }
 
-    @Test fun doNotDisturbModes() {
-        assertEquals("0982", cmd("dnd", "off").second)
-        assertEquals("0983", cmd("dnd", "auto").second)
-        assertEquals("09811700061e", cmd("dnd", "scheduled", mapOf("dnd_start" to "23:00", "dnd_end" to "06:30")).second)
-        // setDoNotDisturb: lift-wrist exemption clears bit 7 of the mode byte, except when off
-        assertEquals("0903", cmd("dnd_lift_wrist", true, mapOf("dnd" to "auto")).second)
-        assertEquals("0982", cmd("dnd_lift_wrist", true, mapOf("dnd" to "off")).second)
-    }
-
     @Test fun inactivityWindows() {
         // The Python port's fixed command stays the default.
         assertEquals("08013c000900150000000000", cmd("inactivity_warnings", true).second)

@@ -5,8 +5,11 @@ import java.math.RoundingMode
 import kotlin.math.*
 
 // Python round uses nearest-even on the actual binary float, including decimal ties.
-internal fun rounded(x: Double, digits: Int = 0): Double =
-    if (x.isFinite()) BigDecimal(x).setScale(digits, RoundingMode.HALF_EVEN).toDouble() else x
+internal fun rounded(x: Double, digits: Int = 0): Double {
+    if (!x.isFinite()) return x
+    if (digits == 0) return Math.rint(x).let { if (it == 0.0) 0.0 else it }
+    return BigDecimal(x).setScale(digits, RoundingMode.HALF_EVEN).toDouble()
+}
 internal fun mean(x: DoubleArray): Double = x.sum() / x.size
 internal fun variance(x: DoubleArray, ddof: Int = 0): Double {
     val m = mean(x)
@@ -17,10 +20,14 @@ internal fun variance(x: DoubleArray, ddof: Int = 0): Double {
 internal fun median(x: DoubleArray): Double = percentile(x, 50.0)
 internal fun percentile(x: DoubleArray, p: Double): Double {
     if (x.isEmpty()) return Double.NaN
-    val s = x.sortedArray()
-    val i = (s.size - 1) * p / 100
+    return sortedPercentile(x.sortedArray(), x.size, p)
+}
+
+internal fun sortedPercentile(s: DoubleArray, size: Int, p: Double): Double {
+    if (size == 0) return Double.NaN
+    val i = (size - 1) * p / 100
     val a = i.toInt()
-    return s[a] + (s[min(a + 1, s.lastIndex)] - s[a]) * (i - a)
+    return s[a] + (s[min(a + 1, size - 1)] - s[a]) * (i - a)
 }
 internal fun grid(start: Double, stop: Double, step: Double): DoubleArray =
     DoubleArray(max(0, ceil((stop - start) / step).toInt())) { start + it * step }

@@ -131,10 +131,10 @@ data class HealthAgeInput(
 data class AgeFactor(
     val key: String, val name: String, val value: Double?, val unit: String, val years: Double, val weight: Double,
     val note: String, val target: Double? = null, val targetText: String? = null, val gain: Double = 0.0,
-)
+) : java.io.Serializable
 
 /** One system: its factors and the years they add together, within its cap. */
-data class SystemAge(val key: String, val name: String, val years: Double, val cap: Double, val factors: List<AgeFactor>)
+data class SystemAge(val key: String, val name: String, val years: Double, val cap: Double, val factors: List<AgeFactor>) : java.io.Serializable
 
 /**
  * Health age: [age] plus [offset] years (the systems' sum, shrunk), [band] either way for how sure it is.
@@ -145,7 +145,7 @@ data class HealthAge(
     val systems: List<SystemAge>, val fitnessAge: Double?, val levers: List<AgeFactor>,
     /** What it couldn't use and why, in words. */
     val missing: List<String>,
-)
+) : java.io.Serializable
 
 /** Health age from [input], or null without an age or with under 7 days of data. */
 fun healthAge(input: HealthAgeInput): HealthAge? {
@@ -233,18 +233,19 @@ private fun score(input: HealthAgeInput): HealthAge? {
  * between 9:00 and 21:00 the day before). The median over nights, or null with fewer than 5.
  */
 fun nightDip(minutes: List<MinuteSample>, zone: ZoneId): Double? {
+    val clock = LocalClock(zone)
     val byDay = HashMap<LocalDate, Pair<DoubleArray, IntArray>>()
     val asleep = HashMap<LocalDate, Pair<DoubleArray, IntArray>>()
     for (m in minutes) {
         val hr = m.hr ?: continue
         if (hr !in 30..220) continue
-        val t = java.time.Instant.ofEpochSecond(m.ts).atZone(zone)
-        if (m.state in sleepStates) {
+        val hour = clock.minute(m.ts) / 60
+        if (m.asleep) {
             // A night belongs to the day it started on: after noon, that day; before noon, the day before.
-            val d = if (t.hour >= 12) t.toLocalDate() else t.toLocalDate().minusDays(1)
+            val d = if (hour >= 12) clock.day(m.ts) else clock.day(m.ts).minusDays(1)
             val a = asleep.getOrPut(d) { DoubleArray(1) to IntArray(1) }; a.first[0] += hr; a.second[0]++
-        } else if (m.state !in noDataStates && t.hour in 9..20) {
-            val a = byDay.getOrPut(t.toLocalDate()) { DoubleArray(1) to IntArray(1) }; a.first[0] += hr; a.second[0]++
+        } else if (!m.missing && hour in 9..20) {
+            val a = byDay.getOrPut(clock.day(m.ts)) { DoubleArray(1) to IntArray(1) }; a.first[0] += hr; a.second[0]++
         }
     }
     val dips = asleep.mapNotNull { (d, s) ->

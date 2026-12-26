@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- The phone's screen on the watch, after Android's own question each time. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Companion-device link to the watch: presence wake-ups and background service starts. -->
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
@@ -62,6 +64,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Heartline">
         <service android:name=".service.WatchService" android:exported="false" android:foregroundServiceType="connectedDevice|location" />
+        <service android:name=".service.ScreenToWatch" android:exported="false" android:foregroundServiceType="mediaProjection" />
         <service android:name=".service.NotificationForwarder" android:label="Heartline" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
@@ -88,6 +91,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- "Send to watch" in other apps' share lists, for a picture or a piece of text. -->
+        <activity-alias android:name=".SendToWatch" android:exported="true" android:label="Send to watch" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
         <activity android:name=".ZeppReturnActivity" android:exported="true" android:excludeFromRecents="true" android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>

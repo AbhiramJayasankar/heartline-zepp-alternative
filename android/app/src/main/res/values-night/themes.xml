@@ -1,6 +1,6 @@
 <resources>
     <style name="Theme.Heartline" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#121829</item>
+        <item name="android:windowBackground">#08090F</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

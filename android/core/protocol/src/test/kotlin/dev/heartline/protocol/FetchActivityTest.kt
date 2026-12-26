@@ -103,10 +103,10 @@ class FetchActivityTest {
     }
     @Test fun fetchTypeCodesAndConsumedFlags() {
         val expected = mapOf("activity" to 1, "manual_hr" to 2, "workouts" to 5, "workout_details" to 6, "pai" to 13,
-            "stress_manual" to 18, "stress" to 19, "spo2" to 37, "spo2_sleep" to 38, "statistics" to 44,
+            "stress_manual" to 18, "stress" to 19, "spo2" to 37, "spo2_sleep" to 38, "breathing_dip" to 39, "body_temperature" to 48, "statistics" to 44,
             "temperature" to 46, "sleep_respiratory_rate" to 56, "resting_hr" to 58, "max_hr" to 61, "sleep_session" to 72, "hrv" to 73)
         assertEquals(expected, FetchType.entries.associate { it.key to it.code })
-        assertEquals(setOf("temperature", "stress", "stress_manual", "spo2", "spo2_sleep", "statistics", "sleep_respiratory_rate", "resting_hr", "max_hr", "sleep_session", "hrv"),
+        assertEquals(setOf("temperature", "stress", "stress_manual", "spo2", "spo2_sleep", "breathing_dip", "body_temperature", "statistics", "sleep_respiratory_rate", "resting_hr", "max_hr", "sleep_session", "hrv"),
             FetchType.entries.filter { it.consumedOnTransfer }.map { it.key }.toSet())
     }
     private fun row(kind: Int, hr: Int? = 60, rem: Int = 0) = ActivityMinute(0, kind, 0, 0, hr, 0, 0, 0, rem)

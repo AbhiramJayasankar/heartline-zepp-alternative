@@ -1,10 +1,12 @@
 package dev.heartline.service.ai
 
-import dev.heartline.service.AlexaSettings
-import dev.heartline.service.AssistantAiConfig
-import dev.heartline.service.GeminiSpeech
-import dev.heartline.service.InsightsSettings
-import dev.heartline.service.SpeechConfig
+import dev.heartline.ble.rethrowIfCancelled
+import dev.heartline.service.assistant.AlexaSettings
+import dev.heartline.service.assistant.AssistantAiConfig
+import dev.heartline.service.assistant.GeminiSpeech
+import dev.heartline.service.assistant.InsightsSettings
+import dev.heartline.service.assistant.SpeechConfig
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -18,7 +20,7 @@ class AiStore(
     private val set: suspend (String, String) -> Unit,
     val api: ChatApi = AiClients(),
     private val clock: () -> Long = System::currentTimeMillis,
-    pause: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+    pause: suspend (Long) -> Unit = { delay(it) },
 ) {
     private val lock = Mutex()
     private val logLock = Mutex()
@@ -52,7 +54,7 @@ class AiStore(
                     val list = api.models(p, key)
                     cat = AiCatalog(cat.models.filter { it.ref.provider != p.id } + list, cat.fetchedAt + (p.id to clock() / 1000), cat.errors - p.id)
                     err = null; break
-                } catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e); err = AiErrors.of(e).message }
+                } catch (e: Exception) { rethrowIfCancelled(e); err = AiErrors.of(e).message }
             }
             if (err != null) cat = cat.copy(errors = cat.errors + (p.id to err))
         }
@@ -67,7 +69,7 @@ class AiStore(
     suspend fun testKeys(providerId: String): List<String?> {
         val p = setup().provider(providerId) ?: return emptyList()
         return p.keys.map { key ->
-            try { api.models(p, key).let { null } } catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e);
+            try { api.models(p, key).let { null } } catch (e: Exception) { rethrowIfCancelled(e);
                 val a = AiErrors.of(e); "${a.kind.label}: ${a.message}"
             }
         }

@@ -365,6 +365,17 @@ class WatchConnection(
     @Volatile private var probeSink: ((ByteArray) -> Unit)? = null
 
     /**
+     * For finding what undocumented characteristics do (debug builds only call it): reads [uuid], or writes [value] to
+     * it, whose answers arrive in the event log as unmapped notifications. Refuses the ones that could lose data or the
+     * link: the history transfer (an acknowledgement deletes from the watch), firmware, and pairing.
+     */
+    suspend fun probeCharacteristic(uuid: UUID, value: ByteArray? = null): ByteArray? = actions.withLock {
+        val c = requireClient()
+        if (value == null) return@withLock c.read(uuid)
+        require(uuid in setOf(Uuids.WORKOUT_STATUS, Uuids.ALERT_LEVEL, Uuids.CHUNKED)) { "Only reading is allowed on $uuid" }
+        c.write(uuid, value); null
+    }
+    /**
      * Starts the raw stream with an arbitrary sensor [mask] for [seconds] and reports what came back: packet types,
      * counts, sizes and a sample of each. Used to find what the undocumented mask bits switch on.
      */
@@ -461,6 +472,8 @@ class WatchConnection(
      * Separate from the action lock so Alexa acknowledgements do not wait behind history or A-GPS transfers. */
     suspend fun send2021(endpoint: Int, payload: ByteArray, stillValid: () -> Boolean = { true }) = sends2021.withLock {
         check(stillValid()) { "Alexa reply window closed" }
+        require(!neverSendTo(endpoint)) { "Heartline never writes to the watch's firmware or pairing service" }
+        require(!asksForPasscode(endpoint, payload)) { "That would read the watch's passcode into the log" }
         val c = requireClient()
         handle2021 = (handle2021 + 1) and 255
         for (frame in chunked2021Frames(endpoint, payload, handle2021)) {
@@ -480,6 +493,9 @@ class WatchConnection(
     suspend fun applySetting(key: String, value: Any) = actions.withLock {
         val c = requireClient()
         val valid = validateSetting(key, value)
+        // Asked before the write, which can reset it; null when the watch doesn't say.
+        val lift = key in WatchConfig.LIFT_KEYS
+        val sensitive = if (lift && "lift_wrist_sensitive" in readSettingGroup(WatchConfig.DISPLAY)) persistence.settingValues()["lift_wrist_sensitive"] as? Boolean else null
         val (target, cmd) = settingCommand(key, valid, persistence.settingValues())
         if (target == SettingTarget.HR) c.write(Uuids.HR_CONTROL, cmd, true)
         else if (target == SettingTarget.USER) {
@@ -490,6 +506,15 @@ class WatchConnection(
                 else -> error("No 2021 user-info form for $key")
             }, key)
         }
+        else if (target == SettingTarget.SERVICE) {
+            val answer = askSettings(cmd) { it.size >= 2 && it[0] == 6.toByte() }
+            check(WatchConfig.accepted(answer)) { "The watch didn't accept $key (${answer?.joinToString("") { "%02x".format(it) } ?: "no answer"})" }
+            persistence.settingWritten(key, valid)
+            log("info", "Set $key to $valid")
+            // What it says it is now set to, in case it rounded or changed something else with it.
+            WatchConfig.groupOf(key)?.let { readSettingGroup(it) }
+            return@withLock
+        }
         else route(setOf(Uuids.CONFIG)) { channel ->
             c.enableNotification(Uuids.CONFIG)
             try {
@@ -498,8 +523,35 @@ class WatchConnection(
                 checkConfigReply(answer, cmd, key)
             } finally { c.enableNotification(Uuids.CONFIG, false) }
         }
+        if (sensitive != null) {
+            val answer = askSettings(WatchConfig.liftSensitivity(sensitive)) { it.size >= 2 && it[0] == 6.toByte() }
+            if (!WatchConfig.accepted(answer)) log("warn", "Lift to wake's sensitivity may have changed: the watch didn't confirm it")
+        }
         persistence.settingWritten(key, valid)
         log("info", "Set $key to ${if (key == "passcode_pin") "a new passcode" else valid}")
+    }
+    /** Sends [message] to the watch's settings service and waits for the answer [wanted] recognises; null when none comes. */
+    private suspend fun askSettings(message: ByteArray, wanted: (ByteArray) -> Boolean): ByteArray? = coroutineScope {
+        val reply = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeoutOrNull(4000) { chunked2021.first { it.endpoint == Endpoint2021.CONFIG && wanted(it.payload) } }
+        }
+        send2021(Endpoint2021.CONFIG, message)
+        reply.await()?.payload
+    }
+    /** Reads one group and keeps what it says as the settings' values; returns the keys it reported. */
+    private suspend fun readSettingGroup(group: Int): Set<String> {
+        val found = askSettings(WatchConfig.read(group)) { WatchConfig.answers(it, group) }?.let { WatchConfig.parse(it) }.orEmpty()
+        val known = persistence.settingValues()
+        for ((key, value) in found) if (known[key] != value) persistence.settingWritten(key, value)
+        return found.keys
+    }
+    /**
+     * Reads the settings the watch can report ([WatchConfig.GROUPS]) into the stored ones, so they show what the watch is
+     * set to even when it was changed there. Returns the keys it reported; empty when it answers none.
+     */
+    suspend fun readSettings(): Set<String> = actions.withLock {
+        requireClient()
+        WatchConfig.GROUPS.flatMapTo(mutableSetOf()) { readSettingGroup(it) }
     }
     /**
      * The watch answers a CONFIG write with `10 cmd ... status`, echoing any sub-command first (language: `10 06 17 00 01`);
@@ -541,6 +593,26 @@ class WatchConnection(
     }
     /** The id of the face the watch shows now ([WatchFaceFile.CURRENT_QUERY]), or null when it doesn't say. */
     suspend fun currentWatchFace(): Long? = WatchFaceFile.parseCurrent(queryConfig(WatchFaceFile.CURRENT_QUERY))
+    /** Shows a face the watch already has ([WatchFaceFile.switchCommand]); its answer ([WatchFaceFile.switchStatus]). */
+    suspend fun switchWatchFace(id: Long): Int? = WatchFaceFile.switchStatus(queryConfig(WatchFaceFile.switchCommand(id)))
+    /** The ids of the faces the watch has, in its order ([WatchFaceFile.LIST_QUERY]), or null when it doesn't say. */
+    suspend fun watchFaces(): List<Long>? = actions.withLock {
+        val c = requireClient()
+        route(setOf(Uuids.CONFIG)) { channel ->
+            c.enableNotification(Uuids.CONFIG)
+            try {
+                c.write(Uuids.CONFIG, WatchFaceFile.LIST_QUERY)
+                val pieces = mutableListOf<ByteArray>()
+                withTimeoutOrNull(5000) {
+                    do { val a = reply(c, channel, 5000).value; if (WatchFaceFile.isListPiece(a)) pieces += a }
+                    while (pieces.isEmpty() || !WatchFaceFile.isLastPiece(pieces.last()))
+                    WatchFaceFile.parseList(pieces)
+                }
+            } finally { c.enableNotification(Uuids.CONFIG, false) }
+        }
+    }
+    /** Takes the face [id] off the watch ([WatchFaceFile.removeCommand]). */
+    suspend fun removeWatchFace(id: Long) = writeConfig(WatchFaceFile.removeCommand(listOf(id)), "the removal of watch face $id")
 
     /**
      * Sends an A-GPS bundle ([Agps.bundle]) over the firmware-transfer service ([sendFile], type FC). The watch takes
@@ -553,14 +625,22 @@ class WatchConnection(
         log("info", "Sent A-GPS data to the watch (${bundle.size / 1024} KB)")
     }
 
+    private var faceShownAt = 0L
+    /** How long a face the watch has just saved is left alone before the next send. A test can change it. */
+    @Volatile var faceSettleMs = FACE_SETTLE_MS
+
     /**
      * Installs a watch face file ([WatchFaceFile]) as Gadgetbridge and Zepp do for the GTR 2 family: after the watch says
      * how much it takes at a time, tell it the face's size and id (`39 00 size32 id32` on CONFIG), then send the file as
-     * type 08. The watch saves it, adds it to its faces and shows it. Nothing here touches the firmware.
+     * type 08. The watch saves it, adds it to its faces and shows it. Nothing here touches the firmware. With [more], another
+     * follows at once, so the two channels stay open (0.15 s a face); [endFaces] closes them.
      */
-    suspend fun installWatchFace(face: ByteArray, progress: (Int) -> Unit = {}) = actions.withLock {
+    suspend fun installWatchFace(face: ByteArray, more: Boolean = false, progress: (Int) -> Unit = {}) = actions.withLock {
         WatchFaceFile.problem(face)?.let { error(it) }
-        sendFile(WatchFaceFile.TYPE, face, "Watch face", progress) { c, channel ->
+        // A new face makes the watch close the file of the one it shows. While it was still loading or drawing that one, it
+        // dropped the face ("parse dial error" in its log) and once restarted (2026-12-24). So the last one gets its time.
+        (faceShownAt + faceSettleMs - android.os.SystemClock.elapsedRealtime()).takeIf { it in 1..faceSettleMs }?.let { delay(it) }
+        sendFile(WatchFaceFile.TYPE, face, "Watch face", progress, more) { c, channel ->
             c.write(Uuids.CONFIG, WatchFaceFile.sizeCommand(face))
             // The watch answers 10 39 01 on CONFIG; other CONFIG traffic can come first.
             val answer = withTimeoutOrNull(5000) {
@@ -573,7 +653,14 @@ class WatchConnection(
             if (dev.heartline.protocol.WatchFaceList.isFullAnswer(answer)) throw dev.heartline.protocol.WatchFaceListFull()
             check(answer == null || answer[2] == 1.toByte()) { "The watch refused the watch face (" + answer!!.joinToString("") { "%02x".format(it) } + ")" }
         }
+        faceShownAt = android.os.SystemClock.elapsedRealtime()
         log("info", "Installed a watch face, id ${WatchFaceFile.faceId(face)} (${face.size / 1024} KB)")
+    }
+
+    /** Closes what [installWatchFace] left open for more. */
+    suspend fun endFaces() = actions.withLock {
+        val c = client ?: return@withLock
+        for (u in listOf(FirmwareTransfer.CONTROL, Uuids.CONFIG)) if (c.isNotifying(u)) runCatching { c.enableNotification(u, false) }
     }
 
     /**
@@ -583,14 +670,14 @@ class WatchConnection(
      */
     private suspend fun sendFile(
         type: Int, data: ByteArray, what: String, progress: (Int) -> Unit,
-        beforeInfo: (suspend (GattClient, Channel<GattNotification>) -> Unit)? = null,
+        more: Boolean = false, beforeInfo: (suspend (GattClient, Channel<GattNotification>) -> Unit)? = null,
     ) {
         check(recording == null) { "Stop the raw sensor recording first" }
         val c = requireClient()
         val ctl = FirmwareTransfer.CONTROL
         route(if (beforeInfo != null) setOf(ctl, Uuids.CONFIG) else setOf(ctl)) { channel ->
-            c.enableNotification(ctl)
-            if (beforeInfo != null) c.enableNotification(Uuids.CONFIG)
+            if (!c.isNotifying(ctl)) c.enableNotification(ctl)
+            if (beforeInfo != null && !c.isNotifying(Uuids.CONFIG)) c.enableNotification(Uuids.CONFIG)
             try {
                 suspend fun answer(timeoutMs: Long): ByteArray {
                     while (true) { val n = reply(c, channel, timeoutMs); if (n.uuid == ctl) return n.value }
@@ -622,8 +709,10 @@ class WatchConnection(
                 command(byteArrayOf(FirmwareTransfer.COMPLETE.toByte()), "completion")
                 command(byteArrayOf(FirmwareTransfer.FINALIZE.toByte()), "unpacking", timeoutMs = 120_000)
             } finally {
-                runCatching { c.enableNotification(ctl, false) }
-                if (beforeInfo != null) runCatching { c.enableNotification(Uuids.CONFIG, false) }
+                if (!more) {
+                    runCatching { c.enableNotification(ctl, false) }
+                    if (beforeInfo != null) runCatching { c.enableNotification(Uuids.CONFIG, false) }
+                }
             }
         }
     }
@@ -668,6 +757,73 @@ class WatchConnection(
         val c = requireClient()
         // HuamiSupport.sendCalendarEventsAsReminders/writeToChunkedOld: type 2 has no notification extra header.
         for (chunk in chunkedWrites(payload, mtu = 23, type = 2)) c.write(Uuids.CHUNKED, chunk)
+    }
+    /**
+     * For finding what history the watch keeps (debug builds only call it): asks for each type in [codes] since [since]
+     * and logs the ones it answers for. Only the opening question is sent. Without the go-ahead (0x02) nothing is
+     * transferred, so no buffer empties, and the 0x03 that deletes data is never sent.
+     */
+    suspend fun probeHistoryTypes(codes: Iterable<Int>, since: Long): String = syncLock.withLock {
+        val c = requireClient()
+        route(setOf(Uuids.ACT_CTRL, Uuids.ACT_DATA)) { channel ->
+            val answers = LinkedHashMap<String, MutableList<Int>>()
+            try {
+                actions.withLock { c.enableNotification(Uuids.ACT_CTRL) }
+                val from = Instant.ofEpochSecond(since).atZone(ZoneId.systemDefault())
+                for (code in codes) {
+                    while (channel.tryReceive().isSuccess) Unit
+                    actions.withLock { c.write(Uuids.ACT_CTRL, fetchStartCommand(code, from)) }
+                    val answer = runCatching { reply(c, channel, 2_500).value.joinToString("") { "%02x".format(it) } }
+                        .getOrElse { if (c.disconnected.isCompleted) throw it else "nothing" }
+                    answers.getOrPut(answer) { ArrayList() }.add(code)
+                    delay(60)
+                }
+            } finally {
+                withContext(NonCancellable) {
+                    if (!c.disconnected.isCompleted) actions.withLock { c.enableNotification(Uuids.ACT_CTRL, false) }
+                }
+            }
+            answers.entries.joinToString("\n") { (answer, types) -> "$answer: ${types.joinToString(" ") { "%02x".format(it) }}" }
+        }
+    }
+    /**
+     * The watch's diary, and history Heartline has no parser for: transfers type [code] since [since] into [to] as it
+     * arrives, so what came through is kept even if the transfer breaks off. Never sends the 0x03 that deletes.
+     * Notes where packet counters skip instead of giving up, as a log is still readable with a hole in it.
+     */
+    suspend fun saveHistory(code: Int, since: Long, to: File): String = syncLock.withLock {
+        val c = requireClient()
+        route(setOf(Uuids.ACT_CTRL, Uuids.ACT_DATA)) { channel ->
+            try {
+                actions.withLock { c.enableNotification(Uuids.ACT_CTRL); c.enableNotification(Uuids.ACT_DATA) }
+                val from = Instant.ofEpochSecond(since).atZone(ZoneId.systemDefault())
+                actions.withLock { c.write(Uuids.ACT_CTRL, fetchStartCommand(code, from)) }
+                val header = reply(c, channel, 10_000).value
+                val hex = header.joinToString("") { "%02x".format(it) }
+                val start = parseFetchStart(header, ZoneId.systemDefault())
+                if (start == null || start.count == 0L) return@route "nothing to fetch ($hex)"
+                var bytes = 0L; var last = -1; val gaps = ArrayList<Long>(); var end = "stopped arriving"
+                to.parentFile?.mkdirs()
+                to.outputStream().buffered().use { out ->
+                    actions.withLock { c.write(Uuids.ACT_CTRL, FETCH_GO) }
+                    while (true) {
+                        val n = withTimeoutOrNull(20_000) { reply(c, channel, 20_000) } ?: break
+                        if (n.uuid == Uuids.ACT_CTRL) { end = n.value.joinToString("") { "%02x".format(it) }; break }
+                        val counter = n.value[0].toInt() and 255
+                        if (last >= 0 && counter != ((last + 1) and 255)) gaps += bytes
+                        last = counter
+                        out.write(n.value, 1, n.value.size - 1); bytes += n.value.size - 1
+                    }
+                }
+                "header $hex, $bytes bytes in ${to.name}, ended $end, ${gaps.size} gaps ${gaps.take(20)}"
+            } finally {
+                withContext(NonCancellable) {
+                    if (!c.disconnected.isCompleted) actions.withLock {
+                        c.enableNotification(Uuids.ACT_DATA, false); c.enableNotification(Uuids.ACT_CTRL, false)
+                    }
+                }
+            }
+        }
     }
     private suspend fun fetch(type: FetchType, since: Long): HistoryFetch {
         val c = requireClient()
@@ -794,6 +950,8 @@ class WatchConnection(
     private fun now() = System.currentTimeMillis() / 1000
 
     companion object {
+        /** The watch has a face loaded 0.3 to 0.7 s after saving it; 60 of 60 were fine with 1.5 s (its log, 2026-12-24). */
+        const val FACE_SETTLE_MS = 2_000L
         const val BLUETOOTH_OFF = "Turn on Bluetooth"
         const val NOT_FOUND = "The watch isn't nearby, or its Bluetooth is off. Heartline keeps trying."
         const val WATCH_BUSY = "The watch is nearby but won't accept a connection. Another phone or the Zepp app is probably connected to it: turn off Bluetooth on that phone."

@@ -1,6 +1,6 @@
 package dev.heartline.service.ai
 
-import dev.heartline.service.AlexaSettings
+import dev.heartline.service.assistant.AlexaSettings
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject

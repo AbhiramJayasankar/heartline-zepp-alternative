@@ -1,10 +1,9 @@
 package dev.heartline.protocol
 
 /**
- * The faces Heartline has put on the watch, by id. The watch has no command to list its faces, so this is kept as
- * faces are sent. It keeps a limited number of added faces: on 2026-12-09, holding Heartline's 61001, 61011, 61012 and
- * 61021, it refused a fifth id (61099) at the size-and-id step with `10 39 03`, before any data went, and took the same
- * file under an id it already had. A face sent under an id it holds replaces that one and needs no new place.
+ * The faces of Heartline's on the watch, by id. The watch takes fifty besides the two it came with, the store's included
+ * (measured 2026-12-26), and refuses one more at the size-and-id step with `10 39 03`, before any data goes. A face sent
+ * under an id it holds replaces that one and needs no new place.
  *
  * [limit] is how many it held when it last refused a new one, or null before it has refused any.
  */
@@ -14,13 +13,16 @@ data class WatchFaceList(val ids: List<Long> = emptyList(), val limit: Int? = nu
 
     val full: Boolean get() = limit != null && ids.size >= limit
 
-    fun added(id: Long): WatchFaceList = if (id in ids) this else copy(ids = ids + id)
+    fun added(id: Long): WatchFaceList = if (id in ids) this else copy(ids = ids + id, limit = limit?.coerceAtLeast(ids.size + 1))
 
     /** The watch said its list is full while trying [id]: if [id] was thought to be there, it has gone (deleted on the watch). */
     fun refused(id: Long): WatchFaceList = (ids - id).let { left -> WatchFaceList(left, left.size) }
 
     /** The wearer deleted [id] on the watch: one place free. */
     fun removed(id: Long): WatchFaceList = copy(ids = ids - id, limit = limit)
+
+    /** Forgets that it was full: a watch that has restarted since may have room again, and says so before any data goes. */
+    fun unsure(): WatchFaceList = copy(limit = null)
 
     fun encode(): String = "${limit ?: ""};${ids.joinToString(",")}"
 

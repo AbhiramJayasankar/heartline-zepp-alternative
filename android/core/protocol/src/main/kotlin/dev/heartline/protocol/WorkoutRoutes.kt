@@ -1,13 +1,11 @@
 package dev.heartline.protocol
 
-import java.math.BigDecimal
-import java.math.RoundingMode
-
 data class WorkoutRoutePoint(val t: Int, val lat: Double, val lon: Double, val altM: Double?)
 
 private data class RouteSample(var t: Int, var coordinate: Coordinate? = null)
 private data class Coordinate(val lon: Double, val lat: Double, val altitude: Int?)
-private fun huamiDegrees(value: Long) = BigDecimal.valueOf(value).divide(BigDecimal.valueOf(3_000_000), 6, RoundingMode.HALF_UP).toDouble()
+// Three ticks per microdegree: no half ties, and integer division truncates towards zero.
+private fun huamiDegrees(value: Long) = ((value + value.compareTo(0L)) / 3) / 1_000_000.0
 
 /** HuamiActivitySummaryParser.parseBinaryData: signed base lon/lat/alt at offsets 12/16/20.
  * HuamiActivityDetailsParser.parse/consumeGPSAndUpdateBaseLocation: 8-byte records, signed LE16 deltas.

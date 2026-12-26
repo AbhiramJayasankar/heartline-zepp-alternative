@@ -36,19 +36,24 @@ object BleLog {
 
     fun rx(uuid: UUID, value: ByteArray) = line("rx", uuid, value)
     fun tx(uuid: UUID, value: ByteArray) = line("tx", uuid, value)
-    fun note(text: String) = append("--  $text")
+    fun note(text: String) = append { "--  $text" }
 
     fun line(direction: String, uuid: UUID, value: ByteArray) {
         if (uuid in skip) return
         // The watch passcode (06 21 00 on, digits, 00) is never written out.
         val passcode = value.size > 4 && value[0] == 6.toByte() && value[1] == 0x21.toByte()
-        val hex = (if (passcode) value.copyOf(4) else value).joinToString("") { "%02x".format(it) }
-        append("$direction  ${short(uuid)}  $hex${if (passcode) " (passcode hidden)" else ""}")
+        val shown = if (passcode) value.copyOf(4) else value.copyOf()
+        // Turned into text on the log's own thread: a file's next packet waits for this one, and formatting 244 bytes
+        // here held a watch face to 6.5 ms a packet (2026-12-24). A file's contents are left out, only their length kept.
+        append { "$direction  ${short(uuid)}  " + (if (uuid == FILE_DATA) "(${shown.size} bytes of a file)" else hex(shown)) + if (passcode) " (passcode hidden)" else "" }
     }
-    private fun append(text: String) {
+    private val FILE_DATA = UUID.fromString("00001532-0000-3512-2118-0009af100700")
+    private const val DIGITS = "0123456789abcdef"
+    private fun hex(b: ByteArray) = buildString(b.size * 2) { for (v in b) { append(DIGITS[v.toInt() shr 4 and 15]); append(DIGITS[v.toInt() and 15]) } }
+    private fun append(text: () -> String) {
         val d = dir ?: return
         val stamp = LocalTime.now().format(time)
-        writer.execute { runCatching { File(d, "${LocalDate.now()}.log").appendText("$stamp  $text\n") } }
+        writer.execute { runCatching { File(d, "${LocalDate.now()}.log").appendText("$stamp  ${text()}\n") } }
     }
     /** Huami's 128-bit UUIDs differ only in the first group; standard ones keep their 16-bit form. */
     private fun short(uuid: UUID): String = uuid.toString().let { s ->

@@ -7,10 +7,10 @@ import kotlin.math.roundToInt
  * running rather than walking, from the watch's per-second cadence ([gaitSummary]), when known.
  */
 data class WorkoutEffort(val start: Long, val type: String, val activeS: Int, val distanceM: Int?, val avgHr: Int?, val runShare: Double? = null,
-    /** Its GPS track wandered ([gpsWandered]), so its distance does not hold. */ val gpsWandered: Boolean = false)
+    /** Its GPS track wandered ([gpsWandered]), so its distance does not hold. */ val gpsWandered: Boolean = false) : java.io.Serializable
 
 /** One workout's VO2max estimate, with what went into it. */
-data class WorkoutVo2(val start: Long, val type: String, val vo2max: Double, val speedKmh: Double, val avgHr: Int, val reservePct: Int, val inclinePct: Double? = null)
+data class WorkoutVo2(val start: Long, val type: String, val vo2max: Double, val speedKmh: Double, val avgHr: Int, val reservePct: Int, val inclinePct: Double? = null) : java.io.Serializable
 
 /**
  * A treadmill stretch from a gym log or typed in: belt speed and incline, how long, and the heart rate it settled at

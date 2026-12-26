@@ -8,6 +8,8 @@ enum class FetchType(val code: Int, val key: String, val consumedOnTransfer: Boo
     ACTIVITY(0x01, "activity"), MANUAL_HR(0x02, "manual_hr"), WORKOUTS(0x05, "workouts"),
     WORKOUT_DETAILS(0x06, "workout_details"), PAI(0x0D, "pai"), STRESS_MANUAL(0x12, "stress_manual", true),
     STRESS(0x13, "stress", true), SPO2(0x25, "spo2", true), SPO2_SLEEP(0x26, "spo2_sleep", true),
+    /** Found on 22 December 2026: dips recorded by sleep breathing, and the 80-second body temperature measurements. */
+    BREATHING_DIPS(0x27, "breathing_dip", true), BODY_TEMPERATURE(0x30, "body_temperature", true),
     STATISTICS(0x2C, "statistics", true), TEMPERATURE(0x2E, "temperature", true),
     SLEEP_RESPIRATORY_RATE(0x38, "sleep_respiratory_rate", true), RESTING_HR(0x3A, "resting_hr", true),
     MAX_HR(0x3D, "max_hr", true), SLEEP_SESSION(0x48, "sleep_session", true), HRV(0x49, "hrv", true),

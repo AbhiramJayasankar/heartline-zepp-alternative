@@ -53,6 +53,7 @@ class WatchFaceTest {
         assert(list.allows(61011))     // replacing one that is there
         assert(!list.allows(61002))    // a new one with no room
         assert(list.removed(61021).allows(61002))
+        assert(list.unsure().allows(61002) && list.added(61002).allows(61002))
     }
 
     @Test fun faceListKeepsAndReads() {

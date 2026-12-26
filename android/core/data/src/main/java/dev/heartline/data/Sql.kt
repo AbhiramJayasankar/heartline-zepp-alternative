@@ -56,23 +56,29 @@ internal fun SQLiteDatabase.count(table: String): Int =
 
 /** Returns true only when the primary key was absent, as Store.upsert_* does. */
 internal fun SQLiteDatabase.upsert(table: String, row: ContentValues): Boolean {
+    val columns = Schema.tables.first { it.name == table }.columns.filter(row::containsKey)
+    return upsertAll(table, columns, listOf(row)) { r -> columns.map(r::get) } == 1
+}
+
+/** Writes [rows], each as [cells] in the order of [columns], with one pair of statements for all of them; returns how many were new. */
+internal fun <T> SQLiteDatabase.upsertAll(table: String, columns: List<String>, rows: List<T>, cells: (T) -> List<Any?>): Int {
     val spec = Schema.tables.first { it.name == table }
     require(spec.keys.isNotEmpty())
-    val exists = compileStatement("SELECT COUNT(*) FROM $table WHERE ${spec.keys.joinToString(" AND ") { "$it IS ?" }}").use {
-        it.bind(spec.keys.map(row::get))
-        it.simpleQueryForLong() > 0
-    }
-    val columns = spec.columns.filter(row::containsKey)
+    val keys = spec.keys.map { columns.indexOf(it) }
     val updates = columns.filterNot { it in spec.keys }.joinToString { column ->
         // Store.upsert_workout retains a previously downloaded track when a summary-only update arrives.
         if (table == "workouts" && column == "track") "track=COALESCE(excluded.track,workouts.track)"
         else "$column=excluded.$column"
     }
     val conflict = if (updates.isEmpty()) "DO NOTHING" else "DO UPDATE SET $updates"
-    compileStatement("INSERT INTO $table (${columns.joinToString()}) VALUES (${columns.joinToString { "?" }}) " +
-        "ON CONFLICT(${spec.keys.joinToString()}) $conflict").use {
-        it.bind(columns.map(row::get))
-        it.executeInsert()
+    return compileStatement("SELECT COUNT(*) FROM $table WHERE ${spec.keys.joinToString(" AND ") { "$it IS ?" }}").use { find ->
+        compileStatement("INSERT INTO $table (${columns.joinToString()}) VALUES (${columns.joinToString { "?" }}) " +
+            "ON CONFLICT(${spec.keys.joinToString()}) $conflict").use { put ->
+            rows.count { row ->
+                val values = cells(row)
+                find.bind(keys.map { values[it] })
+                (find.simpleQueryForLong() == 0L).also { put.bind(values); put.executeInsert() }
+            }
+        }
     }
-    return !exists
 }

@@ -3,8 +3,9 @@ package dev.heartline.protocol
 import java.math.BigDecimal
 import java.math.BigInteger
 
-/** CONFIG (0003) replies `10 cmd status`; HR goes to the heart-rate control point; USER is the user-settings characteristic (0008). */
-enum class SettingTarget { CONFIG, HR, USER }
+/** CONFIG (0003) replies `10 cmd status`; HR goes to the heart-rate control point; USER is the user-settings characteristic (0008);
+ * SERVICE is the settings service, which can also be read ([WatchConfig]). */
+enum class SettingTarget { CONFIG, HR, USER, SERVICE }
 data class SettingOption(val value: Any, val label: String)
 data class SettingDef(
     val key: String, val label: String, val type: String, val options: List<SettingOption> = emptyList(),
@@ -23,7 +24,8 @@ val WATCH_LANGUAGES: List<SettingOption> = listOf(
     "zh_CN" to "简体中文", "zh_TW" to "繁體中文",
 ).map { (v, l) -> SettingOption(v, l) }
 
-/** Same labels, choices and write targets as health.SETTINGS; these values cannot be read back. */
+/** Same labels, choices and write targets as health.SETTINGS; only those in [WatchConfig] and the stress switch can be read back. */
+// No do not disturb: this watch refuses every form of the command (09 82, 83, 03, 81 all answered 10 09 05, 2026-12-22).
 val SETTINGS: List<SettingDef> = listOf(
     SettingDef("hr_interval", "All-day heart rate", "enum", listOf(
         SettingOption(0, "Off"), SettingOption(1, "Every minute"), SettingOption(5, "Every 5 minutes"),
@@ -40,7 +42,6 @@ val SETTINGS: List<SettingDef> = listOf(
     SettingDef("goal_notification", "Step goal notification", "bool"),
     SettingDef("lift_wrist", "Lift wrist to wake", "bool"),
     SettingDef("inactivity_warnings", "Move reminders", "bool"),
-    SettingDef("dnd", "Do not disturb", "enum", listOf(SettingOption("off", "Off"), SettingOption("auto", "Automatic (while asleep)"), SettingOption("scheduled", "Between set times"))),
     SettingDef("time_24h", "24-hour clock", "bool"),
     SettingDef("metric_units", "Metric units", "bool"),
     // Gadgetbridge HuamiSupport settings the GTR 2e supports, beyond the Python port.
@@ -49,9 +50,20 @@ val SETTINGS: List<SettingDef> = listOf(
     SettingDef("lift_wrist_start", "Lift to wake from", "enum", HALF_HOURS, section = "Display", androidOnly = true),
     SettingDef("lift_wrist_end", "Lift to wake until", "enum", HALF_HOURS, section = "Display", androidOnly = true),
     SettingDef("lift_wrist_sensitive", "More sensitive lift to wake", "bool", section = "Display", androidOnly = true),
-    SettingDef("dnd_start", "Scheduled do not disturb from", "enum", HALF_HOURS, section = "Do not disturb", androidOnly = true),
-    SettingDef("dnd_end", "Scheduled do not disturb until", "enum", HALF_HOURS, section = "Do not disturb", androidOnly = true),
-    SettingDef("dnd_lift_wrist", "Lift to wake still works during do not disturb", "bool", section = "Do not disturb", androidOnly = true),
+    SettingDef("screen_timeout", "Screen stays on for", "enum", listOf(5, 10, 15, 20, 25, 30).map { SettingOption(it, "$it seconds") },
+        target = SettingTarget.SERVICE, section = "Display", androidOnly = true),
+    SettingDef("auto_brightness", "Automatic brightness", "bool", target = SettingTarget.SERVICE, section = "Display", androidOnly = true),
+    SettingDef("brightness", "Brightness", "int", min = 0, max = 100, target = SettingTarget.SERVICE, section = "Display", androidOnly = true),
+    SettingDef("aod_mode", "Always-on display", "enum",
+        listOf(SettingOption("off", "Off"), SettingOption("auto", "Automatic"), SettingOption("scheduled", "Between set times"), SettingOption("always", "Always")),
+        target = SettingTarget.SERVICE, section = "Display", androidOnly = true),
+    SettingDef("aod_start", "Always-on display from", "enum", HALF_HOURS, target = SettingTarget.SERVICE, section = "Display", androidOnly = true),
+    SettingDef("aod_end", "Always-on display until", "enum", HALF_HOURS, target = SettingTarget.SERVICE, section = "Display", androidOnly = true),
+    SettingDef("notification_vibration", "Vibrate for notifications", "bool", target = SettingTarget.SERVICE, section = "Vibration", androidOnly = true),
+    SettingDef("system_vibration", "Vibrate for the watch's own alerts", "bool", target = SettingTarget.SERVICE, section = "Vibration", androidOnly = true),
+    SettingDef("offline_voice", "Listen for commands", "enum", listOf(SettingOption("off", "Never"), SettingOption("wrist", "When you turn your wrist"),
+        SettingOption("after", "For 5 seconds after the screen lights"), SettingOption("lit", "While the screen is lit")),
+        target = SettingTarget.SERVICE, section = "Offline voice", androidOnly = true),
     SettingDef("inactivity_minutes", "Move reminder after sitting for", "enum",
         listOf(30, 45, 60, 90, 120).map { SettingOption(it, "$it minutes") }, section = "Move reminders", androidOnly = true),
     SettingDef("inactivity_start", "Move reminders from", "enum", HALF_HOURS, section = "Move reminders", androidOnly = true),
@@ -75,7 +87,6 @@ val SETTINGS: List<SettingDef> = listOf(
 /** Sections for the settings that predate [SettingDef.section]. */
 fun settingSection(def: SettingDef): String = when (def.key) {
     "lift_wrist" -> "Display"
-    "dnd" -> "Do not disturb"
     "inactivity_warnings" -> "Move reminders"
     "expose_hr", "connected_advertising" -> "Connection"
     "time_24h", "metric_units", "goal_notification" -> "Watch"
@@ -83,12 +94,11 @@ fun settingSection(def: SettingDef): String = when (def.key) {
 }
 
 /** Section order on the settings screen. */
-val SETTING_SECTIONS = listOf("Health", "Display", "Do not disturb", "Move reminders", "Connection", "Passcode", "Watch")
+val SETTING_SECTIONS = listOf("Health", "Display", "Vibration", "Offline voice", "Move reminders", "Connection", "Passcode", "Watch")
 
 /** What the encoders assume until a value is set, so the screen can show it instead of "Not set". */
 fun settingDefault(key: String): Any? = when (key) {
     "lift_wrist_when" -> "always"; "lift_wrist_start" -> "08:00"; "lift_wrist_end" -> "22:00"
-    "dnd" -> "off"; "dnd_start" -> "22:00"; "dnd_end" -> "07:00"
     "inactivity_minutes" -> 60; "inactivity_start" -> "09:00"; "inactivity_end" -> "21:00"
     "inactivity_quiet_start" -> "12:00"; "inactivity_quiet_end" -> "14:00"
     "disconnect_alert" -> "off"; "disconnect_start" -> "08:00"; "disconnect_end" -> "22:00"
@@ -163,6 +173,7 @@ fun settingCommand(key: String, value: Any, current: Map<String, Any?> = emptyMa
     val v = validateSetting(key, value)
     fun b(value: Any?) = if (truthy(value)) 1 else 0
     val target = SETTINGS.first { it.key == key }.target
+    if (target == SettingTarget.SERVICE) return target to WatchConfig.write(key, v)
     val command = when (key) {
         "hr_interval" -> bytes(0x14, integer(v).toInt())
         "hr_sleep_detection" -> bytes(0x15, 0, b(v))
@@ -202,18 +213,6 @@ fun settingCommand(key: String, value: Any, current: Map<String, Any?> = emptyMa
                     bytes(8, 1, minutes, 0, sh, sm, qh, qm, rh, rm, eh, em)
                 } else bytes(8, 1, minutes, 0, sh, sm, eh, em, 0, 0, 0, 0)
             }
-        }
-        // HuamiSupport.setDoNotDisturb: 09 82 off, 09 83 automatic, 09 81 hh mm hh mm scheduled; clearing 0x80 lets lift-to-wake work.
-        "dnd", "dnd_start", "dnd_end", "dnd_lift_wrist" -> {
-            val m = current + (key to v)
-            val mode = m["dnd"] ?: "off"
-            val data = when (mode) {
-                "auto" -> bytes(9, 0x83)
-                "scheduled" -> { val (sh, sm) = hm(m["dnd_start"], "22:00"); val (eh, em) = hm(m["dnd_end"], "07:00"); bytes(9, 0x81, sh, sm, eh, em) }
-                else -> bytes(9, 0x82)
-            }
-            if (mode != "off" && truthy(m["dnd_lift_wrist"])) data[1] = (data[1].toInt() and 0x7F).toByte()
-            data
         }
         // HuamiSupport.setDisconnectNotification: 06 0c 00 on/off, then start/end times when scheduled.
         "disconnect_alert", "disconnect_start", "disconnect_end" -> {

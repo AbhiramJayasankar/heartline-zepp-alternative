@@ -1,9 +1,12 @@
 package dev.heartline.ui.screens
 
-import dev.heartline.ui.theme.raised
-
 import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -14,34 +17,17 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,12 +52,14 @@ import dev.heartline.ui.components.ButtonStyle
 import dev.heartline.ui.components.MutedText
 import dev.heartline.ui.components.PillButton
 import dev.heartline.ui.components.paper
+import dev.heartline.ui.theme.Area
 import dev.heartline.ui.theme.HL
 import dev.heartline.ui.theme.hue
+import dev.heartline.ui.theme.raised
 
 /** Notification permission exists from Android 13; on 12 notifications are allowed already. */
 private val PERMISSIONS = listOfNotNull(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
-    if (android.os.Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null).toTypedArray()
+    if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null).toTypedArray()
 private val ADDRESS = Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}")
 
 /** First run: what Heartline is, the two permissions it needs, then the watch's address and key. */
@@ -108,7 +96,7 @@ fun OnboardingScreen(controller: HeartlineController) {
                     Text("Your Amazfit GTR 2e, without the Zepp app.", style = HL.type.section, color = c.pulse)
                     Gap(20)
                     Feature(Icons.heart, c.pulse, "Heart, measured properly", "All-day heart rate, plus heart checks with HRV, rhythm screening and the raw pulse.")
-                    Feature(Icons.sleep, c.hue(dev.heartline.ui.theme.Area.SLEEP), "Sleep in depth", "Stages minute by minute, with heart rate and blood oxygen through the night.")
+                    Feature(Icons.sleep, c.hue(Area.SLEEP), "Sleep in depth", "Stages minute by minute, with heart rate and blood oxygen through the night.")
                     Feature(Icons.activity, c.ok, "Activity and workouts", "Steps, active time, and gym captures with sets, reps and recovery.")
                     Feature(Icons.sparkle, c.warn, "Insights and Alexa", "A daily read of your numbers, and spoken answers from the watch.")
                     Gap(16)
@@ -122,7 +110,7 @@ fun OnboardingScreen(controller: HeartlineController) {
                     PermissionRow(Icons.watch, "Nearby devices", "To find the watch and talk to it over Bluetooth.",
                         has(Manifest.permission.BLUETOOTH_CONNECT) && has(Manifest.permission.BLUETOOTH_SCAN))
                     PermissionRow(Icons.bell, "Notifications", "For the small notice that keeps the connection alive in the background, and for alerts.",
-                        android.os.Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS))
+                        Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS))
                     if (asked && !permsOk) {
                         Gap(8)
                         Text("Some were refused. Allow them in Android Settings, Apps, Heartline, Permissions, then come back.", style = HL.type.small, color = c.pulse)
@@ -161,7 +149,7 @@ fun OnboardingScreen(controller: HeartlineController) {
                         supportingText = { Text(if (key.isEmpty()) "32 hex characters, masked as you type." else "$hex of 32" + if (hex == 32 && key.length == 32) ", looks right." else "") },
                         // A password field: masked on screen and kept out of the keyboard's learning and suggestions.
                         visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                     )
                     error?.let { Gap(6); Text(it, style = HL.type.small, color = c.pulse) }
                     Gap(8)
@@ -191,9 +179,9 @@ fun OnboardingScreen(controller: HeartlineController) {
 }
 
 /** Amazfit and other Huami watches the phone has already paired with, as (name, address). */
-@android.annotation.SuppressLint("MissingPermission")
-private fun pairedWatches(ctx: android.content.Context): List<Pair<String, String>> = runCatching {
-    val bt = ctx.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return emptyList()
+@SuppressLint("MissingPermission")
+private fun pairedWatches(ctx: Context): List<Pair<String, String>> = runCatching {
+    val bt = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return emptyList()
     bt.bondedDevices.orEmpty().mapNotNull { d ->
         d.name?.takeIf { n -> listOf("amazfit", "gtr", "gts", "bip", "zepp", "mi band").any { it in n.lowercase() } }?.let { it to d.address.uppercase() }
     }
@@ -237,7 +225,7 @@ private fun PermissionRow(icon: ImageVector, title: String, detail: String, ok: 
 private fun PulseTrace(modifier: Modifier) {
     val c = HL.colors
     val ctx = LocalContext.current
-    val still = remember { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val still = remember { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     val progress = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(1400, easing = LinearEasing)) }
     Canvas(modifier) {

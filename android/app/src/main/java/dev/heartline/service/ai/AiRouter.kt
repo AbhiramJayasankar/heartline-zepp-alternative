@@ -1,11 +1,12 @@
 package dev.heartline.service.ai
 
+import dev.heartline.ble.rethrowIfCancelled
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.ConcurrentHashMap
 
 /** Who a request goes to: [level] 0 is the section's main model, 1 and 2 its fallbacks; [keyIndex] counts from 0. */
 data class AiTarget(val provider: AiProvider, val model: String, val key: String, val keyIndex: Int, val level: Int, val timeoutMs: Int) {
@@ -102,10 +103,10 @@ class AiRouter(
                     } catch (e: TimeoutCancellationException) {
                         // Only this request's own timeout is a failure to sort; a caller's timeout ending the whole run
                         // must stop it, not move on to the next key or model.
-                        dev.heartline.ble.rethrowIfCancelled(e)
+                        rethrowIfCancelled(e)
                         AiError("no answer within ${pol.timeoutS} s", FailKind.TIMEOUT)
                     }
-                    catch (e: Exception) { dev.heartline.ble.rethrowIfCancelled(e); AiErrors.of(e) }
+                    catch (e: Exception) { rethrowIfCancelled(e); AiErrors.of(e) }
                     attempts += AiAttempt(t0, section.key, p.id, ref.model, index, key.takeLast(4), level, clock() - t0, err.kind, err.message, waited)
                     waited = 0
                     fun nextKey(restMs: Long): Boolean {

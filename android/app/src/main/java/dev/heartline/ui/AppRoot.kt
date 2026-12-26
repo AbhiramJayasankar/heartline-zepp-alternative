@@ -3,10 +3,13 @@ package dev.heartline.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -39,6 +43,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
@@ -46,25 +57,43 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.heartline.app.HeartlineController
-import dev.heartline.ui.screens.ActivityScreen
-import dev.heartline.ui.screens.CheckResultScreen
-import dev.heartline.ui.screens.CheckRunScreen
-import dev.heartline.ui.screens.DataScreen
-import dev.heartline.ui.screens.EventsScreen
-import dev.heartline.ui.screens.ForwardingScreen
-import dev.heartline.ui.screens.HeartScreen
+import dev.heartline.ui.screens.activity.ActivityScreen
+import dev.heartline.ui.screens.today.CheckResultScreen
+import dev.heartline.ui.screens.today.CheckRunScreen
+import dev.heartline.ui.screens.watch.DataScreen
+import dev.heartline.ui.screens.watch.EventsScreen
+import dev.heartline.ui.screens.watch.ForwardingScreen
+import dev.heartline.ui.screens.heart.HeartScreen
 import dev.heartline.ui.screens.OnboardingScreen
-import dev.heartline.ui.screens.PreferencesScreen
-import dev.heartline.ui.screens.ProfileScreen
-import dev.heartline.ui.screens.SensorsScreen
-import dev.heartline.ui.screens.TrendsScreen
-import dev.heartline.ui.screens.WatchSettingsScreen
-import dev.heartline.ui.screens.WatchMenuScreen
-import dev.heartline.ui.screens.VibrationScreen
-import dev.heartline.ui.screens.WorkoutScreen
+import dev.heartline.ui.screens.watch.PreferencesScreen
+import dev.heartline.ui.screens.watch.ProfileScreen
+import dev.heartline.ui.screens.watch.SensorsScreen
+import dev.heartline.ui.screens.activity.TrendsScreen
+import dev.heartline.ui.screens.watch.WatchSettingsScreen
+import dev.heartline.ui.screens.watch.WatchMenuScreen
+import dev.heartline.ui.screens.watch.VibrationScreen
+import dev.heartline.ui.screens.activity.WorkoutScreen
 import dev.heartline.ui.theme.HL
 import dev.heartline.ui.theme.hue
-import dev.heartline.ui.components.paperGrain
+import dev.heartline.ui.components.GlassBackdrop
+import dev.heartline.ui.components.glassBackdrop
+import dev.heartline.ui.components.liquidGlass
+import dev.heartline.ui.components.scenes.DaySky
+import dev.heartline.ui.components.scenes.LocalDaySky
+import dev.heartline.ui.components.scenes.LocalPageLook
+import dev.heartline.ui.components.scenes.LocalSceneHour
+import dev.heartline.ui.components.scenes.LocalLooks
+import dev.heartline.ui.components.scenes.Looks
+import dev.heartline.ui.components.scenes.PageLook
+import dev.heartline.ui.components.scenes.Pictures
+import dev.heartline.ui.components.scenes.rememberSceneHour
+import dev.heartline.ui.components.scenes.rememberTodayLook
+import dev.heartline.ui.screens.LocalStatusBarIcons
+import dev.heartline.ui.screens.rememberStatusBarIcons
+import dev.heartline.ui.theme.PaletteTheme
+import dev.heartline.ui.theme.forPage
+import dev.heartline.ui.components.rememberGlassBackdrop
+import kotlin.math.abs
 
 /** The colour each tab is marked in on the bar: its part of health's hue. */
 @Composable
@@ -85,7 +114,13 @@ sealed interface Route {
     /** A-GPS for the watch's GPS. */
     data object Agps : Route
     data object WatchFaces : Route
-    /** One face's edit page, by [dev.heartline.service.FaceStyle.key]. */
+    /** Zepp's watch face store. */
+    data object FaceStore : Route
+    /** One face from the store or on the watch, by the number the watch knows it by. */
+    data class StoreFace(val id: Long) : Route
+    /** A picture, a text or the phone's screen for the watch. */
+    data object SendToWatch : Route
+    /** One face's edit page, by [dev.heartline.service.faces.FaceStyle.key]. */
     data class WatchFaceEdit(val style: String) : Route
     data object CheckRun : Route
     data class CheckResult(val id: String) : Route
@@ -97,6 +132,12 @@ sealed interface Route {
     data class Readiness(val focus: String? = null) : Route
     data object WatchMenu : Route
     data object Vibration : Route
+    /** What the watch writes down about itself: its battery, screen, diary, notifications and totals. */
+    data object Battery : Route
+    data object ScreenUse : Route
+    data object Diary : Route
+    data object WhoWrote : Route
+    data object Numbers : Route
     data object Alexa : Route
     /** A page of the Alexa settings (AlexaPages). */
     data class AlexaPage(val page: String) : Route
@@ -177,8 +218,58 @@ fun AppRoot(controller: HeartlineController, nav: Navigator = remember { Navigat
     BackHandler(enabled = nav.canReturn) { nav.returnBack() }
     // Back on any other tab goes to Today first, rather than leaving the app.
     BackHandler(enabled = nav.stack.isEmpty() && !nav.canReturn && tab != Tab.TODAY) { tab = Tab.TODAY }
-    val c = HL.colors
+    // Something shared from another app opens the page that sends it.
+    val shared by dev.heartline.app.watch.SharedToWatch.item.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(shared) { if (shared != null && nav.stack.lastOrNull() != Route.SendToWatch) nav.push(Route.SendToWatch) }
     val top = nav.stack.lastOrNull()
+    // Every page is drawn in the colours of its picture: the tab's own, or that of the tab an inner page belongs to.
+    val theme = HL.colors
+    val hour = rememberSceneHour()
+    val todayUi by controller.today.collectAsStateWithLifecycle()
+    val goal = dev.heartline.ui.screens.today.stepGoal(controller)
+    val sea = (LocalDaySky.current ?: rememberTodayLook().sky) == DaySky.SEA
+    val trendsUi by controller.trends.collectAsStateWithLifecycle()
+    val stressNow = trendsUi?.series?.firstOrNull { it.key == "stress" }?.points?.lastOrNull { it.value != null }?.value?.toInt()
+    val looks = Looks(
+        today = PageLook(if (sea) Pictures.today(todayUi?.readiness, hour) else null, Pictures.seaHue(hour)),
+        sleep = PageLook(Pictures.sleep(todayUi?.sleepScore), Pictures.SLEEP_HUE),
+        heart = PageLook(Pictures.heart(todayUi?.awakeRestingHr ?: todayUi?.restingHr), Pictures.HEART_HUE),
+        activity = PageLook(Pictures.activity(todayUi?.stepsToday ?: 0, goal), Pictures.ACTIVITY_HUE, lightSky = true),
+        healthAge = PageLook(Pictures.healthAge(trendsUi?.healthAge?.let { Math.round(it.healthAge).toInt() - it.age }), Pictures.AGE_HUE),
+        stress = PageLook(Pictures.stress(stressNow), Pictures.STRESS_HUE),
+        body = PageLook(Pictures.body, Pictures.BODY_HUE),
+        insights = PageLook(Pictures.insights, Pictures.INSIGHTS_HUE),
+        trends = PageLook(Pictures.trends, Pictures.TRENDS_HUE),
+        workout = PageLook(Pictures.workout, Pictures.WORKOUT_HUE),
+        watch = PageLook(null, Pictures.WATCH_HUE),
+    )
+    fun lookOf(target: Any): PageLook = when (target) {
+        Tab.TODAY, is Route.Readiness -> looks.today
+        Tab.SLEEP -> looks.sleep
+        Tab.HEART, Route.CheckRun, is Route.CheckResult -> looks.heart
+        Tab.ACTIVITY, is Route.Workout -> looks.activity
+        Route.HealthAge -> looks.healthAge
+        Route.Trends -> looks.trends
+        Route.Insights -> looks.insights
+        // A run, walk or ride belongs on the hill; everything else among the weights.
+        is Route.CaptureResult -> controller.captures.value.firstOrNull { it.id == target.id }.let { x -> if (x != null && (x.onFoot || x.ride || Regex("run|walk|hik|cycl|ride", RegexOption.IGNORE_CASE).containsMatchIn(x.label))) looks.activity else looks.workout }
+        Route.Capture, Route.GymLog, is Route.GymLogAt -> looks.workout
+        is Route.Day -> when (target.metric) { "STRESS" -> looks.stress; "BODY" -> looks.body; else -> looks.heart }
+        is Route.Trend -> when (target.key) {
+            "sleep", "sleep_score", "hrv_sleep" -> looks.sleep
+            "rhr", "awake_rhr", "hrv" -> looks.heart
+            "steps", "active", "strain", "pai" -> looks.activity
+            "stress" -> looks.stress
+            "spo2", "temp" -> looks.body
+            else -> looks.today
+        }
+        else -> looks.watch
+    }
+    val hue = lookOf(top ?: tab).hue
+    val c = remember(theme, hue) { theme.forPage(hue) }
+    // The page's colour blends from one tab to the next while their contents cross-fade over it.
+    val paper = animateColorAsState(c.paper, tween(320), label = "paper")
+    val statusIcons = rememberStatusBarIcons(darkByDefault = !c.isDark)
     val tabScroll = remember { Tab.entries.associateWith { androidx.compose.foundation.ScrollState(0) } }
     // Each tab, and each screen in the back stack, keeps its own state (the day it shows, how far it is scrolled, what is
     // open) while another screen is on top; Back returns to it as it was. A screen's state goes when it is closed.
@@ -190,17 +281,21 @@ fun AppRoot(controller: HeartlineController, nav: Navigator = remember { Navigat
         routeKeys.retainAll(liveKeys); routeKeys += liveKeys
     }
 
+    // The page's drawing, which the glass tab bar shows through itself.
+    val backdrop = rememberGlassBackdrop()
+    // The tab's colours are given to the bar and the banners here, and to each page by itself: round everything at once, a
+    // change of tab would build every page again.
     Scaffold(
-        containerColor = c.paper,
+        containerColor = c.paper, contentColor = theme.ink,
         // Screens draw behind the status bar themselves (full-bleed headers), and main tabs scroll behind the floating capsule.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (top == null) {
-                FloatingTabBar(tab) { t -> nav.forgetReturn(); tab = t }
+                PaletteTheme(c) { FloatingTabBar(tab, backdrop) { t -> nav.forgetReturn(); tab = t } }
             }
         },
     ) { inner ->
-        Box(Modifier.fillMaxSize().paperGrain().then(if (top != null) Modifier.navigationBarsPadding() else Modifier)) {
+        Box(Modifier.fillMaxSize()) {
             val ringing by controller.phoneLink.collectAsStateWithLifecycle()
             val capturing by controller.captureRun.collectAsStateWithLifecycle()
             val checking by controller.hrvCheck.collectAsStateWithLifecycle()
@@ -208,27 +303,29 @@ fun AppRoot(controller: HeartlineController, nav: Navigator = remember { Navigat
             val showCapture = capturing != null && top != Route.Capture
             val showManualCheck = manualCheck?.let { it.result == null && it.error == null } == true && top != Route.CheckRun
             val hasFloatingBanner = showCapture || checking != null || showManualCheck
-            // Main tabs overlay floating pills over the full-bleed hero below the status bar so the hero never shifts;
-            // detail routes and find-phone fall back to in-flow placement so back buttons and titles are never covered.
+            // The banners are drawn over the page, outside the drawing their glass shows. Main tabs let them float over the
+            // full-bleed hero, so the hero never shifts; detail routes and find-phone keep their height free at the top of
+            // the page, so back buttons and titles are never covered.
             val inFlowBanners = ringing.findPhoneRinging || (top != null && hasFloatingBanner)
             val covered = ringing.findPhoneRinging || inFlowBanners
             val showFloatingOverlay = !inFlowBanners && hasFloatingBanner
             var floatingBannerHeightPx by remember { mutableIntStateOf(0) }
-            val floatingBannerHeight = if (showFloatingOverlay) with(LocalDensity.current) { floatingBannerHeightPx.toDp() } else 0.dp
+            val bannerHeight = with(LocalDensity.current) { floatingBannerHeightPx.toDp() }
+            val floatingBannerHeight = if (showFloatingOverlay) bannerHeight else 0.dp
 
             @Composable
             fun ActiveBanners(modifier: Modifier = Modifier) {
                 Column(modifier) {
-                    dev.heartline.ui.screens.FindPhoneBanner(controller)
+                    dev.heartline.ui.screens.watch.FindPhoneBanner(controller)
                     val pills = @Composable {
-                        if (showCapture) dev.heartline.ui.screens.CaptureBanner(controller) { nav.push(Route.Capture) }
-                        if (showManualCheck) dev.heartline.ui.screens.ManualCheckBanner(controller) {
+                        if (showCapture) dev.heartline.ui.screens.activity.CaptureBanner(controller) { nav.push(Route.Capture) }
+                        if (showManualCheck) dev.heartline.ui.screens.sleep.ManualCheckBanner(controller) {
                             if (top != Route.CheckRun) {
                                 nav.stack.removeAll { it == Route.CheckRun }
                                 nav.push(Route.CheckRun)
                             }
                         }
-                        dev.heartline.ui.screens.HrvCheckBanner(controller) { night -> nav.stack.clear(); tab = if (night) Tab.SLEEP else Tab.HEART }
+                        dev.heartline.ui.screens.sleep.HrvCheckBanner(controller) { night -> nav.stack.clear(); tab = if (night) Tab.SLEEP else Tab.HEART }
                     }
                     if (!ringing.findPhoneRinging) {
                         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(top = 4.dp)) {
@@ -240,18 +337,25 @@ fun AppRoot(controller: HeartlineController, nav: Navigator = remember { Navigat
                 }
             }
 
+            Box(Modifier.fillMaxSize().glassBackdrop(backdrop).drawBehind { drawRect(paper.value) }.graphicsLayer {}) {
             Column(Modifier.fillMaxSize()) {
-                if (inFlowBanners) ActiveBanners(Modifier.fillMaxWidth())
+                if (inFlowBanners) Spacer(Modifier.height(bannerHeight))
                 androidx.compose.runtime.CompositionLocalProvider(
                     dev.heartline.ui.screens.LocalStatusBarCovered provides covered,
                     dev.heartline.ui.screens.LocalFloatingBannerHeight provides floatingBannerHeight,
-                    dev.heartline.ui.screens.LocalBottomBarPadding provides inner.calculateBottomPadding(),
-                    dev.heartline.ui.components.LocalPageAccent provides tab.hue(),
+                    LocalSceneHour provides hour,
+                    LocalLooks provides looks,
+                    LocalStatusBarIcons provides statusIcons,
                 ) {
-                // No size animation: the area shrinks when the tab bar comes back, and while it animated, the page (taller than
-                // its space) was centred in it, so going back started it half the bar's height too high and slid it down.
-                AnimatedContent(targetState = top ?: tab, modifier = Modifier.weight(1f).fillMaxWidth(), transitionSpec = { (fadeIn() togetherWith fadeOut()) using null }, label = "screen") { target ->
+                val barRoom = remember { mutableStateOf(0.dp) }
+                if (top == null) barRoom.value = inner.calculateBottomPadding()
+                @Composable fun page(target: Any) {
                 val stateKey = if (target is Tab) "tab:${target.name}" else "route:${nav.stack.lastIndexOf(target).coerceAtLeast(0)}:$target"
+                val look = lookOf(target)
+                PaletteTheme(remember(theme, look.hue) { theme.forPage(look.hue) }) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalPageLook provides look,
+                    // Tabs keep the bar's room while an inner page hides it, so opening one doesn't lay the tab under it out again.
+                    dev.heartline.ui.screens.LocalBottomBarPadding provides if (target is Tab) barRoom.value else 0.dp) {
                 saved.SaveableStateProvider(stateKey) {
                 Column(Modifier.fillMaxSize()) {
                     val syncUi by controller.sync.collectAsStateWithLifecycle()
@@ -262,76 +366,44 @@ fun AppRoot(controller: HeartlineController, nav: Navigator = remember { Navigat
                     } }
                     androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.screens.LocalTabScroll provides (target as? Tab)?.let { tabScroll[it] },
                         dev.heartline.ui.screens.LocalPageRefresh provides pageRefresh) {
-                    when (target) {
-                        Tab.TODAY -> dev.heartline.ui.screens.OverviewScreen(controller, nav) { tab = it }
-                        Tab.SLEEP -> dev.heartline.ui.screens.SleepScreen(controller, nav)
-                        Tab.HEART -> HeartScreen(controller, nav)
-                        Tab.ACTIVITY -> ActivityScreen(controller, nav)
-                        Route.Trends -> TrendsScreen(controller, nav) { nav.pop() }
-                        Route.HealthAge -> dev.heartline.ui.screens.HealthAgeScreen(controller, nav)
-                        Route.Insights -> dev.heartline.ui.screens.InsightsScreen(controller, nav)
-                        Route.AiModels -> dev.heartline.ui.screens.AiModelsScreen(controller, nav)
-                        is Route.AiPage -> dev.heartline.ui.screens.AiPageScreen(controller, target.page, nav)
-                        Tab.WATCH -> dev.heartline.ui.screens.WatchHubScreen(controller, nav)
-                        Route.SendNotification -> dev.heartline.ui.screens.SendNotificationScreen(controller, nav)
-                        Route.CheckRun -> CheckRunScreen(controller, nav)
-                        is Route.CheckResult -> CheckResultScreen(controller, target.id, nav)
-                        is Route.Workout -> WorkoutScreen(controller, target, nav)
-                        Route.GymLog -> dev.heartline.ui.screens.GymLogScreen(controller, nav)
-                        is Route.GymLogAt -> dev.heartline.ui.screens.GymLogScreen(controller, nav, target.session)
-                        Route.Sensors -> SensorsScreen(controller, nav)
-                        Route.Agps -> dev.heartline.ui.screens.AgpsScreen(controller, nav)
-                        Route.WatchFaces -> dev.heartline.ui.screens.WatchFacesScreen(controller, nav)
-                        is Route.WatchFaceEdit -> dev.heartline.ui.screens.WatchFaceEditScreen(controller, nav, target.style)
-                        Route.WatchSettings -> WatchSettingsScreen(controller, nav)
-                        Route.Notes -> dev.heartline.ui.screens.NotesScreen(controller, nav)
-                        is Route.Readiness -> dev.heartline.ui.screens.ReadinessScreen(controller, target.focus, nav)
-                        Route.WatchMenu -> WatchMenuScreen(controller, nav)
-                        Route.Vibration -> VibrationScreen(controller, nav)
-                        Route.Alexa -> dev.heartline.ui.screens.AlexaScreen(controller, nav)
-                        is Route.AlexaPage -> dev.heartline.ui.screens.AlexaPageScreen(controller, target.page, nav)
-                        is Route.AlexaTurn -> dev.heartline.ui.screens.AlexaTurnScreen(controller, target.at, nav)
-                        is Route.AlexaTool -> dev.heartline.ui.screens.AlexaToolScreen(controller, target.name, nav)
-                        Route.Forwarding -> ForwardingScreen(controller, nav)
-                        Route.Data -> DataScreen(controller, nav)
-                        Route.Profile -> ProfileScreen(controller, nav)
-                        Route.Preferences -> PreferencesScreen(controller, nav)
-                        Route.Events -> EventsScreen(controller, nav)
-                        Route.KeepRunning -> dev.heartline.ui.screens.KeepRunningScreen(controller, nav)
-                        Route.Weather -> dev.heartline.ui.screens.WeatherScreen(controller, nav)
-                        Route.Alarms -> dev.heartline.ui.screens.AlarmsScreen(controller, nav)
-                        Route.Reminders -> dev.heartline.ui.screens.RemindersScreen(controller, nav)
-                        Route.PhoneLink -> dev.heartline.ui.screens.PhoneLinkScreen(controller, nav)
-                        Route.HealthConnect -> dev.heartline.ui.screens.HealthConnectScreen(controller, nav)
-                        Route.Capture -> dev.heartline.ui.screens.CaptureScreen(controller, nav)
-                        is Route.CaptureResult -> dev.heartline.ui.screens.CaptureResultScreen(controller, target.id, nav, target.focus)
-                        is Route.Trend -> dev.heartline.ui.screens.TrendDetailScreen(controller, target.key, nav)
-                        is Route.Day -> dev.heartline.ui.screens.DayScreen(controller, dev.heartline.ui.screens.DayMetric.valueOf(target.metric), target.epochDay, nav)
-                        else -> Unit
-                    }
+                    PageOf(target, controller, nav) { tab = it }
                     }
                 }
                 }
                 }
+                }
+                }
+                // No size animation: the area shrinks when the tab bar comes back, and while it animated, the page (taller than
+                // its space) was centred in it, so going back started it half the bar's height too high and slid it down.
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    TabPages(tab, shown = top == null, Modifier.fillMaxSize()) { page(it) }
+                    AnimatedContent(targetState = top, Modifier.navigationBarsPadding(), transitionSpec = { (fadeIn() togetherWith fadeOut()) using null }, label = "screen") { route -> if (route != null) page(route) }
+                }
+                }
             }
             }
-            if (showFloatingOverlay) {
-                ActiveBanners(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .onSizeChanged { floatingBannerHeightPx = it.height },
-                )
+            if (inFlowBanners || showFloatingOverlay) {
+                PaletteTheme(c) { androidx.compose.runtime.CompositionLocalProvider(dev.heartline.ui.components.LocalGlassBackdrop provides backdrop) {
+                    ActiveBanners(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .onSizeChanged { floatingBannerHeightPx = it.height },
+                    )
+                } }
             }
         }
     }
 }
 
-/** Inset floating rounded capsule holding the five main tabs, with system bottom inset. */
+/** Inset floating capsule of glass holding the five main tabs, with system bottom inset. */
 @Composable
-private fun FloatingTabBar(tab: Tab, onSelect: (Tab) -> Unit) {
+private fun FloatingTabBar(tab: Tab, backdrop: GlassBackdrop, onSelect: (Tab) -> Unit) {
     val c = HL.colors
-    val surfaceColor = if (c.isDark) c.surface.copy(alpha = 0.92f) else c.surface.copy(alpha = 0.94f)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+    // The lens under the chosen tab slides to the next one, stretching a little while it moves fast.
+    val slide = remember { Animatable(tab.ordinal.toFloat()) }
+    LaunchedEffect(tab) { slide.animateTo(tab.ordinal.toFloat(), spring(dampingRatio = 0.8f, stiffness = 420f)) }
     Box(
         Modifier
             .fillMaxWidth()
@@ -340,57 +412,67 @@ private fun FloatingTabBar(tab: Tab, onSelect: (Tab) -> Unit) {
             .padding(bottom = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.material3.Surface(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 400.dp).testTag("floating-tab-bar"),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
-            color = surfaceColor,
-            border = androidx.compose.foundation.BorderStroke(0.75.dp, c.line.copy(alpha = 0.7f)),
-            shadowElevation = 10.dp,
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .widthIn(max = 400.dp)
+                .testTag("floating-tab-bar")
+                .dropShadow(shape, Shadow(radius = 20.dp, color = androidx.compose.ui.graphics.Color.Black.copy(alpha = if (c.isDark) 0.45f else 0.16f), offset = DpOffset(0.dp, 6.dp)))
+                .liquidGlass(backdrop) {
+                    val side = BarSide.toPx(); val top = BarTop.toPx()
+                    val each = (size.width - 2 * side) / Tab.entries.size
+                    val stretch = (abs(slide.velocity) * 0.012f).coerceAtMost(0.14f) * each
+                    val left = side + each * slide.value
+                    Rect((left - stretch).coerceAtLeast(side), top, (left + each + stretch).coerceAtMost(size.width - side), size.height - top)
+                }
+                // Touches between the tabs stop here rather than reaching the page under the bar.
+                .pointerInput(Unit) {}
+                .padding(horizontal = BarSide, vertical = BarTop)
+                .selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 5.dp, vertical = 4.dp)
-                    .selectableGroup(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Tab.entries.forEach { t ->
-                    val selected = tab == t
-                    val hue = t.hue()
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                            .background(if (selected) hue.copy(alpha = if (c.isDark) 0.22f else 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
-                            .selectable(
-                                selected = selected,
-                                onClick = { onSelect(t) },
-                                role = androidx.compose.ui.semantics.Role.Tab,
-                            )
-                            .testTag("tab-${t.name}")
-                            .padding(horizontal = 2.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            t.icon,
-                            contentDescription = null,
-                            tint = if (selected) hue else c.inkSoft,
-                            modifier = Modifier.size(20.dp),
+            Tab.entries.forEach { t ->
+                val selected = tab == t
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(shape)
+                        .selectable(
+                            selected = selected,
+                            // No press highlight: the lens sliding over is the answer to a tap.
+                            interactionSource = null,
+                            indication = null,
+                            onClick = { onSelect(t) },
+                            role = androidx.compose.ui.semantics.Role.Tab,
                         )
-                        Spacer(Modifier.height(1.dp))
-                        Text(
-                            t.label,
-                            style = if (selected) HL.type.tag else HL.type.caption,
-                            color = if (selected) c.ink else c.inkSoft,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        )
-                    }
+                        .testTag("tab-${t.name}")
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // Full ink on every tab: the glass shows whatever is under it, and the softer ink got lost over pictures.
+                    Icon(
+                        t.icon,
+                        contentDescription = null,
+                        tint = if (selected) t.hue() else c.ink,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        t.label,
+                        style = if (selected) HL.type.tag else HL.type.caption,
+                        color = c.ink,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
     }
 }
+
+/** The glass bar's edge round its tabs. */
+private val BarSide = 5.dp
+private val BarTop = 4.dp

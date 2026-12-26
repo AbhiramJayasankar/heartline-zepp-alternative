@@ -12,9 +12,10 @@ fun healthByDay(
 ): Map<String, Map<LocalDate, Double>> {
     class Aggregate(var sum: Double = 0.0, var count: Int = 0, var min: Double = Double.POSITIVE_INFINITY,
                     var lastTs: Long = Long.MIN_VALUE, var last: Double = 0.0)
+    val clock = LocalClock(zone)
     val groups = linkedMapOf<String, MutableMap<LocalDate, Aggregate>>()
     for (v in health) if (v.ts >= since) {
-        val g = groups.getOrPut(v.type) { linkedMapOf() }.getOrPut(dayOf(v.ts, zone)) { Aggregate() }
+        val g = groups.getOrPut(v.type) { linkedMapOf() }.getOrPut(clock.day(v.ts)) { Aggregate() }
         g.sum += v.value; g.count++; g.min = min(g.min, v.value)
         if (v.ts >= g.lastTs) { g.lastTs = v.ts; g.last = v.value }
     }
@@ -61,6 +62,47 @@ private fun zScore(value: Double?, base: List<Double>, floor: Double): Double? {
     return (value - base.average()) / max(sqrt(variance(base.toDoubleArray())), floor)
 }
 
+private fun minutesByDay(minutes: List<MinuteSample>, zone: ZoneId): Map<LocalDate, List<MinuteSample>> {
+    if (minutes !is java.util.RandomAccess) return minutesByDay(ArrayList(minutes), zone)
+    val clock = LocalClock(zone)
+    val byDay = linkedMapOf<LocalDate, List<MinuteSample>>()
+    // Input is chronological. Slice it without copying the minute references.
+    var start = 0
+    while (start < minutes.size) {
+        val day = clock.day(minutes[start].ts)
+        var end = start + 1
+        while (end < minutes.size && clock.day(minutes[end].ts) == day) end++
+        if (day in byDay) {
+            // A date can recur across a historical backwards offset change.
+            byDay[day] = byDay.getValue(day) + minutes.subList(start, end)
+        } else byDay[day] = minutes.subList(start, end)
+        start = end
+    }
+    return byDay
+}
+
+private class DayMinutes(rows: List<MinuteSample>) {
+    val awakeHr = ArrayList<Int>(rows.size)
+    var steps = 0
+    var worn = 0
+
+    init {
+        for (m in rows) {
+            steps += m.steps
+            if (!m.missing) worn++
+            if (!m.asleep && m.hr != null && m.hr != 0) awakeHr.add(m.hr)
+        }
+    }
+}
+
+private fun recentMinutes(minutes: List<MinuteSample>, cutoff: LocalDate, zone: ZoneId): List<MinuteSample> {
+    val clock = LocalClock(zone)
+    return minutes.filter { clock.day(it.ts) > cutoff }
+}
+
+private fun daySamples(health: List<HealthValue>, since: Long) =
+    health.filter { it.type == DAY_HRV_SAMPLE && it.ts >= since }
+
 /** Inputs are in timestamp order, with states and valid HR prepared by the data layer (insights.py).
  * The supplied now's zone replaces Python's implicit process-local timezone. */
 fun computeDaily(
@@ -79,9 +121,9 @@ fun computeDaily(
     val hrMax = hrMaxOf(profile)
     val since = today.minusDays(max(days, 35).toLong() + 1).atStartOfDay(zone).toEpochSecond()
     val ownHealth = healthByDay(health, since, zone)
-    val hrv = hrvByDay(checks, zone, health.filter { it.type == DAY_HRV_SAMPLE && it.ts >= since })
+    val hrv = hrvByDay(checks, zone, daySamples(health, since))
     fun nightBase(d: LocalDate) = (1..28).mapNotNull { ownHealth["hrv_sleep"]?.get(d.minusDays(it.toLong()))?.takeIf { v -> v > 0 } }
-    val byDay = minutes.groupBy { dayOf(it.ts, zone) }
+    val byDay = minutesByDay(minutes, zone)
     val blocks = sleepBlocks(minutes)
     val habit = sleepHabit ?: sleepHabitOf(minutes, zone)
     val naps = napsOf(blocks, zone, habit)
@@ -94,7 +136,8 @@ fun computeDaily(
         val (main, asleep, ongoing) = nightFor(blocks, d, minutes.lastOrNull()?.ts, zone, habit).let { if (holdOngoingNights && it.ongoing) Night(null, 0) else it }
         val eff = main?.let { rounded(100 * it.asleep / ((it.end - it.start) / 60.0 + 1), 1) }
         val resting = ownHealth["resting_hr"]?.get(d) ?: main?.let { restingHrFrom(it.rows) }
-        val awakeHr = ms.filter { it.hr != null && it.hr != 0 && it.state !in sleepStates }.map { it.hr!! }
+        val counts = DayMinutes(ms)
+        val awakeHr = counts.awakeHr
         // Sleep score: duration, efficiency, deep and REM, plus up to 10 points for overnight HRV against your earlier
         // nights. With HRV the other parts are scaled into the remaining 90, so a night without it scores as before.
         val baseExact = main?.let { sleepScoreExact(it.asleep, eff ?: 0.0, it.deep, it.rem) }
@@ -107,9 +150,9 @@ fun computeDaily(
             sleepMinutes = main?.let { asleep }, sleepEfficiency = eff, deepMin = main?.deep,
             lightMin = main?.light, remMin = main?.rem, awakeMin = main?.awake,
             sleepScore = baseExact?.let { b -> hrvPart?.let { h -> rounded(b * (1 - h.possible / 100) + h.points).toInt() } ?: rounded(b).toInt() },
-            steps = ms.takeIf { it.isNotEmpty() }?.sumOf { it.steps },
+            steps = counts.steps.takeIf { ms.isNotEmpty() },
             activeMinutes = null, // set below, once resting heart rate is known
-            wornMinutes = ms.takeIf { it.isNotEmpty() }?.count { it.state !in noDataStates },
+            wornMinutes = counts.worn.takeIf { ms.isNotEmpty() },
             strain = null, trimp = null, hrZones = hrMax?.takeIf { it != 0 && awakeHr.isNotEmpty() }?.let { zoneMinutes(awakeHr, it) },
             spo2Avg = ownHealth["spo2"]?.get(d), stressAvg = ownHealth["stress"]?.get(d),
             readiness = null, caloriesActive = null, sleepStart = main?.start, sleepEnd = main?.end, sleepOngoing = ongoing,
@@ -133,7 +176,7 @@ fun computeDaily(
     }
     for ((d, work) in rows) {
         val row = work.row
-        val prev = rows.filterKeys { it >= d.minusDays(28) && it < d }.values.map { it.row }
+        val prev = rows.subMap(d.minusDays(28), d).values.map { it.row }
         val zs = arrayListOf<Pair<Double, Double>>()
         fun factor(name: String, zRaw: Double, weight: Double, detail: String, value: Double? = null, usual: Double? = null, unit: String = "") {
             val z = zRaw.coerceIn(-Z_CAP, Z_CAP)
@@ -196,9 +239,11 @@ fun computeDaily(
         done?.let { LastReadiness(it.date, it.readiness!!, doneWork.factors.toList()) })
     val latestRhythm = checks.filter { it.signalQuality >= 0.5 }.maxByOrNull { it.start }?.rhythmStatus
     val alerts = makeAlerts(rows.mapValues { it.value.row }, today, profile, hrMax, acwr, latestRhythm, ownHealth)
+    val cutoff = today.minusDays(days.toLong())
+    val recent = if (first > cutoff) minutes else recentMinutes(minutes, cutoff, zone)
     return DailyResult(rows.filterKeys { it > today.minusDays(days.toLong()) }.values.map { it.row }, todayOut,
         Trends(rhr7, avg({ it.restingHr }, 28), avg({ it.hrvRmssd }, 7), avg({ it.hrvRmssd }, 28), vo2,
-            fitnessAge(vo2, profile.sex), sleepRegularity(minutes.filter { dayOf(it.ts, zone) > today.minusDays(days.toLong()) }),
+            fitnessAge(vo2, profile.sex), sleepRegularity(recent),
             acute.takeIf { it.isNotEmpty() }?.let { rounded(it.sum(), 1) }, acwr, hrMax, hrRest), alerts)
 }
 

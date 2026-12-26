@@ -108,8 +108,16 @@ def encode_image(rgba, width, height):
     return b"BM" + struct.pack("<HIIIIHH", 0xFFFF, width, height, 32, 24, 1, 0) + bytes(px)
 
 
+def encode_image16(rgba, width, height):
+    """16-bit image: the same header with 16 for the bits, then R5 G6 B5, low byte first. Half the size, no transparency;
+    the GTR 2e draws it right (photo, 2026-12-24)."""
+    px = b"".join(struct.pack("<H", rgba[i] >> 3 << 11 | rgba[i + 1] >> 2 << 5 | rgba[i + 2] >> 3) for i in range(0, 4 * width * height, 4))
+    return b"BM" + struct.pack("<HIIIIHH", 0xFFFF, width, height, 16, 24, 1, 0) + px
+
+
 def encode_image_indexed(rgba, width, height):
-    """8-bit palette image (format 64) for opaque art with at most 256 colours; a quarter of the 32-bit size."""
+    """8-bit palette image (format 64) for opaque art with at most 256 colours. The GTR 2e takes it but
+    draws its bytes as 32-bit colour (photo, 2026-12-24): stripes. Don't send it."""
     colours, index = {}, bytearray(width * height)
     for i in range(width * height):
         c = bytes(rgba[i * 4:i * 4 + 3])
@@ -130,7 +138,7 @@ def image_info(blob):
     fmt = struct.unpack_from("<H", blob, 2)[0]
     if fmt == 0xFFFF:
         w, h = struct.unpack_from("<II", blob, 4)
-        return fmt, w, h, 24 + 4 * w * h
+        return fmt, w, h, 24 + struct.unpack_from("<I", blob, 12)[0] // 8 * w * h
     w, h, row, bpp, pal = struct.unpack_from("<HHHHH", blob, 4)
     if fmt == 0x65:
         return fmt, w, h, 16 + struct.unpack_from("<I", blob, 12)[0]
@@ -140,6 +148,12 @@ def image_info(blob):
 def decode_image(blob):
     """(width, height, RGBA bytes) for the formats this tool writes (FFFF, 64) and 16/24-bit ones."""
     fmt, w, h, _ = image_info(blob)
+    if fmt == 0xFFFF and struct.unpack_from("<I", blob, 12)[0] == 16:
+        out = bytearray()
+        for (v,) in struct.iter_unpack("<H", blob[24:24 + 2 * w * h]):
+            r, gr, b = v >> 11, v >> 5 & 63, v & 31
+            out += bytes((r << 3 | r >> 2, gr << 2 | gr >> 4, b << 3 | b >> 2, 255))
+        return w, h, bytes(out)
     if fmt == 0xFFFF:
         px = bytearray(blob[24:24 + 4 * w * h])
         px[0::4], px[2::4] = px[2::4], px[0::4]

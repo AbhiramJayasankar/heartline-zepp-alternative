@@ -11,10 +11,10 @@ import androidx.compose.ui.unit.dp
 
 /** A small hand-drawn line icon set (24 x 24, 1.8 stroke) instead of the large material-icons dependency. */
 object Icons {
-    private fun icon(name: String, block: PathBuilder.() -> Unit): ImageVector =
+    private fun icon(name: String, filled: Boolean = false, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
             path(
-                fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
+                fill = if (filled) SolidColor(Color.Black) else null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
                 strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round, pathBuilder = block,
             )
         }.build()
@@ -27,6 +27,20 @@ object Icons {
         moveTo(5.6f, 9.6f); lineTo(7f, 11f)
         moveTo(18.4f, 9.6f); lineTo(17f, 11f)
     }
+
+    /** A heart to mark a favourite with, and the same one filled in for a marked one. */
+    val like = icon("like") { loveHeart() }
+    val liked = icon("liked", filled = true) { loveHeart() }
+    private fun PathBuilder.loveHeart() {
+        moveTo(12f, 20.2f); curveTo(5.6f, 15.6f, 3f, 12.4f, 3f, 8.9f); curveTo(3f, 6.1f, 5.1f, 4.1f, 7.6f, 4.1f)
+        curveTo(9.4f, 4.1f, 11.1f, 5.1f, 12f, 6.8f); curveTo(12.9f, 5.1f, 14.6f, 4.1f, 16.4f, 4.1f)
+        curveTo(18.9f, 4.1f, 21f, 6.1f, 21f, 8.9f); curveTo(21f, 12.4f, 18.4f, 15.6f, 12f, 20.2f); close()
+    }
+
+    /** A star of a score, and one that counts. */
+    val star = icon("star") { fiveStar() }
+    val starred = icon("starred", filled = true) { fiveStar() }
+    private fun PathBuilder.fiveStar() { moveTo(12.0f, 3.1f); lineTo(14.5f, 9.2f); lineTo(21.1f, 9.7f); lineTo(16.1f, 14.0f); lineTo(17.6f, 20.5f); lineTo(12.0f, 17.0f); lineTo(6.4f, 20.5f); lineTo(7.9f, 14.0f); lineTo(2.9f, 9.7f); lineTo(9.5f, 9.2f); close() }
 
     /** Heart: one ECG beat. */
     val heart = icon("heart") {

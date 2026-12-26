@@ -53,18 +53,18 @@ internal fun keytelKjPerMin(h: Int, male: Boolean, weightKg: Double, age: Int): 
  */
 internal fun activeMinutesOf(ms: List<MinuteSample>, hrMax: Int?, hrRest: Double?, workouts: List<Pair<Long, Long>> = emptyList()): Int {
     val reserve = if (hrMax != null && hrMax != 0 && hrRest != null && hrRest > 0 && hrMax > hrRest) hrMax - hrRest else null
+    val relevant = if (ms.isEmpty()) emptyList() else workouts.filter { it.first <= ms.last().ts && it.second > ms.first().ts }
     fun walking(i: Int): Boolean = ms[i].steps >= 40
     var n = 0
     for (i in ms.indices) {
         val m = ms[i]
-        if (m.state in sleepStates || m.state in noDataStates) continue
+        if (m.asleep || m.missing) continue
         val near = (i > 0 && m.ts - ms[i - 1].ts <= 90 && walking(i - 1)) || (i < ms.lastIndex && ms[i + 1].ts - m.ts <= 90 && walking(i + 1))
         val walk = walking(i) || (m.steps >= 20 && near)
         val hr = m.hr?.takeIf { it in 30..220 }
         val effort = reserve != null && hr != null && hr >= hrRest!! + 0.3 * reserve
-        val inWorkout = workouts.any { m.ts >= it.first && m.ts < it.second }
-        val working = inWorkout && (m.steps >= 20 || (reserve != null && hr != null && hr >= hrRest!! + 0.2 * reserve))
-        if (walk || effort || working) n++
+        val working = (m.steps >= 20 || (reserve != null && hr != null && hr >= hrRest!! + 0.2 * reserve))
+        if (walk || effort || (working && relevant.any { m.ts >= it.first && m.ts < it.second })) n++
     }
     return n
 }
@@ -85,9 +85,9 @@ internal fun bodyBattery(minutes: List<MinuteSample>, day: DayResult, hrMax: Int
     var level = min(100.0, 20 + 0.8 * score)
     val extra = doubleArrayOf(0.05, 0.10, 0.20, 0.35, 0.50)
     for (m in minutes) {
-        if (m.ts <= end || m.state in noDataStates) continue
+        if (m.ts <= end || m.missing) continue
         // The Python model deliberately clamps only on awake minutes, not during a nap.
-        if (m.state in sleepStates) { level += 0.15; continue }
+        if (m.asleep) { level += 0.15; continue }
         var drain = 0.06
         if (hrMax != null && hrMax != 0 && m.hr != null && m.hr != 0) {
             val i = zoneOf(m.hr.toDouble() / hrMax)

@@ -1,27 +1,17 @@
 package dev.heartline.ui.components
 
-import dev.heartline.ui.theme.raised
-
+import dev.heartline.ui.components.scenes.onPictureChip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,17 +20,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.heartline.app.ConnectionUi
 import dev.heartline.app.LinkState
+import dev.heartline.ui.Icons
 import dev.heartline.ui.theme.HL
+import dev.heartline.ui.theme.Radius
+import dev.heartline.ui.theme.raised
 
 /** ECG chart paper: a 1 mm-style minor grid with a heavier line every fifth step. Only behind live signals. */
 fun Modifier.ecgPaper(minor: Color, major: Color, step: Dp = 6.dp): Modifier = drawBehind {
@@ -64,7 +58,8 @@ fun Modifier.ecgPaper(minor: Color, major: Color, step: Dp = 6.dp): Modifier = d
 @Composable
 fun Modifier.paper(): Modifier = ecgPaper(HL.colors.gridMinor, HL.colors.gridMajor)
 
-enum class ButtonStyle { PRIMARY, PULSE, QUIET }
+/** [PULSE] starts a measurement and turns red while it runs; [DANGER] removes something or stops an alarm. */
+enum class ButtonStyle { PRIMARY, PULSE, QUIET, DANGER }
 
 @Composable
 fun PillButton(
@@ -74,11 +69,14 @@ fun PillButton(
     style: ButtonStyle = ButtonStyle.PRIMARY,
     enabled: Boolean = true,
     pressed: Boolean = false,
+    /** Full height. A quiet button is lower, to sit in a row of text; beside or under a full one it has to match it. */
+    tall: Boolean = style != ButtonStyle.QUIET,
 ) {
     val c = HL.colors
     val (bg, fg, border) = when (style) {
         ButtonStyle.PRIMARY -> Triple(c.ink, c.paper, c.ink)
-        ButtonStyle.PULSE -> if (pressed) Triple(c.pulse, c.surface, c.pulse) else Triple(c.surface, c.pulse, c.pulse)
+        ButtonStyle.PULSE -> if (pressed) Triple(c.pulse, c.surface, c.pulse) else Triple(c.ink, c.paper, c.ink)
+        ButtonStyle.DANGER -> if (pressed) Triple(c.pulse, c.surface, c.pulse) else Triple(c.surface, c.pulse, c.pulse)
         ButtonStyle.QUIET -> Triple(c.raised, c.ink, c.raised)
     }
     Surface(
@@ -90,7 +88,7 @@ fun PillButton(
         border = BorderStroke(1.5.dp, border),
         modifier = modifier,
     ) {
-        Box(Modifier.padding(horizontal = if (style == ButtonStyle.QUIET) 14.dp else 20.dp, vertical = if (style == ButtonStyle.QUIET) 8.dp else 12.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(horizontal = if (style == ButtonStyle.QUIET) 14.dp else 20.dp, vertical = if (tall) 12.dp else 8.dp), contentAlignment = Alignment.Center) {
             Text(text, style = HL.type.button, color = if (enabled) fg else fg.copy(alpha = 0.4f), maxLines = 1, softWrap = false)
         }
     }
@@ -150,7 +148,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Compos
 fun Panel(modifier: Modifier = Modifier, wash: Boolean = false, padding: PaddingValues = PaddingValues(16.dp), content: @Composable ColumnScope.() -> Unit) {
     val c = HL.colors
     // The same face as [dev.heartline.ui.components.Card], so older pages and newer ones match.
-    val shape = RoundedCornerShape(dev.heartline.ui.theme.Radius.card)
+    val shape = RoundedCornerShape(Radius.card)
     Column(
         modifier
             .fillMaxWidth()
@@ -163,56 +161,65 @@ fun Panel(modifier: Modifier = Modifier, wash: Boolean = false, padding: Padding
 
 /** One look for every switch: on in the "good" green, off a neutral grey that doesn't read as a warning in the warm themes. */
 @Composable
-fun switchColors(): androidx.compose.material3.SwitchColors {
+fun switchColors(): SwitchColors {
     val c = HL.colors
     val off = c.inkSoft.copy(alpha = if (c.isDark) 0.32f else 0.24f)
-    return androidx.compose.material3.SwitchDefaults.colors(
+    return SwitchDefaults.colors(
         checkedTrackColor = c.ok, checkedThumbColor = c.surface, checkedBorderColor = c.ok,
-        uncheckedTrackColor = off, uncheckedThumbColor = c.surface, uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+        uncheckedTrackColor = off, uncheckedThumbColor = c.surface, uncheckedBorderColor = Color.Transparent,
     )
 }
 
 @Composable
 fun Dot(color: Color, size: Dp = 8.dp) = Box(Modifier.size(size).clip(CircleShape).background(color))
 
+/** The connection in a word or two. */
+val LinkState.words: String get() = when (this) {
+    LinkState.CONNECTED -> "Connected"
+    LinkState.SCANNING -> "Looking for the watch"
+    LinkState.CONNECTING -> "Connecting"
+    LinkState.AUTHENTICATING -> "Unlocking"
+    LinkState.ERROR -> "Not reachable"
+    LinkState.DISCONNECTED -> "Not connected"
+}
+
+/**
+ * The watch's state at the top right of Today and Watch: its icon (crossed out when there is no link), then [content].
+ * The size and place of the [DayChip] on the other tabs, so the corner doesn't change from tab to tab. [onPicture]: it
+ * stands on a picture rather than on the page's colour. [content] gets the colour to draw in.
+ */
 @Composable
-fun ConnectionChip(conn: ConnectionUi, modifier: Modifier = Modifier, textColor: Color? = null) {
+fun WatchPill(state: LinkState, onPicture: Boolean, modifier: Modifier = Modifier, iconTag: String = "", onClick: (() -> Unit)? = null, content: @Composable (Color) -> Unit) {
     val c = HL.colors
-    val (color, text) = when (conn.state) {
-        LinkState.CONNECTED -> c.ok to "Connected"
-        LinkState.SCANNING -> c.warn to "Looking for the watch"
-        LinkState.CONNECTING -> c.warn to "Connecting"
-        LinkState.AUTHENTICATING -> c.warn to "Unlocking"
-        LinkState.ERROR -> c.pulse to "Not reachable"
-        LinkState.DISCONNECTED -> c.gridMajor to "Not connected"
-    }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Dot(color)
-        Spacer(Modifier.width(8.dp))
-        Text(text, style = HL.type.label, color = if (conn.state == LinkState.ERROR) c.pulse else textColor ?: c.inkSoft)
+    val ink = if (onPicture) Color.White else c.ink
+    val open = if (onClick == null) Modifier else Modifier.clickable(onClickLabel = "Open the Watch page", role = Role.Button, onClick = onClick)
+    Row((if (onPicture) modifier.onPictureChip() else modifier.clip(RoundedCornerShape(50)).background(c.surface)).then(open)
+        .height(44.dp).padding(start = 13.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        val connected = state == LinkState.CONNECTED
+        Icon(if (connected) Icons.watchConnected else Icons.watchDisconnected,
+            contentDescription = if (connected) "Watch connected" else "Watch disconnected" + if (state == LinkState.DISCONNECTED) "" else ", " + state.words.replaceFirstChar { it.lowercase() },
+            tint = if (state == LinkState.ERROR && !onPicture) c.pulse else ink, modifier = Modifier.size(20.dp).testTag(iconTag))
+        content(ink)
     }
 }
 
 @Composable
-fun BatteryGlyph(level: Int, charging: Boolean, modifier: Modifier = Modifier) {
+fun BatteryGlyph(level: Int, charging: Boolean, modifier: Modifier = Modifier, colour: Color = HL.colors.ink, style: TextStyle = HL.type.label) {
     val c = HL.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
                 .size(width = 24.dp, height = 12.dp)
-                .border(1.5.dp, c.ink, RoundedCornerShape(3.dp))
+                .border(1.5.dp, colour, RoundedCornerShape(3.dp))
                 .padding(2.dp),
         ) {
-            Box(Modifier.fillMaxWidth(level.coerceIn(0, 100) / 100f).height(8.dp).background(if (level <= 20) c.pulse else c.ink, RoundedCornerShape(1.dp)))
+            Box(Modifier.fillMaxWidth(level.coerceIn(0, 100) / 100f).height(8.dp).background(if (level <= 20) c.pulse else colour, RoundedCornerShape(1.dp)))
         }
         Spacer(Modifier.width(6.dp))
-        Text("$level%${if (charging) " charging" else ""}", style = HL.type.label, color = c.ink)
+        Text("$level%${if (charging) " charging" else ""}", style = style, color = colour)
     }
 }
 
 @Composable
-fun MutedText(text: String, modifier: Modifier = Modifier) = Text(text, style = HL.type.small, color = HL.colors.inkSoft, modifier = modifier)
-
-fun fmtInt(v: Number?): String = v?.let { "%,d".format(it.toLong()) } ?: "–"
-fun fmtOne(v: Double?): String = v?.let { "%.1f".format(it) } ?: "–"
-fun fmtHm(min: Int?): String = min?.let { if (it >= 60) "${it / 60}h ${it % 60}m" else "${it}m" } ?: "–"
+fun MutedText(text: String, modifier: Modifier = Modifier) = ShortText(text, HL.type.small, HL.colors.inkSoft, modifier)

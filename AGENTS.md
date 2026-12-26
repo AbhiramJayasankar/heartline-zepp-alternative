@@ -11,10 +11,11 @@ itself, keeps everything on the phone, and analyses the data (sleep, HRV, readin
 | Path | What lives there |
 |---|---|
 | `android/app` | The app: Compose UI, controllers, background service, AI features |
-| `android/app/.../app/` | Controllers and mapping from stored data to UI models (`*Ui` classes in `Controller.kt`) |
-| `android/app/.../service/` | The foreground `WatchService`, captures, heart checks, AI (`ai/`, `HealthTools`, `HealthInsights`) |
-| `android/app/.../ui/` | `AppRoot.kt` (navigation, `Route`), `screens/` (pages), `components/` (charts, map, kit), `theme/` |
-| `ui/screens/` workouts | `WorkoutScreens.kt` (starting a capture), `CaptureResultScreen.kt` (a capture's page), `CaptureSections.kt` (its gym, calories and pulse sections), `GaitSections.kt` / `LapSections.kt` / `RideSections.kt` (on foot and riding), `WatchWorkoutScreen.kt` (a watch workout's page) |
+| `android/app/.../app/` | `Controller.kt` (what the UI can ask for, and the `*Ui` models), `RealController`, and by subject: `health/` (`Figures.kt`: every daily figure, worked out once and shared), `capture/`, `agenda/`, `phone/`, `watch/`, `demo/` |
+| `android/app/.../service/` | The foreground `WatchService`, and by subject: `assistant/` (Alexa, the AI's health lookups, insights), `ai/` (providers), `faces/`, `capture/`, `hrv/` (overnight and daytime checks), `phone/` (notifications, music, weather, calendar) |
+| `android/app/.../ui/` | `AppRoot.kt` (navigation, `Route`), `Pages.kt` (which page a route opens; the tabs, which stay built), `screens/` by subject, `components/` (`charts/`, `map/`, `scenes/`, `faces/`, and the shared kit), `theme/` |
+| `ui/screens/activity/` | `WorkoutScreens.kt` (starting a capture), `CaptureResultScreen.kt` (a capture's page), `CaptureSections.kt` (its gym, calories and pulse sections), `GaitSections.kt` / `LapSections.kt` / `RideSections.kt` (on foot and riding), `WatchWorkoutScreen.kt` (a watch workout's page) |
+| `android/app/src/tools/` | The owner's tools, only in the `debug` and `fast` builds and only callable from adb |
 | `android/core/protocol` | Pure Kotlin: the watch's commands and the parsers for what it sends |
 | `android/core/ble` | Android: the Bluetooth connection (`WatchConnection`), history transfer, raw sensor recording |
 | `android/core/analytics` | Pure Kotlin: every calculation (sleep, HRV, PPG beats, readiness, gait, laps, rides, captures) |
@@ -36,6 +37,7 @@ From `android/`:
 ./gradlew verify                    # every unit test in every module, plus lint: run before each commit
 ./gradlew :app:compileDebugKotlin   # quick compile check while working
 ./gradlew :core:analytics:test --tests 'dev.heartline.analytics.LapsTest'   # one test class
+./gradlew :app:assembleFast         # the release code with the owner's tools: what goes on the owner's phones
 ./gradlew :app:installDebug         # install on the connected phone (ANDROID_SERIAL=<serial> to pick one)
 ./gradlew -Pscreenshots :app:testDebugUnitTest   # pictures of every tab in each theme, in app/build/screenshots
 ```
@@ -62,7 +64,7 @@ Most bugs here have been a new piece wired into some places and not others. When
 - **The capture analysis itself** (`analyzeCapture` and what it stores): bump `CAPTURE_ENGINE_VERSION` so stored
   sessions are analysed again. Things computed when a page is opened (gait, laps, rides) need no bump.
 - **A watch setting**: its default in `core/protocol/Settings.kt` (`settingDefault`), its UI in `WatchScreens.kt`.
-- **A new page**: a `Route` in `AppRoot.kt` and its branch in the route switch.
+- **A new page**: a `Route` in `AppRoot.kt` and its branch in `PageOf` (`Pages.kt`).
 - **A map or chart feature**: `RouteMap` / `InteractiveChart` are shared by captures and watch workouts; check both.
 - **PPG / HRV analysis**: `server/analytics` is the reference. Change both and regenerate the goldens
   (`core/analytics/src/test/resources/goldens`), or explain in the commit why they now differ.
@@ -76,9 +78,22 @@ Use the real phone, never an emulator: it slows the owner's PC. Find it with `ad
 - `tools/android/screens.sh <name> <n>` takes `n` screenshots scrolling down and stitches them.
 - Screenshot UI work in a dark and a light theme, and at phone width.
 - The phone may be shared by several sessions at once: agree on who has it before installing or tapping.
-- Copies of the app's database (`adb exec-out run-as dev.heartline cat databases/heartline.db`) are personal health
+- Copies of the app's database (`adb exec-out content read --uri content://dev.heartline.shell/db`, `debug` and `fast` builds) are personal health
   data. Keep them outside the repository and delete them when done. Never copy `heartline_auth.xml` or
   `heartline_secret_*.xml`.
+
+## Keeping it fast
+
+Measure on a real phone with the `fast` build (`cmd package compile -m speed-profile -f dev.heartline` after installing, as a phone
+does by itself later): a debug build is never compiled ahead of time and runs several times slower, so its timings say nothing.
+
+- Nothing is read or worked out on the main thread: flows for the UI go through `kept` (`Flows.kt`), pictures decode in the background,
+  and a page's heavy reading is one suspend function (`readOnFoot`).
+- A figure is worked out once, in `Figures.kt`, and shared; a query names the columns it needs (`extra` and `analysis` hold every beat).
+- Tabs stay built once opened. What a page provides to everything under it (theme, look) must be the same object while it is unchanged,
+  or every tab is built again on each switch.
+- Clocks and anything that ticks use `rememberNow`, which rests while its page is hidden.
+- Long pages put what is below the first screenful in `BelowFold`. Charts keep the moving part (crosshair) in a layer of its own.
 
 ## Rules for the watch
 

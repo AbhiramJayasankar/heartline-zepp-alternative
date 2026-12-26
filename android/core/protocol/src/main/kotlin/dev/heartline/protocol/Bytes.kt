@@ -23,6 +23,20 @@ internal fun minute(ts: Long) = Math.floorDiv(ts, 60L) * 60L
 // Python round rounds the actual binary value, with ties to even.
 internal fun pyRound(value: Double, places: Int): Double {
     if (!value.isFinite()) return value
+    // Below 2^52 every half integer is representable. Multiplication can land on a
+    // tie but cannot jump over one, so only possible ties need exact decimal rounding.
+    val scale = when (places) {
+        2 -> 100.0
+        3 -> 1000.0
+        7 -> 10000000.0
+        else -> null
+    }
+    if (scale != null) {
+        val scaled = value * scale
+        val nearest = Math.rint(scaled)
+        if (kotlin.math.abs(scaled) < 4503599627370496.0 && kotlin.math.abs(scaled - nearest) != 0.5)
+            return nearest / scale
+    }
     val rounded = BigDecimal(value).setScale(places, RoundingMode.HALF_EVEN).toDouble()
     return if (rounded == 0.0) Math.copySign(0.0, value) else rounded
 }

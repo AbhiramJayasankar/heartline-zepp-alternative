@@ -1,0 +1,10 @@
+# What Android compiles, and which classes it keeps ready, when the app is installed: all of Heartline, plus the Kotlin
+# and coroutine code it starts with. The Compose libraries bring their own lists.
+Ldev/heartline/**;
+HSPLdev/heartline/**->**(**)**
+Lkotlinx/coroutines/**;
+HSPLkotlinx/coroutines/**->**(**)**
+Lkotlin/**;
+HSPLkotlin/collections/**->**(**)**
+HSPLkotlin/coroutines/**->**(**)**
+HSPLkotlin/text/**->**(**)**

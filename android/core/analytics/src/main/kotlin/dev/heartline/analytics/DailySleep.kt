@@ -7,6 +7,37 @@ internal val sleepStates = setOf("sleep_light", "sleep_deep", "sleep_rem")
 internal val noDataStates = setOf("not_worn", "charging", "unknown")
 internal fun dayOf(ts: Long, zone: ZoneId): LocalDate = Instant.ofEpochSecond(ts).atZone(zone).toLocalDate()
 
+// Cache only up to the next offset change. Re-seek on backwards jumps (health series may interleave).
+internal class LocalClock(zone: ZoneId) {
+    private val rules = zone.rules
+    private var from = 0L
+    private var until = 0L
+    private var offset = 0
+    private var epochDay = Long.MIN_VALUE
+    private lateinit var date: LocalDate
+
+    fun localSecond(ts: Long): Long {
+        if (ts < from || ts >= until) {
+            val instant = Instant.ofEpochSecond(ts)
+            from = ts
+            offset = rules.getOffset(instant).totalSeconds
+            until = rules.nextTransition(instant)?.toEpochSecond() ?: Long.MAX_VALUE
+        }
+        return ts + offset
+    }
+
+    fun day(ts: Long): LocalDate {
+        val d = Math.floorDiv(localSecond(ts), 86400L)
+        if (epochDay != d) {
+            date = LocalDate.ofEpochDay(d)
+            epochDay = d
+        }
+        return date
+    }
+
+    fun minute(ts: Long) = Math.floorMod(localSecond(ts), 86400L).toInt() / 60
+}
+
 internal class SleepBlock(val start: Long) {
     var end = start
     val rows = ArrayList<MinuteSample>()
@@ -23,16 +54,24 @@ internal fun sleepBlocks(minutes: List<MinuteSample>): List<SleepBlock> {
     val pending = ArrayList<MinuteSample>(30)
     var gap = 0
     for (m in minutes) {
-        if (m.state in sleepStates) {
+        if (m.asleep) {
             val b = cur ?: SleepBlock(m.ts).also { cur = it }
-            b.rows.addAll(pending)
-            pending.clear()
+            if (pending.isNotEmpty()) {
+                b.awake += pending.size
+                b.rows.addAll(pending)
+                pending.clear()
+            }
+            when (m.state) {
+                "sleep_deep" -> b.deep++
+                "sleep_rem" -> b.rem++
+                else -> b.light++
+            }
             b.rows.add(m)
             b.end = m.ts
             gap = 0
         } else if (cur != null) {
             gap++
-            if (m.state in noDataStates || gap > 30) {
+            if (m.missing || gap > 30) {
                 pending.clear()
                 blocks.add(cur)
                 cur = null
@@ -41,12 +80,6 @@ internal fun sleepBlocks(minutes: List<MinuteSample>): List<SleepBlock> {
         }
     }
     cur?.let { blocks.add(it) }
-    for (b in blocks) {
-        b.deep = b.rows.count { it.state == "sleep_deep" }
-        b.rem = b.rows.count { it.state == "sleep_rem" }
-        b.light = b.rows.count { it.state == "sleep_light" }
-        b.awake = b.rows.size - b.asleep
-    }
     return blocks
 }
 
@@ -82,11 +115,11 @@ private const val HABIT_MIN_DAYS = 7
 fun sleepHabitOf(minutes: List<MinuteSample>, zone: ZoneId): SleepHabit {
     // Sleep minutes per 10-minute slot of the local day.
     val slots = IntArray(144)
+    val clock = LocalClock(zone)
     val days = HashSet<LocalDate>()
-    for (m in minutes) if (m.state in sleepStates) {
-        val t = Instant.ofEpochSecond(m.ts).atZone(zone)
-        slots[(t.hour * 60 + t.minute) / 10]++
-        days.add(t.toLocalDate())
+    for (m in minutes) if (m.asleep) {
+        slots[clock.minute(m.ts) / 10]++
+        if (days.size < HABIT_MIN_DAYS) days.add(clock.day(m.ts))
     }
     if (days.size < HABIT_MIN_DAYS) return SleepHabit.DEFAULT
     val width = HABIT_LENGTH_MIN / 10
@@ -101,10 +134,10 @@ fun sleepHabitOf(minutes: List<MinuteSample>, zone: ZoneId): SleepHabit {
 
 /** How much a set of blocks counts as the night: minutes asleep in the usual hours, plus part of those outside them. */
 private fun nightScore(part: List<SleepBlock>, habit: SleepHabit, zone: ZoneId): Double {
+    val clock = LocalClock(zone)
     var usual = 0; var other = 0
-    for (b in part) for (m in b.rows) if (m.state in sleepStates) {
-        val t = Instant.ofEpochSecond(m.ts).atZone(zone)
-        if (habit.covers(t.hour * 60 + t.minute)) usual++ else other++
+    for (b in part) for (m in b.rows) if (m.asleep) {
+        if (habit.covers(clock.minute(m.ts))) usual++ else other++
     }
     return usual + OFF_HOURS_WEIGHT * other
 }
@@ -140,7 +173,18 @@ internal fun nightFor(blocks: List<SleepBlock>, d: LocalDate, lastTs: Long?, zon
     // daily.night_for uses midnight + 18 hours and a fixed 86400-second window, even across DST.
     val lo = d.minusDays(1).atStartOfDay(zone).toEpochSecond() + 18 * 3600
     val hi = lo + 86400
-    val inside = blocks.filter { it.end >= lo && it.end < hi }
+    // Blocks from chronological minute history have ordered end times. Keep the two
+    // epoch limits independent of local midnight on the following day, as above.
+    fun firstEndingAtOrAfter(ts: Long): Int {
+        var left = 0
+        var right = blocks.size
+        while (left < right) {
+            val mid = (left + right) ushr 1
+            if (blocks[mid].end < ts) left = mid + 1 else right = mid
+        }
+        return left
+    }
+    val inside = blocks.subList(firstEndingAtOrAfter(lo), firstEndingAtOrAfter(hi))
     // Every night-like block, with the blocks that chain onto it, is a candidate night. The longest single block used
     // to win outright, so a night the watch split in two (taken off for a while) lost to an unbroken evening nap, and
     // then showed as neither night nor nap (2026-11-14). Whole candidates are compared now, by [nightScore].
@@ -185,9 +229,9 @@ internal fun napsOf(blocks: List<SleepBlock>, zone: ZoneId, habit: SleepHabit = 
     fun nightDay(b: SleepBlock): LocalDate = Instant.ofEpochSecond(b.end).atZone(zone).let { t -> if (t.hour >= 18) t.toLocalDate().plusDays(1) else t.toLocalDate() }
     fun lostTheNight(b: SleepBlock) = b.asleep >= 180 && nightFor(blocks, nightDay(b), null, zone, habit).parts.none { it === b }
     return blocks.filter { b -> b.asleep >= 10 && (lostTheNight(b) ||
-            (!nightLike(b, zone) && blocks.none { o -> o !== b && nightLike(o, zone) && gapS(o, b) <= NIGHT_JOIN_S })) }
+            (!nightLike(b, zone) && blocks.none { o -> o !== b && gapS(o, b) <= NIGHT_JOIN_S && nightLike(o, zone) })) }
         .map { b ->
-            val hr = b.rows.filter { it.state in sleepStates }.mapNotNull { it.hr?.takeIf { h -> h in 30..220 } }
+            val hr = b.rows.filter { it.asleep }.mapNotNull { it.hr?.takeIf { h -> h in 30..220 } }
             Nap(b.start, b.end, b.asleep, b.deep, b.light, b.rem, hr.minOrNull(), hr.takeIf { it.isNotEmpty() }?.average()?.roundToInt())
         }.groupBy { dayOf(it.start, zone) }
 }
@@ -203,23 +247,37 @@ internal fun sleepScoreExact(asleep: Int, efficiency: Double, deep: Int, rem: In
 }
 
 internal fun restingHrFrom(rows: List<MinuteSample>): Double? {
-    val hr = rows.filter { it.hr != null && it.hr != 0 }
-    if (hr.size < 15) return null
-    var best: Double? = null
-    var j = 0
-    // Reuse one scratch window rather than constructing a sequence for each minute.
-    val scratch = DoubleArray(hr.size)
-    for (i in hr.indices) {
-        while (hr[i].ts - hr[j].ts >= 1800) j++
-        if (i - j + 1 >= 15) {
-            for (k in j..i) scratch[k - j] = hr[k].hr!!.toDouble()
-            java.util.Arrays.sort(scratch, 0, i - j + 1)
-            val n = i - j + 1
-            val v = if (n % 2 == 0) (scratch[n / 2 - 1] + scratch[n / 2]) / 2 else scratch[n / 2]
-            best = if (best == null) v else min(best, v)
+    return lowestMedian(rows.filter { it.hr != null && it.hr != 0 }, 1800, 15)
+}
+
+// Only one reading normally enters and leaves per minute. Keep the small window sorted
+// so both resting measures can read the middle without re-sorting or allocating per sample.
+private fun lowestMedian(rows: List<MinuteSample>, seconds: Int, minimum: Int, maxGap: Int? = null): Double? {
+    if (rows.size < minimum) return null
+    var sorted = IntArray(32)
+    var first = 0
+    var size = 0
+    var best = Double.POSITIVE_INFINITY
+    for (i in rows.indices) {
+        val row = rows[i]
+        if (maxGap != null && i > 0 && row.ts - rows[i - 1].ts > maxGap) {
+            first = i
+            size = 0
         }
+        while (row.ts - rows[first].ts >= seconds) {
+            val index = sorted.binarySearch(rows[first++].hr!!, 0, size)
+            sorted.copyInto(sorted, index, index + 1, size)
+            size--
+        }
+        if (size == sorted.size) sorted = sorted.copyOf(size * 2)
+        val value = row.hr!!
+        val index = sorted.binarySearch(value, 0, size).let { if (it < 0) it.inv() else it }
+        sorted.copyInto(sorted, index + 1, index, size)
+        sorted[index] = value
+        size++
+        if (size >= minimum) best = min(best, (sorted[(size - 1) / 2].toDouble() + sorted[size / 2]) / 2)
     }
-    return best?.let { rounded(it) }
+    return best.takeIf { it.isFinite() }?.let { rounded(it) }
 }
 
 /**
@@ -230,25 +288,35 @@ internal fun restingHrFrom(rows: List<MinuteSample>): Double? {
 internal fun awakeRestingHrFrom(rows: List<MinuteSample>): Double? {
     // The watch's minute kind repeats the last code, so most awake minutes read "active" even when sitting; its movement
     // intensity (0-100) is the reliable stillness signal.
-    val still = rows.filter { it.state !in sleepStates && it.state !in noDataStates && it.steps == 0 && it.intensity <= 30 && it.hr != null && it.hr in 30..220 }
-    var best: Double? = null
-    var runStart = 0
-    for (i in still.indices) {
-        // A run of still minutes ends at a gap of more than 2 minutes (movement, sleep or the watch off).
-        if (i > 0 && still[i].ts - still[i - 1].ts > 120) runStart = i
-        var j = i
-        while (j > runStart && still[i].ts - still[j - 1].ts < 600) j--
-        if (i - j + 1 >= 8) {
-            val v = median(DoubleArray(i - j + 1) { still[j + it].hr!!.toDouble() })
-            best = if (best == null) v else min(best, v)
-        }
-    }
-    return best?.let { rounded(it) }
+    val still = rows.filter { !it.asleep && !it.missing && it.steps == 0 && it.intensity <= 30 && it.hr != null && it.hr in 30..220 }
+    return lowestMedian(still, 600, 8, 120)
 }
 
 internal fun sleepRegularity(minutes: List<MinuteSample>): Double? {
+    if (minutes.isEmpty()) return null
+    val start = Math.floorDiv(minutes.first().ts, 60L)
+    val span = Math.floorDiv(minutes.last().ts, 60L) - start + 1
+    // Dense watch history needs one byte per minute. Avoid allocating across long gaps.
+    if (span !in 1..minOf(minutes.size * 4L, Int.MAX_VALUE.toLong())) return sparseRegularity(minutes)
+    val states = ByteArray(span.toInt())
+    for (m in minutes) if (!m.missing) {
+        val i = Math.floorDiv(m.ts, 60L) - start
+        if (i !in 0 until span) return sparseRegularity(minutes)
+        states[i.toInt()] = if (m.asleep) 1 else 2
+    }
+    var same = 0
+    var total = 0
+    for (i in 1440 until states.size) {
+        if (states[i].toInt() == 0 || states[i - 1440].toInt() == 0) continue
+        total++
+        if (states[i] == states[i - 1440]) same++
+    }
+    return if (total < 360) null else rounded(-100 + 200.0 * same / total, 1)
+}
+
+private fun sparseRegularity(minutes: List<MinuteSample>): Double? {
     val states = HashMap<Long, Boolean>()
-    for (m in minutes) if (m.state !in noDataStates) states[Math.floorDiv(m.ts, 60)] = m.state in sleepStates
+    for (m in minutes) if (!m.missing) states[Math.floorDiv(m.ts, 60)] = m.asleep
     var same = 0
     var total = 0
     for ((k, s) in states) {

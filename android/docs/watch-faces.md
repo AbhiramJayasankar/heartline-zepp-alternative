@@ -136,15 +136,199 @@ the watch (2026-12-11).
 
 ## How many faces the watch keeps
 
-A test face under a new id (61099) was refused at the size and id step with `10 39 03`, before any data was sent,
-while the watch held four of Heartline's faces (61001, 61011, 61012, 61021). The same file under an id already on
-the watch (61011) went through. So the watch keeps a limited number of added faces, four as far as seen, and a face
-sent under an id it already holds replaces that one without taking a new place. The watch has no command to list its
-faces, so Heartline keeps the ids it has put there (`WatchFaceList`, seeded from its event log), stops before a new
-id when the watch is full, and lets the wearer mark one as deleted on the watch.
+**Fifty, besides the two it came with** (measured on the owner's watch, 26 December 2026). With only 1 and 2 left on it, number faces
+of 78 KB unpacked (4.6 KB sent) went on one after another; the fifty-first was refused at the size and id step with `10 39 03`,
+before any data, with 53 on the list (0, 1, 2 and the fifty). They came to 4 MB unpacked, where the owner's fifteen are 33 MB, so
+it was the count and not the space. The firmware (1.7.3.1, `addNewDial`, file offset 0x47d00) has both rules: it refuses when 50 are
+added already (`cmp r1, #0x32`), or when less than 10 MB (`0xa00000`) would be free once the file sent has its place. A refusal
+deletes only the new face's file.
+
+**Space**: the watch logs its free megabytes each time a face comes (`vl:fz[0:16M]` in its debug log). With 14 added faces of 32 MB
+unpacked in all it had 16 MB free; a copy of Glass (0.9 MB sent, 3.5 MB unpacked) took it to 13, so a face takes its unpacked size.
+That leaves about 6 MB before the 10 MB rule, or roughly 38 MB of faces altogether. The space is shared with whatever else the
+watch keeps, so it moves. Store faces unpack to 0.7 to 5.5 MB, 2.4 on average for the owner's eleven: space runs out long before
+fifty. `FaceLimitReceiver --es step room` measures it.
+
+**Weave is one face with two looks** since 26 December 2026 (id 61013; the hands had 61001 before). `WatchFaceSender.LOOK_KEY` has the look.
+A face sent under an id already there replaces it and takes no new place. `FaceLimitReceiver` (debug) backs the faces up,
+clears, fills, and puts them back in the old order.
+
+An earlier note here said four. That was one refusal of 61099 on 2026-12-09 with four of Heartline's on the watch; 61099 was a
+very small test face, which can jam its own id into the same answer (see "Very small faces jam the watch").
+
+**The watch lists its faces** (26 December 2026). `FF 03 00 00 00` on CONFIG (0003), Zepp 10.11.4's generic command 3, answers
+in pieces `80 module flags sequence` + data; the last has 0x80 in its flags. The data: the command again, `01`, a zero byte, then
+every id as 32 bits, in the watch's order. It takes a quarter of a second. The owner's had 18: 0 (not in Zepp's store; unknown),
+1 and 2 (came with the watch), eleven from Zepp's store and Heartline's four. `WatchConnection.watchFaces`, `FaceProbeReceiver --es list 1`.
+
+**Removing one**: `3F count id32...` on CONFIG, answered `10 3F 01`. Store face 405 went on and came off again.
+`WatchConnection.removeWatchFace`. The faces the watch came with are never offered for removal: they can't be sent back.
+
+## Zepp's face store (26 December 2026)
+
+`https://<api host>/market/devices/209/watch/...` with the account's `userid` and `apptoken`, as for A-GPS. 209 is the GTR 2e
+outside China (`MILI_HAMBURG_W`; 206 is the Chinese one). The country has to be given (`user_country`, `user_region`, `country`):
+without it the store says it has 202 faces and leaves out the sold ones and some of the account's own; with India, 3,526.
+`homepage?list_new_ids=` has the categories and the newest, `category-apps/<id>` (100 a page), `search?keyword=` (10 a page),
+`favorites`, `purchased-apps`, and `builtin?builtin_ids=1,2,...` names and pictures for faces on the watch. `ranking/total` and
+`ranking/week` rank only 206 free faces, then send empty pages while claiming 36. Each face has `metas.builtin_id`, its id on the
+watch, and `download_url`, a `.bin` in exactly the form the watch takes. `FaceStore.kt`
+keeps it only for faces that are free or bought; the others can only be looked at, with their price. They are bought in Zepp.
+
+## Pictures, texts and the phone's screen as a face (2026-12-24)
+
+"Send to watch" builds a face that is one picture (`pictureFace` in core/protocol, `PictureFaces` in the app), id 61031.
+The live time, when wanted, is ten 32-bit digit pictures shared by blocks 4 and 10. Blocks 4 and 10 can be left out.
+
+The watch saves a face at a pace set by its unpacked size, so the size is what to bring down. One face with the battery
+number drawn in nine formats (`data/face-editing/formats.py`, photo of the watch, 2026-12-24) showed what it reads:
+
+- **32-bit** (`FFFF`, bits 32): right, with transparency.
+- **16-bit** (`FFFF`, bits 16, the same 24-byte header, then R5 G6 B5 low byte first): right, half the size.
+- `FFFF` with bits 24: nothing drawn. With bits 8 and a palette: noise.
+- Short headers (`0x64` palette, `0x08`, `0x09`, `0x13`, `0x1B`, `0x1C`): the watch accepts the face, takes width and
+  height, then reads the bytes as 32-bit colour and runs on into whatever follows. A palette picture shows as stripes.
+
+**A data field with only an icon** (`{1: type, 7: {1: {1: x, 2: y}, 2: image}}`) draws that picture where it says, and
+the same type can repeat (twelve seen). So a picture without the live time goes as its most common colour for the ground
+and at most twelve pieces cut to what isn't that colour (`Indexed.pieces`). With the time the picture is one background,
+as it isn't known whether icons would cover the digits.
+
+**The ground colour** (block 3, field 3) is a 16-bit colour too, R5 G6 B5 in the low 16 bits: `0xFFFF0000` came out black
+and `0xFFECEEF8` pale yellow (photos, 2026-12-24).
+
+**The list preview** (block 3, field 1) is drawn as it is from the top left of its circle, not fitted: a 96 px one sits
+small in the corner (photo). Pictures and texts carry a 306 px one. The phone's screen has none: the field points at one of its pieces.
+
+Timed on the watch, 2026-12-24; "whole" is from `D3` to `10 D6 01`, saving is from `D6`:
+
+| Face | Sent | Unpacked | Saving | Whole |
+|---|---|---|---|---|
+| Photo, 32-bit, with the time | 52 KB | 0.9 MB | 9.1 s | 11.2 s |
+| Text, 32-bit | 40 KB | 0.9 MB | 8.4 s | 9.8 s |
+| Photo, 16-bit background, 96 px preview | 178 KB | 0.43 MB | 3.3 s | 9.1 s |
+| Photo, 16-bit bands, 96 px preview | 177 KB | 0.38 MB | 5.9 s | 11.3 s |
+| Text, 16-bit bands, 96 px preview | 19 KB | 0.15 MB | 0.9 s | 1.4 s |
+| Phone screen, 16-bit bands, 64 colours (2) | 54, 57 KB | 0.38 MB | 2.2 s | 3.8, 4.3 s |
+| Weave (12 sends, November and December) | 319 to 378 KB | 1.7 MB | 2.8 to 30.9 s, mostly over 20 | |
+
+One send each unless it says so, and saving varies: the photo's bands took longer than the bigger background. Sending
+runs at about 33 KB a second. Later the same day, off the wrist, with the app's own code (three sample screens, 64 colours, top part):
+
+| Version | Sent | Transfer | Saving | Whole, from `D0` |
+|---|---|---|---|---|
+| Bands on black, small preview | 54 KB | 1.3 s | 4.1 s | 5.9 s (3 sends) |
+| Pieces out to the rim, no preview | 45 to 54 KB | 1.1 to 1.4 s | 3.2 to 3.7 s | 4.9 to 5.4 s (6 sends) |
+| Pieces, the last 2 px at the rim left out | 34 to 52 KB | 0.8 to 1.2 s | 1.2 to 1.8 s | 2.3 to 3.3 s (3 sends) |
+
+The same file saved about twice as slowly in this session as earlier in the day (54 KB: 4.1 s against 2.2; a text: 1.7
+against 0.9); the cause isn't known. The link's speed isn't it: 15 ms and 120 ms intervals during the save gave the same
+time (3 sends each).
+
+**The transfer** was held back by the Bluetooth log, which formatted each packet as text before the next could go: 178 KB
+took 5.5 s, and 3.8 s once that moved to the log's own thread. The app now hands over 16 KB in 0.1 s and the watch
+acknowledges it 0.2 s later. Asking for the 2M radio returned status 6 and changed nothing, and neither did asking again
+for a high connection priority.
+
+### What sets the saving time (made-up faces, 2026-12-24)
+
+- **Unpacked size only.** 80, 159 and 320 KB of one flat colour saved in 0.95, 1.76 and 3.4 to 3.5 s: 10.5 ms a KB. The
+  same 320 KB as one picture or as twelve took the same, and white the same as black. Waiting 20 or 45 s between sends
+  changed nothing.
+- **Two speeds.** The watch's own log (`open:/res/dial/<id>.bin ... close`) shows either about 10 or about 5 ms a KB. The
+  fast one came for about 1.5 MB of writing at a time, three times, some 10 MB apart, so it looks tied to where in its
+  storage the watch is writing. That is a guess from three stretches; the phone can't choose the place.
+- **16-bit is the smallest picture format.** With the bits field at 8, 4 or 1, with palettes in five layouts, the watch
+  drew the bytes as 32-bit colour.
+- **48 draws show right** (photo). More pieces cover less: 319 KB of a sample screen with 12 pieces, 238 KB with 28.
+- **Plain areas of a second colour** (cards, black bars) go as one tile drawn 3 by 3 times, with only what differs on top
+  (`Indexed.plan`). The whole phone screen went from 188 to 117 KB, a dark page's top part from 202 to 125.
+- **Packing:** `QuickLz.packBlock` picks the cheapest matches instead of the longest. On sample screens 8 to 13% smaller.
+- Keeping the two notification channels open between screens saves about 0.15 s a screen.
+
+### Leave the watch 2 s after each face (2026-12-24)
+
+The size command (`39 00`) of the next face makes the watch close the file of the one it shows (`image_size = ...`, then
+`close:` in its own log). It has a face loaded 0.3 to 0.7 s after saving it (`dialpage load setupRemaining`). The same
+face of 44 draws, 60 times in a row:
+
+| Pause after `10 D6 01` | Loaded | `parse dial error` |
+|---|---|---|
+| none | 1 of 60 | 2 |
+| 1.5 s (30 of them another face, 23 draws) | 60 of 60 | 0 |
+| 2 s (120 sends, three screens, 16 to 48 draws) | 120 of 120 | 0 |
+
+Without a pause the watch also **restarted** once, at 13:22:52 IST, right after closing and reopening the shown face's
+file. That was not seen again in the 60 without a pause above, so the pause is the likely cure, not a proven one.
+With the 2 s, a new screen came every 4.1 to 5.5 s (three sample screens, 40 sends each), and about every 8 s in the
+wearer's own use (17 real screens, mostly 65 to 90 KB sent, 15:19 to 15:21 IST).
+`WatchConnection.installWatchFace` waits (`FACE_SETTLE_MS`), whoever sends.
+
+**The green update screen can't be skipped**, as far as known. The watch opens it for every face. The byte after the chunk
+size in `D2`, noted as "foreground" before, was tried at 1 on 2026-12-24: refused with `10 D2 02` before any data, and the
+picture on the watch stayed. Only switching to a face already there (`FE 00 00 id32`) shows no such screen.
+
+**Very small faces jam the watch.** A 10 KB face (unpacked) logged `create link map failed 17` all 7 times it was saved; the eighth
+was refused (`10 D6 56`), its file stayed locked, and every send of that id was then answered `10 39 03`, "no room", until
+the watch was restarted by hand. Faces of 80 KB and more never did this, so `pictureFace` fills smaller ones up.
 
 ## Sources
 
 - Gadgetbridge `AmazfitGTR2eFirmwareInfo` (a UIHH file with byte 4 = 1 or 2 is a watch face) and
   `UpdateFirmwareOperation2020` (the `39` command, the D-series transfer).
 - WatchDrip (bigdigital) `WatchFaceGenerator`: compression on for T-Rex Pro and the "Verge 2" family (GTR 2, GTS 2).
+
+## Moving pictures (25 December 2026)
+
+Tried with small coloured faces, seen by the wearer and in photos of the watch (`data/moving-faces/move_test*.py`):
+
+- **There is no animation in this firmware.** 1.7.3.1 reads faces with nanopb, whose field tables list every key it takes (15
+  bytes a field from 0x25b0d6 in the `.fw`: key, type, offsets, sizes, sub-table). The older layout's top table has blocks 1 to
+  10, 15 and 16 and no 11, so the animation block is skipped. The newer one has 1 to 8 and 10; the code never reads 7 and 8.
+  None of the time, hand or data tables has a frame count, a speed or a delay. On the watch, a seven-picture loop stood still.
+- 4PDA's GTR 2 thread says the same (seen in search results only): no official animation, seconds as pictures at best.
+- **The older layout needs both hours and minutes** (required fields). A test face without them drew only its background.
+- **Time as rings (key 3 of block 4) is unfinished.** Hours, minutes and seconds can each be a ring. All three drew as a dot at their
+  start angle and never filled, alone, with digits or with hands.
+- **The newer layout can change a picture once a second:** the seconds as pictures (`4: {1: {1: [{1: 2, ...}]}}`), where the
+  ten "digits" are any ten opaque pictures of one size. That gives a ten-second loop at one picture a second, no faster.
+- **The seconds always draw both digits.** To show only the ones, start the line one picture width left of its place, so the
+  tens fall off the screen; a negative x works.
+- **The gap between digits is one signed byte.** -200 was drawn as +56. Keep it from -128 to 127.
+- The seconds hand ticks once a second; it does not glide.
+- **The digital time takes three parts at most.** Hours and minutes drawn twice (four parts) gave a black face and
+  `time_message count is error :4`, so tens and ones can't have separate pictures in this layout.
+- **In the older layout a seconds hand stands still beside digits.** It is right when the screen wakes and then doesn't move, also
+  with clear hour and minute hands and clear seconds digits. In the newer layout it moves beside digits.
+
+`data/moving-faces/glass_face.py seconds` builds the sunset sea with a glass time this way: 2.8 MB unpacked, 1.1 MB sent, 54 s
+from start to saved. Its always-on time has not been looked at.
+
+## What else a face can hold (25 December 2026)
+
+From the firmware's field tables and tiny faces photographed on the watch (`data/moving-faces/cap_test.py`), newer layout:
+
+- **The watch's log names most mistakes** (`[WATCHFACE]`, `[DECODE]`), such as a whole number where an angle must be a decimal.
+- **Data types** (key 1 of a data field), with what each showed as text: 1 battery "22%", 2 steps, 3 calories, 4 heart rate "79bpm",
+  5 PAI, 6 distance "2.11km", 7 hours stood, 8 temperature, 9 UV, 10 air quality, 11 humidity "41%", 12 next sunrise or sunset "18:09",
+  13 wind, 15 air pressure "1008KPA", 17 steps again (the activity goal), 18 "0" (fat burning by the editor's list), 20 "--" (unknown).
+  14, 16 (stress), 19 and 21 to 30 stayed empty; stress has shown elsewhere, so empty can mean no reading. 5, 7, 13 and 18 are named by
+  SashaCX75's list, not checked against the watch.
+- **A ring can be filled with a picture** (ring key 3, a picture number, in place of the colour in key 4): the ring uncovers it, so it can be a
+  gradient. Key 6 is the shape of its ends: 0 round, 180 square.
+- **Text can be tilted**: angle 330 in key 3 of the system font turned it 30 degrees to the left.
+- **A needle** (data field key 2) turns between two angles with the value. **A level picture** (key 4) shows one of a row of
+  pictures by the value, each at its own place.
+- **Status pictures** (block 5 key 1: Bluetooth, do not disturb, lock, alarm) were accepted and none showed. They probably show only while
+  that state is on. The always-on block's table has a place for them too (key 5). Neither is tested.
+- **What is drawn over what**: background, icons of data fields, digits, then hands and their caps. A hand with angles 0 to 0 still
+  turns.
+- **A picture in front of the digits** is the cap (key 5: place and picture) of an hour hand whose own picture is clear: it stays put, so
+  a hill can cover the digits' feet (`hill_face.py`, photo of the watch, 15:39 IST). 2.5 MB unpacked, 0.8 MB sent.
+
+## Model scores for the store's faces
+
+The wearer gives faces 0 to 5 stars in the store (meta `face_store_scores`). Every face can also have a score made by a model,
+shown apart from the wearer's own. These are made on a computer and put in the app's folder as `files/face-guesses.json`
+(`[{id, name, picture, price?, maker?, about?, shelves: [Zepp's category names], stars}]`), read again when a shelf is opened and
+the file is new. For you and Best design go by it.

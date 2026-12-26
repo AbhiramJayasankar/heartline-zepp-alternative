@@ -39,6 +39,9 @@ class GattClient(private val context: Context) : AutoCloseable {
                 disconnected.complete(error)
             }
         }
+        // Hidden in the SDK, called since Android 8: the interval in 1.25 ms steps. Only written to the log.
+        @Suppress("unused") fun onConnectionUpdated(g: BluetoothGatt, interval: Int, latency: Int, timeout: Int, status: Int) =
+            BleLog.note("link: interval ${interval * 1.25} ms, latency $latency, status $status")
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = finish("discover", null, status)
         override fun onMtuChanged(g: BluetoothGatt, value: Int, status: Int) {
             if (status == BluetoothGatt.GATT_SUCCESS) mtu = value
@@ -116,7 +119,11 @@ class GattClient(private val context: Context) : AutoCloseable {
             else { c.writeType = type; c.value = value.copyOf(); requireGatt().writeCharacteristic(c) }
         }
     }
+    private val notifying = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    /** Whether [enableNotification] last turned [uuid] on. */
+    fun isNotifying(uuid: UUID) = uuid in notifying
     suspend fun enableNotification(uuid: UUID, enabled: Boolean = true) {
+        if (!enabled) notifying.remove(uuid)
         operation("descriptor", uuid) {
             val c = characteristic(uuid)
             check(requireGatt().setCharacteristicNotification(c, enabled)) { "Local notification registration failed" }
@@ -127,6 +134,7 @@ class GattClient(private val context: Context) : AutoCloseable {
             if (Build.VERSION.SDK_INT >= 33) requireGatt().writeDescriptor(d, value) == BluetoothStatusCodes.SUCCESS
             else { d.value = value; requireGatt().writeDescriptor(d) }
         }
+        if (enabled) notifying.add(uuid)
     }
     /** Every characteristic that can notify or indicate, with its service, outside the firmware-update service. */
     fun notifiable(): List<Pair<UUID, UUID>> = requireGatt().services

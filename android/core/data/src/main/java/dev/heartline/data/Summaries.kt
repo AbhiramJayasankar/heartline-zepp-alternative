@@ -20,17 +20,18 @@ fun activityMinutes(rows: List<ActivityRow>, prevKind: Int? = null): List<Activi
         var kind = row.kind?.and(15)
         if (kind == 0 || kind == 10) kind = last else last = kind
         val hr = row.hr?.takeIf { it in 1..254 }
-        var state = when (kind) {
-            1, 2, 4, 12 -> "active"
-            3 -> "not_worn"
-            6 -> "charging"
-            9 -> "sleep_light"
-            11 -> "sleep_deep"
-            else -> if (hr != null) "idle" else "unknown"
-        }
-        if (state == "sleep_light" && (row.rem?.and(127) ?: 0) > 55) state = "sleep_rem"
-        ActivityMinute(row.ts, state, hr, row.steps ?: 0)
+        ActivityMinute(row.ts, minuteState(kind, hr, row.rem), hr, row.steps ?: 0)
     }
+}
+
+/** What a minute was, from its [kind] with the repeat markers already resolved. */
+internal fun minuteState(kind: Int?, hr: Int?, rem: Int?): String = when (kind) {
+    1, 2, 4, 12 -> "active"
+    3 -> "not_worn"
+    6 -> "charging"
+    9 -> if ((rem?.and(127) ?: 0) > 55) "sleep_rem" else "sleep_light"
+    11 -> "sleep_deep"
+    else -> if (hr != null) "idle" else "unknown"
 }
 
 /** server/store.py:activity_summary accepts already classified minutes. */

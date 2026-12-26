@@ -27,7 +27,11 @@ data class Recording(
 data class MinuteSample(
     val ts: Long, val kind: Int, val intensity: Int, val steps: Int, val hr: Int?,
     val sleep: Int, val deep: Int, val rem: Int, val state: String,
-)
+) {
+    // Reused by sleep, activity and HR windows on every visit to a day.
+    internal val asleep = state in sleepStates
+    internal val missing = state in noDataStates
+}
 data class HealthValue(val type: String, val ts: Long, val value: Double)
 
 /** Three-argument summaries are assumed already qualified, as in InsightsDB.hrv_by_day.
@@ -94,7 +98,7 @@ data class SleepHrvPart(val value: Double, val usual: Double, val z: Double, val
 
 /** A nap: [start]/[end] epoch seconds of the watch's sleep minutes, minutes asleep by stage, and heart rate while asleep. */
 data class Nap(val start: Long, val end: Long, val asleepMin: Int, val deepMin: Int, val lightMin: Int, val remMin: Int,
-               val lowHr: Int?, val avgHr: Int?)
+               val lowHr: Int?, val avgHr: Int?) : java.io.Serializable
 data class ReadinessFactor(
     val name: String, val impact: String, val detail: String,
     /** How far today is from the usual, in standard deviations (positive is better), its weight, and the points it moved readiness. */

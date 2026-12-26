@@ -1,5 +1,27 @@
 package dev.heartline.service
 
+import dev.heartline.service.assistant.AlexaBridge
+import dev.heartline.service.assistant.AlexaSettings
+import dev.heartline.service.assistant.AssistantActions
+import dev.heartline.service.assistant.VoiceToText
+import dev.heartline.service.assistant.WatchAssistant
+import dev.heartline.service.assistant.watchAssistant
+import dev.heartline.service.capture.CaptureRunner
+import dev.heartline.service.faces.FaceStore
+import dev.heartline.service.faces.WatchFaceSender
+import dev.heartline.service.hrv.OvernightHrv
+import dev.heartline.service.phone.AgpsUpdater
+import dev.heartline.service.phone.CallForwarder
+import dev.heartline.service.phone.DiaryCollector
+import dev.heartline.service.phone.FindPhone
+import dev.heartline.service.phone.KEEP_TEXT_DAYS
+import dev.heartline.service.phone.PhoneControl
+import dev.heartline.service.phone.PhoneFeatures
+import dev.heartline.service.phone.PhoneTrackRecorder
+import dev.heartline.service.phone.WatchAgendaSync
+import dev.heartline.service.phone.WatchLogger
+import dev.heartline.service.phone.backfillWatchLog
+import dev.heartline.service.phone.rows
 import android.Manifest
 import android.app.*
 import android.content.*
@@ -28,7 +50,12 @@ class WatchService : Service() {
     lateinit var agps: AgpsUpdater
         private set
     /** Watch faces sent from the app ([WatchFaceSender]). */
+    lateinit var faceStore: FaceStore
+        private set
     lateinit var faces: WatchFaceSender
+        private set
+    /** The watch's own diary, saved every few hours ([DiaryCollector]). */
+    lateinit var diary: DiaryCollector
         private set
     private lateinit var calls: CallForwarder
     private lateinit var phoneTrack: PhoneTrackRecorder
@@ -46,13 +73,28 @@ class WatchService : Service() {
             phoneTrack) { on -> usingLocation = on; startForeground(ID, notification(status), foregroundTypes()) }
         agps = AgpsUpdater(this, app.db, watch, scope)
         scope.launch { runCatching { agps.load() } }
-        faces = WatchFaceSender(this, app.db, watch)
+        faceStore = FaceStore(this, agps, scope)
+        faces = WatchFaceSender(this, app.db, watch, faceStore)
         app.settings.watch.value.mac?.let { CompanionLink.observe(this, it) }
         phoneFeatures = PhoneFeatures(this, scope, app.db, watch, app.settings)
-        watch.onSuccessfulSync = { dev.heartline.app.HealthConnectExporter.get(this).afterSync() }
+        watch.onSuccessfulSync = { dev.heartline.app.health.HealthConnectExporter.get(this).afterSync() }
         calls = CallForwarder(this, scope, app.settings, watch)
         agenda = WatchAgendaSync(this, scope, app.db, watch)
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { backfillWatchWorkouts() }
+        diary = DiaryCollector(this, app.db, watch) { watch.raw.value.streaming || captureRunner.active }
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                backfillWatchLog(this@WatchService, app.db); diary.readInbox()
+                // Every night's HRV again, once: each used to erase the one before, and the watch's readings now count too.
+                if (app.db.meta.get(NIGHTS_REBUILT) == null) {
+                    val zone = java.time.ZoneId.systemDefault()
+                    val n = dev.heartline.app.health.rebuildNights(app.db, zone, java.time.LocalDate.now(zone).minusDays(90))
+                    app.db.meta.set(NIGHTS_REBUILT, "1")
+                    app.db.events.add("info", "Worked out overnight HRV again for $n nights, from the watch's readings and Heartline's together")
+                }
+            } catch (e: Exception) { rethrowIfCancelled(e); app.db.events.add("error", "Reading old watch logs failed: ${e.message}") }
+        }
+        WatchLogger(app.db, watch).let { l -> scope.launch { l.battery() }; scope.launch { l.events() } }
         val phone = PhoneControl(this)
         val alexaActions = object : AssistantActions {
             override fun startWorkout(label: String, minutes: Int, forFriend: Boolean) = captureRunner.start(label, minutes, forFriend)
@@ -126,12 +168,17 @@ class WatchService : Service() {
                     launch { periodic(15 * 60_000L, "activity_last_sync") { watch.syncActivity() } }
                     // Hourly; while the watch refuses transfers (a workout is running), every 10 minutes until it hands
                     // them over, so a workout reaches the phone soon after it ends.
-                    launch { periodic(60 * 60_000L, "health_last_sync", busyRetry = 10 * 60_000L) { watch.syncHealth() } }
+                    launch { periodic(60 * 60_000L, "health_last_sync", busyRetry = 10 * 60_000L) {
+                        watch.syncHealth()
+                        // New stress readings may add to last night's HRV, or be all there is of it.
+                        val zone = java.time.ZoneId.systemDefault()
+                        dev.heartline.app.health.storeNightHrv(app.db, java.time.LocalDate.now(zone), zone)
+                    } }
                     launch { periodic(5 * 60_000L, "quick_last_sync") { watch.syncQuick(); app.db.meta.set("quick_last_sync", (System.currentTimeMillis() / 1000).toString()) } }
                     // The watch's clock, every 6 hours (Zepp sets it on connecting); a time zone change sends it at once.
                     launch { periodic(6 * 3600_000L, CLOCK_SET) { watch.syncTime(); app.db.meta.set(CLOCK_SET, (System.currentTimeMillis() / 1000).toString()) } }
                     // Which face the watch shows, for the Watch page (the page asks again while it is open).
-                    launch { delay(4_000); runCatching { faces.refreshCurrent() } }
+                    launch { delay(4_000); runCatching { faces.askAgain(); faces.refreshCurrent(); faces.refreshList() } }
                     launch { periodic(30 * 60_000L, "battery_last_read") { watch.readBattery(); app.db.meta.set("battery_last_read", (System.currentTimeMillis() / 1000).toString()) } }
                     // A-GPS every 3 days when signed in to Zepp, a few minutes after connecting and never during a recording.
                     launch {
@@ -142,7 +189,9 @@ class WatchService : Service() {
                         }
                     }
                     // Short heart checks while asleep, when turned on (Sleep page).
-                    launch { OvernightHrv(app, watch, { watch.raw.value.streaming || captureRunner.active }, java.io.File(filesDir, "raw")).run() }
+                    launch { OvernightHrv(app, watch, { watch.raw.value.streaming || captureRunner.active || DiaryCollector.running.value }, java.io.File(filesDir, "raw")).run() }
+                    // The watch's diary, before it writes over it.
+                    launch { diary.run() }
                 }
             }
         }
@@ -180,9 +229,13 @@ class WatchService : Service() {
         val now = System.currentTimeMillis() / 1000.0
         val logs = BleLog.prune()
         val keepRaw = setOf(dev.heartline.protocol.FetchType.WORKOUTS.key, dev.heartline.protocol.FetchType.WORKOUT_DETAILS.key,
-            dev.heartline.protocol.FetchType.RESTING_HR.key)
+            dev.heartline.protocol.FetchType.RESTING_HR.key, dev.heartline.protocol.FetchType.BREATHING_DIPS.key, dev.heartline.protocol.FetchType.BODY_TEMPERATURE.key)
         val raw = app.db.health.pruneRawFetches(dev.heartline.protocol.FetchType.entries.map { it.key }.toSet() - keepRaw, now - 14 * 86_400)
         val events = app.db.events.prune(now - 60 * 86_400)
+        // What messages said goes after a month; who they were from stays.
+        app.db.watchLog.forgetExtra(dev.heartline.protocol.LogKind.SENT, now - KEEP_TEXT_DAYS * 86_400) { x ->
+            runCatching { org.json.JSONObject(x).takeIf { it.has("text") }?.apply { remove("text") }?.toString() }.getOrNull() ?: x
+        }
         if (logs + raw + events > 0) app.db.events.add("info", "Housekeeping: removed $logs old Bluetooth log file(s), $raw raw sync copies and $events old log lines")
     }
     /**
@@ -222,7 +275,7 @@ class WatchService : Service() {
     private suspend fun backfillWatchWorkouts() {
         if (app.db.meta.get("watch_workout_backfill") == "2") return
         app.db.health.deleteType("watch_workout")
-        val rows = app.db.health.rawFetches(0.0).filter { it.type == "statistics" && it.data != null }
+        val rows = app.db.health.rawFetches(0.0, types = setOf("statistics")).filter { it.data != null }
             .flatMap { dev.heartline.protocol.watchWorkoutMarks(dev.heartline.protocol.parseStatisticsEvents(it.data!!)) }
             .map { dev.heartline.data.model.HealthPoint(it.type, it.ts, it.value, org.json.JSONObject(it.extra).toString()) }
         if (rows.isNotEmpty()) app.db.health.upsert(rows)
@@ -335,7 +388,7 @@ class WatchService : Service() {
     /** While a capture records the phone's GPS, the service runs as a location service too, so it keeps getting fixes with the screen off. */
     @Volatile private var usingLocation = false
     /** A capture the watch started records the phone's GPS too when it's a run or walk and the phone's GPS is on for them. */
-    private suspend fun phoneGpsFor(workout: String) = app.db.meta.get(PHONE_GPS) == "true" && dev.heartline.app.gaitWorkout(workout)
+    private suspend fun phoneGpsFor(workout: String) = app.db.meta.get(PHONE_GPS) == "true" && dev.heartline.app.capture.gaitWorkout(workout)
     private fun foregroundTypes(): Int = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
         (if (usingLocation) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
     private fun notification(text: String): Notification {
@@ -373,6 +426,8 @@ class WatchService : Service() {
         const val IDLE = "dev.heartline.IDLE"
         /** meta key: when the watch's clock was last set (epoch seconds). */
         private const val CLOCK_SET = "clock_last_set"
+        /** meta key: every night's HRV was worked out again from both sources (0.26.0). */
+        private const val NIGHTS_REBUILT = "hrv_nights_rebuilt"
         private const val CHANNEL = "watch_connection"
         private const val ID = 1
     }

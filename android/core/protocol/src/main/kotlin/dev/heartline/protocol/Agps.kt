@@ -56,7 +56,7 @@ object FirmwareTransfer {
     /** HuamiFirmwareType.AGPS_UIHH, (byte) -4. */
     const val TYPE_AGPS_UIHH = 0xFC
 
-    /** `d2 type size32 crc32 chunk16 00 00 01 size32`: in the foreground, file 0 of 1. */
+    /** `d2 type size32 crc32 chunk16 00 00 01 size32`: file 0 of 1. With the first 00 at 1 the watch refuses a face, `10 d2 02` (2026-12-24). */
     fun info(type: Int, size: Int, crc32: Long, chunk: Int): ByteArray {
         val s = le32(size.toLong())
         return byteArrayOf(SEND_INFO.toByte(), type.toByte()) + s + le32(crc32) +

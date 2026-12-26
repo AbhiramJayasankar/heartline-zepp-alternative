@@ -1,7 +1,6 @@
 package dev.heartline.data
 
 import android.database.sqlite.SQLiteDatabase
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -56,14 +55,14 @@ class MetaRepository(private val db: HeartlineDatabase) {
 
     /** [key]'s value now and after each change to it. */
     fun observe(key: String): Flow<String?> =
-        combine(keyVersion(key), db.version("meta")) { _, _ -> }.map { get(key) }.distinctUntilChanged().flowOn(Dispatchers.IO)
+        combine(keyVersion(key), db.version("meta")) { _, _ -> }.map { get(key) }.distinctUntilChanged().flowOn(db.io)
     /** Every key, after any change: costly with large values; prefer [observe] or [observeMatching]. */
-    fun observeAll(): Flow<Map<String, String?>> = combine(anyVersion, db.version("meta")) { _, _ -> }.map { all() }.flowOn(Dispatchers.IO)
+    fun observeAll(): Flow<Map<String, String?>> = combine(anyVersion, db.version("meta")) { _, _ -> }.map { all() }.flowOn(db.io)
     /** The keys [matching] picks, read again only when one of them changes. */
     fun observeMatching(prefixes: List<String>, keys: Set<String> = emptySet()): Flow<Map<String, String?>> {
         val version = MutableStateFlow(0L)
         matchers += ({ k: String -> k in keys || prefixes.any { k.startsWith(it) } } to version)
-        return combine(version, db.version("meta")) { _, _ -> }.map { matching(prefixes, keys) }.distinctUntilChanged().flowOn(Dispatchers.IO)
+        return combine(version, db.version("meta")) { _, _ -> }.map { matching(prefixes, keys) }.distinctUntilChanged().flowOn(db.io)
     }
 
     /**

@@ -19,7 +19,7 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-> **Status: 0.25.1.** Built and used daily on one Amazfit GTR 2e (firmware V1.7.3.1) with a Samsung Galaxy S24 Ultra.
+> **Status: 0.26.0.** Built and used daily on one Amazfit GTR 2e (firmware V1.7.3.1) with a Samsung Galaxy S24 Ultra.
 > Other Huami/Zepp watches of the same generation (GTR 2, GTS 2, GTS 2e) speak a similar protocol but are untested.
 
 ## Highlights
@@ -34,6 +34,8 @@
 | 🧠 **Your AI, your models** | Gemini, OpenRouter or any OpenAI-compatible API, as many keys as you like. Every AI feature gets a main model and two fallbacks, and an out-of-quota key hands over to the next. |
 | 🏔️ **Tabs that show your day** | Today, Heart, Activity and Sleep each open on a 3D scene picked by your numbers: a sea that is calmer the readier you are, mountains that steepen with your heart rate, a path that reaches the summit at your step goal, and a lake that clears with your sleep score. |
 | 🕙 **Watch faces you design on the phone** | Pick a face's colours, complications and always-on screen with a live preview, and send it to the watch without Zepp. |
+| 🛍️ **Zepp's face store, without Zepp** | Browse and search about 3,500 faces, put free ones and ones you've bought on the watch, and remove the ones you're done with. |
+| 📓 **The watch's own log, readable** | How long a charge lasts, what lit the screen and how often, where you touched it, and who buzzes your wrist most. |
 | 🎨 **Seven themes** | Paper, Night, Sage, Dusk, Lilac, Forest and a true-black OLED theme, or follow the phone. |
 | 🫀 **Heart checks from the raw pulse** | Records the optical pulse waveform and measures HRV, rhythm regularity and breathing rate beat by beat. |
 | 🔬 **Every sensor, raw** | Live pulse, accelerometer, gyroscope, compass, GPS and microphone streams, saved to CSV. |
@@ -194,7 +196,14 @@ microphone, and answers on the watch's own Alexa screens: text, cards, tables, a
   rings, in three colours. On the Weave faces you choose the colours, how many complications there are and what each
   one shows: heart rate, steps, battery, calories, temperature, humidity, UV index, sunrise and sunset, distance,
   stress, PAI, or the weekday and date. The always-on screen has its own colour, brightness and complications. The
-  Watch page shows the face the watch is wearing, with its live numbers.
+  Watch page shows the face the watch is wearing, with its live numbers. A Weave face can also be made editable on the
+  watch, or its complications can open their apps when tapped, and your own colour sets are saved.
+- **Zepp's face store**: all of its faces with their official pictures, by category, free or paid, with search, hearts and
+  0 to 5 stars. A free face, or one you've bought, goes on the watch with a tap; paid ones are bought in Zepp. Needs the
+  same Zepp sign-in as GPS assist. The page for the watch's faces lists all of them, switches between them and removes them
+  (the watch holds 50 besides its own two, or about 38 MB).
+- **Send to watch**: a picture, a text such as a shopping list, or your phone's screen, as a new screenshot about every
+  8 seconds.
 - **Gym workout capture**: streams raw accelerometer, gyroscope and pulse during a session and finds your
   **sets, reps, rest times, heart-rate recovery, zones, load and calories**, tuned on real logged gym sessions.
 - **Gym log import** (CSV or JSON, [format](docs/GYM_LOG_FORMAT.md)): sets, loads, reps in reserve and treadmill
@@ -204,10 +213,13 @@ microphone, and answers on the watch's own Alexa screens: text, cards, tables, a
 - **Phone notifications** on your wrist (per-app icons), find phone, music control.
 - **Incoming calls** with the caller's name, ringing on the wrist until you answer or the call ends; reject or
   silence them from the watch.
-- **Watch settings**: all-day heart rate and stress monitoring, lift-to-wake (scheduled), do not disturb
-  (scheduled), move reminders, high heart rate alerts, disconnect alert, language, wrist, step goal and more.
+- **Watch settings**: all-day heart rate and stress monitoring, lift-to-wake (scheduled),
+  move reminders, high heart rate alerts, disconnect alert, language, wrist, step goal and more.
 - **Let Zepp connect for a while**: on the Watch page, Heartline steps aside for 15 minutes so the Zepp app can sync
   or change a setting, then takes the watch back by itself (or tap Reconnect now).
+- **The watch's log**: Battery (how long charges last), Screen (every time it lit, and why), Diary (touches, pages and how
+  sure the watch was that you were asleep), Who buzzes your wrist, and Numbers (running totals, such as your heartbeats).
+  Message texts stay on the phone and are deleted after 30 days.
 - **Watch app list**: choose and order the apps, and what goes in the More screen.
 - **Alarms, calendar reminders, weather** for where your phone is (Open-Meteo, no API key), vibration counts, set
   clock, find watch.
@@ -315,7 +327,7 @@ Changing the code? [`AGENTS.md`](AGENTS.md) is the guide to the codebase, and [`
 
 - **Some data is handed over once.** After Heartline syncs skin temperature, stress, SpO2 and the event log, the watch
   moves past those records, so Zepp won't get them. Activity, heart rate, PAI and workouts stay on the watch.
-- **Not supported:** firmware updates and world clocks. Vibration *patterns* don't change on the
+- **Not supported:** firmware updates, world clocks, and do not disturb (the watch refuses the command; set it on the watch). Vibration *patterns* don't change on the
   GTR 2e; the count does.
 - **Automatic workout capture** can start up to about 30 minutes late, because the watch reports workout starts
   in batches. For a whole gym session, start the capture in the app.
@@ -325,7 +337,7 @@ Changing the code? [`AGENTS.md`](AGENTS.md) is the guide to the codebase, and [`
 - **Alexa alarms and reminders** made by voice can't be deleted from the phone (the watch ignores it); long-press
   them in the watch's Alarm app.
 - **Deleting a watch workout** removes it from Heartline only; the watch keeps its own copy in its workout history.
-- **GPS assist needs a Zepp account.** You sign in on Zepp's page in your browser (Google, Apple, Xiaomi or email),
+- **GPS assist and the face store need a Zepp account.** You sign in on Zepp's page in your browser (Google, Apple, Xiaomi or email),
   which hands the sign-in back to Heartline; only that token is kept, encrypted. Email and password also work in the app.
 - **Housekeeping:** raw sync data is kept for 14 days (workouts and resting heart rate for good), the Bluetooth log
   for 7 days and the event log for 60. Your daily figures, checks and captures are kept.
@@ -335,8 +347,8 @@ Changing the code? [`AGENTS.md`](AGENTS.md) is the guide to the codebase, and [`
 
 **Can I use an Amazfit watch without the Zepp app?**
 Yes. Heartline replaces Zepp for the Amazfit GTR 2e: syncing, settings, notifications and the Alexa button all
-work without a Zepp account or cloud connection once you have the watch's auth key. The one exception is the
-optional GPS assist, whose satellite data Zepp only serves to signed-in accounts.
+work without a Zepp account or cloud connection once you have the watch's auth key. The exceptions are the
+optional GPS assist and face store, which Zepp only serves to signed-in accounts.
 
 **Does the Alexa button work without Amazon?**
 Yes. Heartline answers it instead of Alexa, with the speech and answer models you choose (Gemini, OpenRouter or any

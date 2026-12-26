@@ -1,6 +1,6 @@
 package dev.heartline.service.ai
 
-import dev.heartline.service.GeminiSpeech
+import dev.heartline.service.assistant.GeminiSpeech
 import org.json.JSONArray
 import org.json.JSONObject
 

@@ -1,5 +1,36 @@
 package dev.heartline.app
 
+import dev.heartline.app.agenda.AgendaController
+import dev.heartline.app.capture.CaptureController
+import dev.heartline.app.capture.CoachUi
+import dev.heartline.app.capture.GYM_LOG_KEY
+import dev.heartline.app.capture.LoggedSet
+import dev.heartline.app.capture.gymLogFromJson
+import dev.heartline.app.capture.gymLogJson
+import dev.heartline.app.capture.mergeGymLog
+import dev.heartline.app.capture.parseGymLog
+import dev.heartline.app.capture.sessionDate
+import dev.heartline.app.capture.setsForWorkout
+import dev.heartline.app.capture.withWatchActivities
+import dev.heartline.app.capture.withWatchTracks
+import dev.heartline.app.health.Figures
+import dev.heartline.app.health.FriendMark
+import dev.heartline.app.health.FriendStore
+import dev.heartline.app.health.Friends
+import dev.heartline.app.health.HealthConnectExporter
+import dev.heartline.app.health.LiveCheckFeed
+import dev.heartline.app.health.analyticsMinutes
+import dev.heartline.app.health.chargedLabel
+import dev.heartline.app.health.extraNumber
+import dev.heartline.app.health.friendFree
+import dev.heartline.app.health.rhythmStatus
+import dev.heartline.app.health.sessionUi
+import dev.heartline.app.phone.PhoneLinkController
+import dev.heartline.app.watch.MenuAppUi
+import dev.heartline.app.watch.SensorBuffers
+import dev.heartline.app.watch.WatchCustomizeController
+import dev.heartline.app.watch.WatchLogReader
+import dev.heartline.app.watch.WatchLogSource
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.*
@@ -16,7 +47,10 @@ import dev.heartline.data.model.Sex
 import dev.heartline.data.model.Watch
 import dev.heartline.data.model.NotificationForwarding
 import dev.heartline.protocol.*
+import dev.heartline.service.phone.keepSent
 import dev.heartline.service.WatchService
+import dev.heartline.service.faces.saving
+import kotlinx.coroutines.sync.withLock
 import dev.heartline.ui.theme.ThemeMode
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -38,8 +72,6 @@ class RealController(
     override val liveHr = MutableStateFlow(LiveHrUi())
     override val steps = MutableStateFlow<StepsUi?>(null)
     override val sync = MutableStateFlow(SyncUi())
-    override val today = MutableStateFlow<TodayUi?>(null)
-    override val trends = MutableStateFlow<TrendsUi?>(null)
     override val checks = MutableStateFlow<List<CheckUi>>(emptyList())
     override val checkRun = MutableStateFlow<CheckRunUi?>(null)
     override val liveCheck = MutableStateFlow<LiveCheck?>(null)
@@ -52,14 +84,16 @@ class RealController(
     override val events = MutableStateFlow<List<EventUi>>(emptyList())
     override val prefs = MutableStateFlow(PrefsUi())
     private val service = MutableStateFlow<WatchService?>(null)
-    private val notifications = dev.heartline.service.NotificationOutbox(
+    private val notifications = dev.heartline.service.phone.NotificationOutbox(
         android.os.SystemClock::elapsedRealtime, { service.value?.watch?.canNotify == true },
         { n, valid ->
             val s = service.value ?: error("Watch service unavailable")
             withTimeout(15_000) { s.command { it.notify(n.title, n.body, n.kind, n.app, n.icon, stillValid = valid) } }
+            if (n.app != "Heartline") db.keepSent(n.app, n.title, n.body)
         }, { level, message -> db.events.add(level, message) })
+    override val watchLog: WatchLogSource by lazy { WatchLogReader(context, db) { ensureService().diary } }
     /** Heart checks, captures and watch workouts that were a friend's, and the watch workouts deleted here. */
-    override val friends: StateFlow<Friends> = db.meta.observe(Friends.KEY).map { Friends.parse(it) }.stateIn(scope, SharingStarted.Eagerly, Friends())
+    override val friends: StateFlow<Friends> = db.meta.observe(Friends.KEY).map { Friends.parse(it) }.kept(scope, Friends())
     private var bound = false
     private var checkJob: Job? = null
     private var buffers = SensorBuffers()
@@ -73,7 +107,12 @@ class RealController(
         override fun onServiceDisconnected(name: ComponentName?) { service.value = null; connection.value = ConnectionUi() }
         override fun onBindingDied(name: ComponentName?) { service.value = null; if (bound) context.unbindService(this); bound = false }
     }
+    /** Everything worked out from the stored minutes and readings: Today, the trends and each day's pages. */
+    private val figures = Figures(scope, db, settings, friends, steps, File(context.filesDir, "figures.bin")) { start, end -> captureTask.phoneTrack(start, end) }
+    override val today: StateFlow<TodayUi?> = figures.today
+    override val trends: StateFlow<TrendsUi?> = figures.trends
     init {
+        figures.start()
         scope.launch {
             while (isActive) {
                 try { notifications.awaitWork(); delay(if (notifications.deliverNext()) 1_500L else 500L) }
@@ -85,12 +124,12 @@ class RealController(
         // Automatic HRV samples saved before the beat-to-beat fix are worked out again from their intervals, once.
         scope.launch(Dispatchers.IO) { runCatching {
             if (db.meta.get(HRV_DIFFS_FIXED) == null) {
-                val n = dev.heartline.service.OvernightHrv.recomputeSavedSamples(db, java.time.ZoneId.systemDefault())
+                val n = dev.heartline.service.hrv.OvernightHrv.recomputeSavedSamples(db, java.time.ZoneId.systemDefault())
                 db.meta.set(HRV_DIFFS_FIXED, "1")
                 if (n > 0) db.events.add("info", "Worked out the HRV of $n saved automatic sample${if (n > 1) "s" else ""} again, counting only back-to-back beats")
             }
         }.onFailure { db.events.add("warn", "Recomputing saved HRV samples failed: ${it.message}") } }
-        scope.launch { settings.rawSensorDefaultSelection.collect { selected ->
+        scope.launch(Dispatchers.Default) { settings.rawSensorDefaultSelection.collect { selected ->
             if (!sensors.value.streaming) sensors.update { it.copy(selected = selected.mapNotNull { sensorFromName(it.name) }.toSet()) }
         } }
         scope.launch {
@@ -99,26 +138,25 @@ class RealController(
                     ForwardingUi(f.enabled, f.forwardCalls, f.allowedPackages, f.quietHoursStart?.div(60), f.quietHoursEnd?.div(60)), onboarded)
             }.combine(settings.watch) { p, w -> p.copy(watchMac = w.mac) }.collect { prefs.value = it }
         }
-        scope.launch { settings.lastWrittenWatchSettings.collect { values ->
+        scope.launch(Dispatchers.Default) { settings.lastWrittenWatchSettings.collect { values ->
             watchSettings.value = SETTINGS.map { s -> WatchSettingUi(s.key, s.label, s.type, (values[s.key]?.let { settingValue(s.key, it) } ?: dev.heartline.protocol.settingDefault(s.key)), s.options.map { it.value to it.label }, s.min, s.max,
                 dev.heartline.protocol.settingSection(s)) }
         } }
-        scope.launch { runCatching { importDroppedGymLogs() } }
-        scope.launch { db.events.observeRecent(200).collect { list -> events.value = list.map { EventUi(it.ts.toLong(), it.level == "warn", it.level == "error", it.msg) } } }
-        scope.launch { combine(db.meta.observe("activity_last_sync"), db.meta.observe("health_last_sync")) { a, h -> a to h }.collect { (a, h) ->
+        scope.launch(Dispatchers.Default) { runCatching { importDroppedGymLogs() } }
+        scope.launch(Dispatchers.Default) { db.events.observeRecent(200).collect { list -> events.value = list.map { EventUi(it.ts.toLong(), it.level == "warn", it.level == "error", it.msg) } } }
+        scope.launch(Dispatchers.Default) { combine(db.meta.observe("activity_last_sync"), db.meta.observe("health_last_sync")) { a, h -> a to h }.collect { (a, h) ->
             sync.update { it.copy(lastActivity = a?.toDoubleOrNull()?.toLong(), lastHealth = h?.toDoubleOrNull()?.toLong()) } } }
-        scope.launch { db.checks.observeRange().combine(friends) { list, f -> list to f }.collect { (list, f) -> checks.value = list.map { c ->
-            val duration = c.json?.let { runCatching { JSONObject(it).optDouble("duration_s").toInt() }.getOrNull() } ?: 0
+        scope.launch(Dispatchers.Default) { db.checks.observeRange().combine(friends) { list, f -> list to f }.collect { (list, f) -> checks.value = list.map { c ->
+            val duration = c.json?.let { extraNumber(it, "duration_s") }?.toInt() ?: 0
             CheckUi(c.start.toString(), c.start.toLong(), duration, c.hr, c.rmssd, rhythmStatus(c.rhythm),
                 // A check taken while a friend wore the watch for a workout or capture is theirs too.
                 friend = f.isFriend(FriendMark.Kind.CHECK, c.start.toString()) || f.covers(c.start.toLong() + duration / 2))
         } } }
-        scope.launch { db.recordings.observeAll().collect { list -> recordings.value = list.map { r ->
+        scope.launch(Dispatchers.Default) { db.recordings.observeAll().collect { list -> recordings.value = list.map { r ->
             val names = r.sensors?.let { runCatching { JSONArray(it).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrNull() }.orEmpty()
             RecordingUi(r.file, r.start?.toLong() ?: 0, r.durationS ?: 0.0, names.mapNotNull { name -> sensorFromName(name) }.toSet(), r.hasAudio)
         } } }
         scope.launch { service.collectLatest { s -> if (s != null) observeWatch(s.watch) } }
-        scope.launch { observeDaily() }
     }
     private suspend fun observeWatch(w: WatchConnection) = coroutineScope {
         launch { w.connection.collect { c ->
@@ -132,7 +170,7 @@ class RealController(
         launch { w.heartRate.collect { h -> liveHr.update { it.copy(streaming = h.streaming, bpm = h.bpm, ts = h.ts) } } }
         launch { db.heartRate.observeSince(System.currentTimeMillis() / 1000.0 - 86400).combine(friends) { list, f -> list.filter { !f.covers(it.ts.toLong()) } }
             .collect { list -> liveHr.update { it.copy(recent = list.takeLast(600).map { HrPoint(it.ts.toLong(), it.bpm) }) } } }
-        launch { combine(w.steps, friends, db.meta.observe("activity_last_sync")) { s, f, _ -> s to f }.collect { (s, f) -> steps.value = s?.let { ownLiveSteps(it, f) } } }
+        launch { combine(w.steps, friends, db.meta.observe("activity_last_sync")) { s, f, _ -> s to f }.collect { (s, f) -> steps.value = s?.let { figures.liveSteps(it, f) } } }
         launch { w.sync.collect { state -> sync.update { it.copy(running = state.running, message = state.message) } } }
         launch { w.raw.collect { r ->
             if (r.file?.name != sensors.value.file) buffers = SensorBuffers()
@@ -148,180 +186,11 @@ class RealController(
                 it.lat, it.lon, it.altM, it.speedMps, it.hdop, it.utc)
         }) } } }
     }
-    private suspend fun observeDaily() {
-        val from = LocalDate.now(zone).minusDays(40).atStartOfDay(zone).toEpochSecond().toDouble()
-        // The clock only moves "today" along; new data wakes it at once. A sync writes in many small batches, so the
-        // 40-day sums are worked out at most every 5 s while one runs, not once per batch.
-        val tick = flow { while (currentCoroutineContext().isActive) { emit(ZonedDateTime.now(zone)); delay(5 * 60_000L) } }
-        combine(db.activity.observeRange(from, Double.MAX_VALUE).throttleLatest(5_000), db.health.observeByType(from).throttleLatest(5_000),
-            db.insights.observeAll(), settings.profile,
-            tick.combine(friends) { now, f -> now to f }) { rows, allHealth, allInsights, p, (now, f) ->
-            val previousKind = db.activity.prevKind(from)
-            val health = if (f.marks.isEmpty()) allHealth else ownHealth(allHealth.values.flatten(), f, zone).groupBy { it.type }
-            val insights = allInsights.filter { i -> i.start?.let { !f.covers(it.toLong()) } ?: true }
-            val tp = System.nanoTime()
-            withContext(Dispatchers.Default) {
-                val minutes = analyticsMinutes(friendFree(rows, f, previousKind), previousKind)
-                // The usual sleep hours, from all 40 days: the day pages work from two days and are handed these.
-                sleepHabit.value = dev.heartline.analytics.sleepHabitOf(minutes, zone)
-                // Skin temperature only: readings off the wrist, settling or spiking are left out of the daily values.
-                val hrMinutes = minutes.filter { it.hr != null && it.hr in 30..220 }.map { it.ts / 60 }.toHashSet()
-                val skin = skinTemperatures(health["temperature"].orEmpty().mapNotNull { h -> h.value?.let { TempReading(h.ts.toLong(), it, sensor2(h.extra)) } }, hrMinutes)
-                // Overnight SpO2 without the readings that are pressure on the sensor (cleanSpo2).
-                val spo2Aside = cleanSleepSpo2(health["spo2_sleep"].orEmpty().mapNotNull { h -> h.value?.let { DayHealthValue(h.type, h.ts, it, h.extra) } }, minutes)
-                    .second.map { it.ts }.toHashSet()
-                val values = health.filterKeys { it != "temperature" }.values.flatten().filter { !(it.type == "spo2_sleep" && it.ts in spo2Aside) }
-                    .mapNotNull { it.value?.let { value -> HealthValue(it.type, it.ts, value) } } +
-                    skin.map { HealthValue("temperature", it.ts, it.value) }
-                val summaries = insights.mapNotNull { i -> i.start?.let { CheckSummary(it, i.rmssd, i.hr, i.quality ?: 0.0, i.usableS ?: 0.0, i.rhythm) } }
-                val profile = Profile(p.age, p.sex?.name?.lowercase(), p.weightKg, p.heightCm, p.maxHr, p.restingHr)
-                val watchRows = db.health.workouts(from).filter { !f.dropsWorkout(it.start) }
-                val log = gymLogFromJson(db.meta.get(GYM_LOG_KEY))
-                // Runs and walks: how much of the distance was run, from the watch's per-second cadence, so a run-walk's
-                // VO2max costs its walks as walking.
-                val onFoot = watchRows.filter { gaitWorkout(runCatching { org.json.JSONObject(it.data).optString("type") }.getOrDefault("")) }
-                val details = if (onFoot.isEmpty()) emptyMap() else runCatching {
-                    storedWorkoutDetails(db.health.rawFetches(from - 86_400, types = setOf("workouts", "workout_details")))
-                }.getOrDefault(emptyMap())
-                val lengths = learnedStepLengths(details)
-                fun runShare(start: Long, durationS: Int): Double? {
-                    val d = details[start]?.details ?: return null
-                    if (d.cadence.size < 60) return null
-                    val g = workoutGait(d.cadence, d.speedMs, d.strideCm, d.hr, durationS) ?: return null
-                    val run = g.runDistanceM ?: return null; val walk = g.walkDistanceM ?: return null
-                    return if (run + walk >= 500) run / (run + walk) else null
-                }
-                val efforts = watchRows.mapNotNull { w -> runCatching { org.json.JSONObject(w.data) }.getOrNull()?.let { j ->
-                    val start = j.optLong("start", w.start)
-                    WorkoutEffort(start, j.optString("type"), j.optInt("active_s", j.optInt("duration_s")),
-                        j.optInt("distance_m").takeIf { it > 0 }, j.optInt("avg_hr").takeIf { it > 0 },
-                        if (onFoot.any { it.start == w.start }) runShare(start, j.optInt("duration_s", j.optInt("active_s"))) else null,
-                        gpsWandered = details[start]?.gpsCheck(j.optString("type"), j.optInt("duration_s", j.optInt("active_s")), j.optInt("distance_m").takeIf { it > 0 },
-                            j.optInt("steps").takeIf { it > 0 }, lengths) != null) to (start to j.optLong("end", w.start))
-                } }
-                val result = computeDaily(minutes, values, summaries, profile, 28, now, workouts = efforts.map { it.second } + loggedSpans(log))
-                // Workout captures score their load against the same resting heart rate, so it is kept for them.
-                result.trends.hrRestUsed?.let { kotlin.math.round(it).toInt().toString() }?.takeIf { it != db.meta.get(dev.heartline.service.HR_REST_KEY) }
-                    ?.let { db.meta.set(dev.heartline.service.HR_REST_KEY, it) }
-                // VO2max: outdoor runs and walks when there are any, else the heart-rate estimate from awake resting heart rate.
-                val awakeRest = result.days.takeLast(7).mapNotNull { it.awakeRestingHr }.takeIf { it.isNotEmpty() }?.average()
-                val vo2 = vo2max(efforts.map { it.first }, now.toEpochSecond(), awakeRest, maxHeartRate(profile), profile.sex,
-                    treadmill = treadmillEfforts(log, watchRefs(watchRows), zone))
-                // Health age, and this week's value kept for its weekly line.
-                val ageNow = runCatching { healthAgeFrom(result, minutes, vo2, profile, strengthSpansOf(watchRows) + loggedSpans(log), now.toLocalDate(), zone) }
-                    .onFailure { android.util.Log.w("Heartline", "health age", it) }.getOrNull()
-                val weeksJson = db.meta.get(HEALTH_AGE_WEEKS_KEY)
-                val weeksNow = ageNow?.let { withThisWeek(weeksJson, now.toLocalDate(), it.healthAge) }?.also { db.meta.set(HEALTH_AGE_WEEKS_KEY, it) } ?: weeksJson
-                perfLog("observeDaily", tp)
-                result.todayUi(now.toLocalDate()) to result.trendsUi(healthByDay(values, zone = zone)).copy(vo2max = vo2.value, fitnessAge = vo2.fitnessAge, hrRest = result.trends.hrRestUsed,
-                    healthAge = ageNow, healthAgeWeeks = healthAgeWeeks(weeksNow),
-                    vo2FromWorkouts = vo2.fromWorkouts, vo2StandIn = vo2.fromHeartRates, vo2Used = vo2.used,
-                    // Runs, walks and treadmill sessions that didn't qualify say why; other workouts (gym and so on) are just counted.
-                    vo2Skipped = vo2.skipped.filter { it.first.type in setOf("Outdoor running", "Walking", "Hiking", "Treadmill", "Treadmill (logged)") }.map { (w, why) ->
-                        "${w.type.lowercase()} on ${java.time.Instant.ofEpochSecond(w.start).atZone(zone).toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}: $why" } +
-                        vo2.skipped.count { it.first.type !in setOf("Outdoor running", "Walking", "Hiking", "Treadmill", "Treadmill (logged)") }.takeIf { it > 0 }
-                            ?.let { listOf("$it gym and other workouts, which have no pace to measure") }.orEmpty())
-            }
-        }.collect { (t, tr) -> today.value = t; trends.value = tr }
-    }
-    /**
-     * Today's count from the watch's own step counter, which counts whoever wears it: a friend's synced steps come off
-     * it. While a friend's time is still going, or not yet synced, the count can't be split, so there is none and the
-     * pages use the synced minutes, which leave the friend out. Distance and calories then come from the minutes too.
-     */
-    private suspend fun ownLiveSteps(s: dev.heartline.protocol.StepsNow, f: Friends): StepsUi? {
-        val now = System.currentTimeMillis() / 1000
-        val dayStart = LocalDate.now(zone).atStartOfDay(zone).toEpochSecond()
-        val marks = f.marks.filter { it.to >= dayStart && it.from <= now }
-        if (marks.isEmpty()) return StepsUi(s.steps, s.distanceM, s.calories)
-        val synced = db.activity.lastTs() ?: 0L
-        if (marks.any { it.to >= now - 120 || it.to > synced }) return null
-        val theirs = db.activity.range(dayStart.toDouble(), now.toDouble())
-            .filter { r -> marks.any { r.ts + 59 >= it.from && r.ts <= it.to } }.sumOf { it.steps ?: 0 }
-        return StepsUi(maxOf(0, s.steps - theirs), null, null)
-    }
-    /** When you usually sleep (dev.heartline.analytics.SleepHabit), so every page picks the same night; null until the daily figures are in. */
-    private val sleepHabit = MutableStateFlow<dev.heartline.analytics.SleepHabit?>(null)
-    private val healthDays = java.util.concurrent.ConcurrentHashMap<LocalDate, Flow<HealthDayUi>>()
-    private val activityDays = java.util.concurrent.ConcurrentHashMap<LocalDate, Flow<ActivityDayUi>>()
-    /** What a day's page needs that is slow to work out: kept until the day's own data or the profile changes. */
-    private class DayBase(val day: ActivityDayUi, val values: List<DayHealthValue>, val spo2Aside: List<DayHealthValue>, val restingHr: Int?,
-        val awakeRestingHr: Int?, val caloriesActive: Int?, val maxHr: Int, val stride: Double)
-
-    /**
-     * One flow per day, shared by every screen showing it (Today and the Heart page asked for today three times over),
-     * kept for 15 s after the last one closes so going back and forth doesn't start again.
-     */
-    override fun healthDay(date: LocalDate): Flow<HealthDayUi> = healthDays.getOrPut(date) {
-        val from = date.atStartOfDay(zone).toEpochSecond(); val to = date.plusDays(1).atStartOfDay(zone).toEpochSecond()
-        val base = combine(activityDay(date), db.health.observeByType(from.toDouble(), to - 1.0).throttleLatest(2_000),
-            combine(settings.profile, friends, sleepHabit) { p, f, h -> Triple(p, f, h) }) { day, health, (p, f, habit) ->
-            val tp = System.nanoTime()
-            try {
-                val minutes = analyticsMinutes(friendFree(db.activity.range(from - 86_400.0, to - 1.0), f))
-                val earlierPai = if (f.marks.isEmpty()) emptyList() else db.health.series("pai", from - 7 * 86_400.0, from - 1.0)
-                val (values, spo2Aside) = cleanSleepSpo2(ownHealth(health.values.flatten(), f, zone, earlierPai).mapNotNull { h -> h.value?.let { DayHealthValue(h.type, h.ts, it, h.extra) } }, minutes)
-                val daily = computeDaily(minutes,
-                    values.map { HealthValue(it.type, it.ts, it.value) }, emptyList(),
-                    Profile(p.age, p.sex?.name?.lowercase(), p.weightKg, p.heightCm, p.maxHr, p.restingHr), 2, date.atTime(23, 59).atZone(zone), sleepHabit = habit)
-                val d = daily.days.lastOrNull { it.date == date.toString() }
-                DayBase(day, values, spo2Aside, (d?.restingHr ?: p.restingHr?.toDouble())?.let { kotlin.math.round(it).toInt() },
-                    d?.awakeRestingHr?.let { kotlin.math.round(it).toInt() }, d?.caloriesActive, profileMaxHr(p.maxHr, p.age) ?: 190,
-                    p.heightCm?.takeIf { it > 0 }?.let { it / 100 * 0.415 } ?: 0.72)
-            } finally { perfLog("healthDay $date base", tp) }
-        }.flowOn(Dispatchers.Default)
-        // Whether the day is today is asked on each reading, not once: this flow is cached for the process's life, so one
-        // made today is reused tomorrow, when the watch's live distance belongs to another day. Past days never were today.
-        val distanceToday = if (date < LocalDate.now(zone)) flowOf(null)
-            else steps.map { if (date == LocalDate.now(zone)) it?.distanceM else null }.distinctUntilChanged()
-        combine(base, db.heartRate.observeRange(from.toDouble(), to - 1.0).throttleLatest(2_000), friends, distanceToday) { b, allLive, f, distance ->
-            val live = allLive.filter { !f.covers(it.ts.toLong()) }
-            buildHealthDay(date, from, b.day, live.map { HrPoint(it.ts.toLong(), it.bpm) }, b.values, b.maxHr, b.restingHr, b.caloriesActive, b.stride, distance)
-                .copy(awakeRestingHr = b.awakeRestingHr, naps = b.day.naps, spo2SetAside = b.spo2Aside.map { SeriesPoint(it.ts.toDouble(), it.value) })
-        }.flowOn(Dispatchers.Default).shareIn(scope, SharingStarted.WhileSubscribed(15_000), 1)
-    }
-    /**
-     * Every watch workout's stored details, parsed once for all days and again only when a new transfer arrives, with
-     * the step lengths learnt from the ones whose GPS held (to check the others' distance against their steps).
-     */
-    private val workoutDetails by lazy {
-        db.health.observeRawFetches(-Double.MAX_VALUE, types = setOf("workouts", "workout_details")).throttleLatest(2_000)
-            .distinctUntilChangedBy { l -> Triple(l.size, l.lastOrNull()?.ts, l.firstOrNull()?.ts) }
-            .map { storedWorkoutDetails(it).let { d -> d to learnedStepLengths(d) } }.flowOn(Dispatchers.Default).shareIn(scope, SharingStarted.WhileSubscribed(30_000), 1)
-    }
-    override fun activityDay(date: LocalDate): Flow<ActivityDayUi> = activityDays.getOrPut(date) {
-        val from = date.atStartOfDay(zone).toEpochSecond().toDouble()
-        val to = date.plusDays(1).atStartOfDay(zone).toEpochSecond().toDouble() - 1
-        // The day's active minutes come from the trends once they're worked out; only that number is watched.
-        val activeFromTrends = trends.map { t -> t?.series?.firstOrNull { it.key == "active" }?.points?.firstOrNull { it.date == date }?.value?.toInt() }.distinctUntilChanged()
-        combine(db.activity.observeRange(from, to).throttleLatest(2_000), db.health.observeWorkouts(from, to), activeFromTrends,
-            workoutDetails, combine(settings.profile, friends, sleepHabit) { p, f, h -> Triple(p, f, h) }) { rows, allWorkouts, activeTrend, (details, stepLengths), (profile, f, habit) ->
-            val tp = System.nanoTime()
-            val prevKind = db.activity.prevKind(from)
-            val minutes = mappedMinutes(friendFree(rows, f, prevKind), prevKind)
-            val hr = minutes.mapNotNull { it.hr }
-            val sleepFrom = from - 86400
-            val allRows = friendFree(db.activity.range(sleepFrom, to), f)
-            // Deleted workouts go; a friend's stays on the day's list, marked, and out of the totals.
-            val workouts = allWorkouts.filter { it.start !in f.hiddenWorkouts }
-            val daily = computeDaily(analyticsMinutes(allRows), emptyList(), emptyList(), Profile(), 2, date.atTime(23, 59).atZone(zone), sleepHabit = habit)
-            // Workout load on the daily scale wants the same resting heart rate the daily figures use.
-            val dailyRest = dev.heartline.service.captureRest(db)
-            val active = activeTrend
-                ?: daily.days.lastOrNull { it.date == date.toString() }?.activeMinutes ?: 0
-            ActivityDayUi(date, minutes, minutes.sumOf { it.steps }, active,
-                minutes.count { it.state in setOf(MinuteState.SLEEP_DEEP, MinuteState.SLEEP_LIGHT, MinuteState.SLEEP_REM) },
-                minutes.count { it.state !in setOf(MinuteState.NOT_WORN, MinuteState.CHARGING) }, hr.minOrNull(), hr.takeIf { it.isNotEmpty() }?.average()?.toInt(), hr.maxOrNull(),
-                daily.days.lastOrNull { it.date == date.toString() }?.sleepUi(), workouts.map { workout -> val wu = workout.ui()
-                    wu.withWorkoutDetail(details[workout.start], ProfileUi(age = profile.age, maxHr = profile.maxHr,
-                        sex = profile.sex?.name?.lowercase(), restingHr = profile.restingHr ?: dailyRest), stepLengths,
-                        captureTask.phoneTrack(wu.start, wu.start + wu.durationS)).copy(friend = f.covers(workout.start))
-                }, naps = daily.days.lastOrNull { it.date == date.toString() }?.naps.orEmpty()).also { perfLog("activityDay $date", tp) }
-        }.flowOn(Dispatchers.Default).shareIn(scope, SharingStarted.WhileSubscribed(15_000), 1)
-    }
+    override fun healthDay(date: LocalDate) = figures.healthDay(date)
+    override fun activityDay(date: LocalDate) = figures.activityDay(date)
     @OptIn(ExperimentalCoroutinesApi::class)
-    override val agps: StateFlow<dev.heartline.service.AgpsStatus> = service.flatMapLatest { it?.agps?.status ?: flowOf(dev.heartline.service.AgpsStatus()) }
-        .stateIn(scope, SharingStarted.Eagerly, dev.heartline.service.AgpsStatus())
+    override val agps: StateFlow<dev.heartline.service.phone.AgpsStatus> = service.flatMapLatest { it?.agps?.status ?: flowOf(dev.heartline.service.phone.AgpsStatus()) }
+        .kept(scope, dev.heartline.service.phone.AgpsStatus())
     override suspend fun zeppSignIn(email: String, password: String) {
         require(email.isNotBlank() && password.isNotEmpty()) { "Enter the email and password of your Zepp account" }
         ensureService().agps.signIn(email, password)
@@ -331,14 +200,14 @@ class RealController(
     override fun updateAgps() = launchAction { ensureService().let { s -> s.command { s.agps.update() } } }
     override fun setAgpsAuto(on: Boolean) = launchAction { ensureService().agps.setAuto(on) }
     @OptIn(ExperimentalCoroutinesApi::class)
-    override val watchFace: StateFlow<dev.heartline.service.WatchFaceStatus> = service.flatMapLatest { it?.faces?.status ?: flowOf(dev.heartline.service.WatchFaceStatus()) }
-        .stateIn(scope, SharingStarted.Eagerly, dev.heartline.service.WatchFaceStatus())
-    override val currentWatchFace: StateFlow<Long?> = db.meta.observe(dev.heartline.service.WatchFaceSender.CURRENT_KEY)
-        .map { it?.toLongOrNull() }.stateIn(scope, SharingStarted.Eagerly, null)
+    override val watchFace: StateFlow<dev.heartline.service.faces.WatchFaceStatus> = service.flatMapLatest { it?.faces?.status ?: flowOf(dev.heartline.service.faces.WatchFaceStatus()) }
+        .kept(scope, dev.heartline.service.faces.WatchFaceStatus())
+    override val currentWatchFace: StateFlow<Long?> = db.meta.observe(dev.heartline.service.faces.WatchFaceSender.CURRENT_KEY)
+        .map { it?.toLongOrNull() }.kept(scope, null)
     // Read again after each activity sync, from the time then, so the 2-hour window moves along.
     override val lastHeartRate: StateFlow<Int?> = db.meta.observe("activity_last_sync").map {
         db.activity.range(System.currentTimeMillis() / 1000.0 - 7200, Double.MAX_VALUE).lastOrNull { r -> r.hr in 30..220 }?.hr
-    }.stateIn(scope, SharingStarted.Eagerly, null)
+    }.kept(scope, null)
     override fun refreshWatchFace() {
         scope.launch {
             try { service.value?.let { s -> s.command { s.faces.refreshCurrent() } } }
@@ -346,32 +215,94 @@ class RealController(
         }
     }
     override val watchFaces: StateFlow<dev.heartline.protocol.WatchFaceList> =
-        db.meta.observe(dev.heartline.service.WatchFaceSender.LIST_KEY).map { stored ->
+        db.meta.observe(dev.heartline.service.faces.WatchFaceSender.LIST_KEY).map { stored ->
             dev.heartline.protocol.WatchFaceList.decode(stored)
                 ?: dev.heartline.protocol.WatchFaceList.fromEvents(db.events.recent(5000).reversed().map { it.msg })
-        }.stateIn(scope, SharingStarted.Eagerly, dev.heartline.protocol.WatchFaceList())
+        }.kept(scope, dev.heartline.protocol.WatchFaceList())
     private fun designs(prefix: String) = db.meta.observeMatching(listOf(prefix)).map { m ->
-        dev.heartline.service.FaceStyle.entries.mapNotNull { st -> dev.heartline.service.FaceDesign.decode(st, m[prefix + st.key])?.let { st to it } }.toMap()
+        dev.heartline.service.faces.FaceStyle.entries.mapNotNull { st -> dev.heartline.service.faces.FaceDesign.decode(st, m[prefix + st.key], old = if (st.template == null || prefix == dev.heartline.service.faces.WatchFaceSender.DESIGN_KEY) dev.heartline.service.faces.FaceTouch.EDIT else dev.heartline.service.faces.FaceTouch.NONE)?.let { st to it } }.toMap()
     }
-    override val faceDesigns: StateFlow<Map<dev.heartline.service.FaceStyle, dev.heartline.service.FaceDesign>> =
-        designs(dev.heartline.service.WatchFaceSender.DESIGN_KEY).map { saved ->
-            dev.heartline.service.FaceStyle.entries.associateWith { saved[it] ?: dev.heartline.service.FaceDesigns.default(it) }
-        }.stateIn(scope, SharingStarted.Eagerly, dev.heartline.service.FaceStyle.entries.associateWith { dev.heartline.service.FaceDesigns.default(it) })
-    override fun setFaceDesign(design: dev.heartline.service.FaceDesign) {
+    override val faceDesigns: StateFlow<Map<dev.heartline.service.faces.FaceStyle, dev.heartline.service.faces.FaceDesign>> =
+        designs(dev.heartline.service.faces.WatchFaceSender.DESIGN_KEY).map { saved ->
+            dev.heartline.service.faces.FaceStyle.entries.associateWith { saved[it] ?: dev.heartline.service.faces.FaceDesigns.default(it) }
+        }.kept(scope, dev.heartline.service.faces.FaceStyle.entries.associateWith { dev.heartline.service.faces.FaceDesigns.default(it) })
+    override fun setFaceDesign(design: dev.heartline.service.faces.FaceDesign) {
         scope.launch {
-            val key = dev.heartline.service.WatchFaceSender.DESIGN_KEY + design.style.key
-            if (design == dev.heartline.service.FaceDesigns.default(design.style)) db.meta.delete(key) else db.meta.set(key, design.encode())
+            val key = dev.heartline.service.faces.WatchFaceSender.DESIGN_KEY + design.style.key
+            if (design == dev.heartline.service.faces.FaceDesigns.default(design.style)) db.meta.delete(key) else db.meta.set(key, design.encode())
         }
     }
-    override val sentFaceDesigns: StateFlow<Map<dev.heartline.service.FaceStyle, dev.heartline.service.FaceDesign>> =
-        designs(dev.heartline.service.WatchFaceSender.SENT_KEY).stateIn(scope, SharingStarted.Eagerly, emptyMap())
-    override fun sendFaceDesign(style: dev.heartline.service.FaceStyle) = launchAction {
+    override val faceThemes: StateFlow<List<dev.heartline.service.faces.FaceTheme>> = db.meta.observe(dev.heartline.service.faces.WatchFaceSender.THEMES_KEY)
+        .map { dev.heartline.service.faces.FaceTheme.decodeAll(it) }.kept(scope, emptyList())
+    private val faceThemesLock = kotlinx.coroutines.sync.Mutex()
+    private fun changeFaceThemes(change: (List<dev.heartline.service.faces.FaceTheme>) -> List<dev.heartline.service.faces.FaceTheme>) {
+        scope.launch {
+            faceThemesLock.withLock {
+                val key = dev.heartline.service.faces.WatchFaceSender.THEMES_KEY
+                db.meta.set(key, dev.heartline.service.faces.FaceTheme.encodeAll(change(dev.heartline.service.faces.FaceTheme.decodeAll(db.meta.get(key)))))
+            }
+        }
+    }
+    override fun saveFaceTheme(theme: dev.heartline.service.faces.FaceTheme, was: String?) = changeFaceThemes { it.saving(theme, was) }
+    override fun deleteFaceTheme(name: String) = changeFaceThemes { all -> all.filter { it.name != name } }
+    override val weaveLook: StateFlow<dev.heartline.service.faces.FaceStyle> = db.meta.observe(dev.heartline.service.faces.WatchFaceSender.LOOK_KEY)
+        .map { dev.heartline.service.faces.FaceStyle.of(it)?.takeIf { s -> s.weave } ?: dev.heartline.service.faces.FaceStyle.WEAVE }.kept(scope, dev.heartline.service.faces.FaceStyle.WEAVE)
+    override fun setWeaveLook(style: dev.heartline.service.faces.FaceStyle) { scope.launch { db.meta.set(dev.heartline.service.faces.WatchFaceSender.LOOK_KEY, style.key) } }
+    override val sentFaceDesigns: StateFlow<Map<dev.heartline.service.faces.FaceStyle, dev.heartline.service.faces.FaceDesign>> =
+        designs(dev.heartline.service.faces.WatchFaceSender.SENT_KEY).kept(scope, emptyMap())
+    override fun sendFaceDesign(style: dev.heartline.service.faces.FaceStyle) = launchAction {
         val design = faceDesigns.value.getValue(style)
         ensureService().let { s -> s.command { s.faces.sendDesign(design) } }
     }
+    override fun sendPicture(picture: android.graphics.Bitmap, time: dev.heartline.service.faces.PictureTime) = launchAction {
+        val face = withContext(Dispatchers.Default) { dev.heartline.service.faces.PictureFaces.build(context, picture, time) }
+        ensureService().let { s -> s.command { s.faces.sendPicture(dev.heartline.service.faces.PictureFaces.TITLE, face) } }
+    }
+    override fun sendText(text: String) = action { w ->
+        // A message holds 1,024 bytes with its title and app name.
+        val parts = dev.heartline.protocol.textPieces(text, 900)
+        parts.forEachIndexed { i, p -> w.notify(if (parts.size > 1) "Note ${i + 1}/${parts.size}" else "Note", p) }
+    }
+    override val screenShare: StateFlow<dev.heartline.service.ScreenShareState> = dev.heartline.service.ScreenToWatch.share
+    override fun startScreenShare(permission: Intent, part: dev.heartline.service.ScreenPart, minutes: Int) = dev.heartline.service.ScreenToWatch.start(context, permission, part, minutes)
+    override fun stopScreenShare() = dev.heartline.service.ScreenToWatch.stop(context)
+    internal suspend fun faces(): dev.heartline.service.faces.WatchFaceSender = ensureService().faces
+    /** Why the watch can't take a picture right now, in words for the wearer; null when it can. */
+    internal fun watchBusy(): String? = when {
+        connection.value.state != LinkState.CONNECTED -> "Waiting for the watch to connect"
+        captureTask.running -> "Waiting for the workout recording to end"
+        dev.heartline.service.hrv.OvernightHrv.running.value != null || checkJob?.isActive == true -> "Waiting for the heart check to finish"
+        service.value?.watch?.raw?.value?.streaming == true -> "Waiting for the sensor recording to end"
+        else -> null
+    }
+    override val otherWatchFaces: StateFlow<List<dev.heartline.service.faces.OtherFace>> = db.meta.observe(dev.heartline.service.faces.WatchFaceSender.OTHERS_KEY)
+        .map { dev.heartline.service.faces.OtherFace.decodeAll(it) }.kept(scope, emptyList())
+    override val watchFaceOrder: StateFlow<List<Long>> = db.meta.observe(dev.heartline.service.faces.WatchFaceSender.ORDER_KEY)
+        .map { it.orEmpty().split(",").mapNotNull(String::toLongOrNull) }.kept(scope, emptyList())
+    override fun refreshWatchFaces() {
+        scope.launch {
+            try { service.value?.let { s -> s.command { s.faces.refreshList() } } }
+            catch (e: Exception) { rethrowIfCancelled(e) }  // a busy or dropped link; the page asks again
+        }
+    }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val faceStore: StateFlow<dev.heartline.service.faces.FaceStoreState> = service.flatMapLatest { it?.faceStore?.status ?: flowOf(dev.heartline.service.faces.FaceStoreState()) }
+        .kept(scope, dev.heartline.service.faces.FaceStoreState())
+    override fun openFaceShelf(key: String, again: Boolean) = launchAction { ensureService().faceStore.open(key, again) }
+    override fun moreFaces(key: String, pages: Int) = launchAction { ensureService().faceStore.more(key, pages) }
+    override fun searchFaces(words: String) = launchAction { ensureService().faceStore.search(words) }
+    override fun likeFace(face: dev.heartline.service.faces.StoreFace, on: Boolean) = launchAction { ensureService().faceStore.like(face, on) }
+    override fun scoreFace(face: dev.heartline.service.faces.StoreFace, stars: Int?) = launchAction { ensureService().faceStore.score(face, stars) }
+    override fun sendStoreFace(face: dev.heartline.service.faces.StoreFace) = launchAction { ensureService().let { s -> s.command { s.faces.sendStore(face) } } }
+    override fun removeWatchFace(id: Long, name: String) = launchAction { ensureService().let { s -> s.command { s.faces.remove(id, name) } } }
+    override fun replaceWatchFace(id: Long, name: String, face: dev.heartline.service.faces.StoreFace) = launchAction {
+        ensureService().let { s -> s.command { s.faces.sendStore(face, id to name) } }
+    }
+    override fun nameWatchFace(id: Long, name: String) { scope.launch { ensureService().faces.name(id, name) } }
+    override fun switchWatchFace(id: Long, name: String) = launchAction { ensureService().let { s -> s.command { s.faces.switchTo(id, name) } } }
 
     override suspend fun checkDetail(id: String): SessionUi? = withContext(Dispatchers.IO) {
-        val c = db.checks.list().firstOrNull { it.start.toString() == id } ?: return@withContext null
+        val c = id.toDoubleOrNull()?.let { db.checks.at(it) } ?: return@withContext null
         c.json?.let { sessionFromJson(it, id) } ?: c.file?.let { file ->
             val path = recordingFile(file); if (path.isFile) analyzeSession(readRecording(path), file).sessionUi(id) else null
         }
@@ -456,7 +387,7 @@ class RealController(
     }
     /** Deletes a heart check: its result, its analysis and its recording. */
     override fun deleteCheck(id: String) = launchAction {
-        val c = db.checks.list().firstOrNull { it.start.toString() == id } ?: return@launchAction
+        val c = id.toDoubleOrNull()?.let { db.checks.at(it) } ?: return@launchAction
         db.checks.delete(c.start)
         c.file?.let { name -> db.insights.delete(name); deleteRecordingFiles(name) }
         FriendStore.update(db) { it.without(FriendMark.Kind.CHECK, id) }
@@ -470,7 +401,7 @@ class RealController(
     /** Deletes a raw recording that isn't part of a workout capture (delete the capture for those). */
     override fun deleteRecording(file: String) = launchAction {
         val name = File(file).name
-        val inCapture = db.meta.all().filterKeys { it.startsWith(dev.heartline.service.CAPTURE_SESSION) }.values.any { it?.contains("\"$name\"") == true }
+        val inCapture = db.meta.matching(listOf(dev.heartline.service.capture.CAPTURE_SESSION), null).values.any { it?.contains("\"$name\"") == true }
         check(!inCapture) { "That recording is part of a workout capture: delete the capture instead" }
         db.checks.list().firstOrNull { it.file == name }?.let { c -> db.checks.delete(c.start); db.insights.delete(name); FriendStore.update(db) { it.without(FriendMark.Kind.CHECK, c.start.toString()) } }
         deleteRecordingFiles(name)
@@ -533,7 +464,7 @@ class RealController(
         } catch (e: Exception) { e.message ?: "Unable to store the watch key" }
     }
     override fun finishOnboarding() { settings.setOnboardingDone(true); if (!suppressAutomaticConnection) connect() }
-    override val gymLog: StateFlow<List<LoggedSet>> = db.meta.observe(GYM_LOG_KEY).map { gymLogFromJson(it) }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    override val gymLog: StateFlow<List<LoggedSet>> = db.meta.observe(GYM_LOG_KEY).map { gymLogFromJson(it) }.kept(scope, emptyList())
     override val gymImport = MutableStateFlow<String?>(null)
     override fun importGymLog(uris: List<Uri>) = launchAction {
         withContext(Dispatchers.IO) {
@@ -594,7 +525,7 @@ class RealController(
     private suspend fun reanalyseChecks() {
         var done = 0
         for (c in db.checks.list()) {
-            val version = c.json?.let { runCatching { org.json.JSONObject(it).optInt("analysis_version", 1) }.getOrDefault(1) } ?: 1
+            val version = c.json?.let { extraNumber(it, "analysis_version") }?.toInt() ?: 1
             if (version >= ANALYSIS_VERSION) continue
             val file = c.file ?: continue
             val path = runCatching { recordingFile(file) }.getOrNull()?.takeIf { it.isFile } ?: continue
@@ -630,7 +561,7 @@ class RealController(
     override fun setMusicControl(enabled: Boolean) = phone.setMusicControl(enabled)
     private val customize = WatchCustomizeController(scope, db) { block -> action(block) }
     override val watchMenu = customize.watchMenu
-    override val autoCapture = db.meta.observe(dev.heartline.service.WatchService.AUTO_CAPTURE).map { it == "true" }.stateIn(scope, SharingStarted.Eagerly, false)
+    override val autoCapture = db.meta.observe(dev.heartline.service.WatchService.AUTO_CAPTURE).map { it == "true" }.kept(scope, false)
     override fun setAutoCapture(enabled: Boolean) { scope.launch { db.meta.set(dev.heartline.service.WatchService.AUTO_CAPTURE, enabled.toString()) } }
     override fun setWatchMenu(apps: List<MenuAppUi>) { customize.setWatchMenu(apps) }
     override fun sendWatchMenu() = customize.sendWatchMenu()
@@ -642,12 +573,12 @@ class RealController(
     // ---- AI, insights and the Alexa assistant ----
     private val aiController = AiController(context, scope, db, settings, this, checks) { block -> action(block) }
     override val alexaSettings = aiController.alexaSettings
-    override fun updateAlexaSettings(change: (dev.heartline.service.AlexaSettings) -> dev.heartline.service.AlexaSettings) = aiController.updateAlexaSettings(change)
+    override fun updateAlexaSettings(change: (dev.heartline.service.assistant.AlexaSettings) -> dev.heartline.service.assistant.AlexaSettings) = aiController.updateAlexaSettings(change)
     override val alexaTurns = aiController.alexaTurns
     override fun clearAlexaTurns() = aiController.clearAlexaTurns()
     override val insights = aiController.insights
     override val insightsSettings = aiController.insightsSettings
-    override fun setInsightsSettings(s: dev.heartline.service.InsightsSettings) = aiController.setInsightsSettings(s)
+    override fun setInsightsSettings(s: dev.heartline.service.assistant.InsightsSettings) = aiController.setInsightsSettings(s)
     override fun refreshInsights(model: dev.heartline.service.ai.ModelRef?) = aiController.refreshInsights(model)
     override suspend fun insightsPreview() = aiController.insightsPreview()
     override val aiSetup = aiController.aiSetup
@@ -699,7 +630,7 @@ class RealController(
     override val captureRun = captureTask.run
     override val captures = captureTask.items
     override fun startCapture(label: String, minutes: Int, forFriend: Boolean, phoneGps: Boolean) { if (checkJob?.isActive != true) captureTask.start(label, minutes, forFriend, phoneGps) }
-    override val phoneGps = db.meta.observe(dev.heartline.service.WatchService.PHONE_GPS).map { it == "true" }.stateIn(scope, SharingStarted.Eagerly, false)
+    override val phoneGps = db.meta.observe(dev.heartline.service.WatchService.PHONE_GPS).map { it == "true" }.kept(scope, false)
     override fun setPhoneGps(enabled: Boolean) { scope.launch { db.meta.set(dev.heartline.service.WatchService.PHONE_GPS, enabled.toString()) } }
     override fun stopCapture() = captureTask.stop()
     override suspend fun captureDetail(id: String): CaptureAnalysisUi? = captureTask.detail(id)?.let { a ->
@@ -717,21 +648,21 @@ class RealController(
         if (minutes.isEmpty()) return@withContext null
         val rawDir = File(context.filesDir, "raw")
         // Each overnight HRV sample's facing; samples saved before it was kept get it from their raw file while that exists.
-        val poses = db.health.series(dev.heartline.service.OvernightHrv.SAMPLE, start - 60.0, end.toDouble()).mapNotNull { p ->
+        val poses = db.health.series(dev.heartline.service.hrv.OvernightHrv.SAMPLE, start - 60.0, end.toDouble()).mapNotNull { p ->
             val j = runCatching { JSONObject(p.extra ?: "{}") }.getOrNull() ?: return@mapNotNull null
             j.optJSONArray("grav")?.let { a -> return@mapNotNull WristPose(p.ts, a.getDouble(0), a.getDouble(1), a.getDouble(2)) }
             val f = j.optString("file").takeIf { it.isNotEmpty() }?.let { File(rawDir, File(it).name) }?.takeIf { it.isFile } ?: return@mapNotNull null
             val pose = runCatching { gravityOf(readRecording(f).acc, p.ts) }.getOrNull() ?: return@mapNotNull null
-            db.health.upsert(listOf(p.copy(extra = j.put("grav", dev.heartline.service.OvernightHrv.poseJson(pose)).toString())))
+            db.health.upsert(listOf(p.copy(extra = j.put("grav", dev.heartline.service.hrv.OvernightHrv.poseJson(pose)).toString())))
             pose
-        } + db.health.series(dev.heartline.service.OvernightHrv.POSE, start - 60.0, end.toDouble()).mapNotNull { p ->
+        } + db.health.series(dev.heartline.service.hrv.OvernightHrv.POSE, start - 60.0, end.toDouble()).mapNotNull { p ->
             runCatching { JSONObject(p.extra ?: "{}").getJSONArray("grav") }.getOrNull()?.let { a -> WristPose(p.ts, a.getDouble(0), a.getDouble(1), a.getDouble(2)) }
         }
         sleepMovement(minutes, start, end, poses.sortedBy { it.ts })
     }
 
     override val probe = MutableStateFlow<List<String>>(emptyList())
-    override val watchReadback = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    override val watchReadback = MutableStateFlow<Set<String>?>(null)
     private fun sampleUi(p: dev.heartline.data.model.HealthPoint): OvernightSampleUi {
         val j = runCatching { org.json.JSONObject(p.extra ?: "{}") }.getOrDefault(org.json.JSONObject())
         fun num(k: String) = if (j.isNull(k)) null else j.optDouble(k).takeIf { it.isFinite() }
@@ -739,51 +670,61 @@ class RealController(
             p.value, num("hr"), num("resp"), j.optDouble("quality", 0.0), j.optDouble("usable_s", 0.0), j.optString("reason").takeIf { it.isNotEmpty() && it != "null" },
             j.optInt("attempt", 0))
     }
-    override val hrvCheck: StateFlow<HrvCheckUi?> = dev.heartline.service.OvernightHrv.running
-    override fun stopHrvCheck() { dev.heartline.service.OvernightHrv.stopRunning() }
-    override val overnight: StateFlow<OvernightUi> = combine(db.meta.observe(dev.heartline.service.OvernightHrv.KEY), dev.heartline.service.OvernightHrv.status,
-        dev.heartline.service.OvernightHrv.dayStatus,
-        db.health.observeSeries(dev.heartline.service.OvernightHrv.SAMPLE, System.currentTimeMillis() / 1000.0 - 40 * 86_400),
-        db.health.observeSeries(dev.heartline.service.OvernightHrv.DAY_SAMPLE, System.currentTimeMillis() / 1000.0 - 40 * 86_400)) { cfg, status, dayStatus, rows, dayRows ->
-        val s = dev.heartline.service.OvernightSettings.parse(cfg)
-        OvernightUi(s.enabled, status, rows.map(::sampleUi), s.allDay, dayStatus, dayRows.map(::sampleUi), s.nightEvery, s.nightLen, s.dayEvery, s.dayLen, s.positions)
+    override val hrvCheck: StateFlow<HrvCheckUi?> = dev.heartline.service.hrv.OvernightHrv.running
+    override fun stopHrvCheck() { dev.heartline.service.hrv.OvernightHrv.stopRunning() }
+    override val overnight: StateFlow<OvernightUi> = combine(db.meta.observe(dev.heartline.service.hrv.OvernightHrv.KEY), dev.heartline.service.hrv.OvernightHrv.status,
+        dev.heartline.service.hrv.OvernightHrv.dayStatus,
+        db.health.observeWithoutBeats(dev.heartline.service.hrv.OvernightHrv.SAMPLE, System.currentTimeMillis() / 1000.0 - 40 * 86_400).throttleLatest(2_000),
+        db.health.observeWithoutBeats(dev.heartline.service.hrv.OvernightHrv.DAY_SAMPLE, System.currentTimeMillis() / 1000.0 - 40 * 86_400).throttleLatest(2_000)) { cfg, status, dayStatus, rows, dayRows ->
+        val s = dev.heartline.service.hrv.OvernightSettings.parse(cfg)
+        OvernightUi(s.enabled, status, rows.map(::sampleUi), s.allDay, dayStatus, dayRows.map(::sampleUi), s.nightEvery, s.nightLen, s.dayEvery, s.dayLen, s.positions, s.dayAlert)
     }.combine(friends) { o, f -> if (f.marks.isEmpty()) o else o.copy(samples = o.samples.filter { !f.covers(it.ts) }, daySamples = o.daySamples.filter { !f.covers(it.ts) }) }
-        .stateIn(scope, SharingStarted.Eagerly, OvernightUi())
-    override val notes: StateFlow<String> = db.meta.observe("notes").map { it.orEmpty() }.stateIn(scope, SharingStarted.Eagerly, "")
+        // Forty days of samples are some thousands of JSON rows, read again whenever one is added. On the main thread that froze a
+        // Redmi Note 10 Pro for 13 s at every start (25 Dec 2026).
+        .kept(scope, OvernightUi())
+    override val notes: StateFlow<String> = db.meta.observe("notes").map { it.orEmpty() }.kept(scope, "")
     override fun saveNotes(text: String) { scope.launch { db.meta.set("notes", text) } }
     override fun setHrvSchedule(night: Boolean, everyMin: Int, lengthMin: Int) {
         scope.launch {
-            val s = dev.heartline.service.OvernightSettings.parse(db.meta.get(dev.heartline.service.OvernightHrv.KEY))
-            db.meta.set(dev.heartline.service.OvernightHrv.KEY, (if (night) s.copy(nightEvery = everyMin, nightLen = lengthMin) else s.copy(dayEvery = everyMin, dayLen = lengthMin)).json())
+            val s = dev.heartline.service.hrv.OvernightSettings.parse(db.meta.get(dev.heartline.service.hrv.OvernightHrv.KEY))
+            db.meta.set(dev.heartline.service.hrv.OvernightHrv.KEY, (if (night) s.copy(nightEvery = everyMin, nightLen = lengthMin) else s.copy(dayEvery = everyMin, dayLen = lengthMin)).json())
             db.events.add("info", "${if (night) "Overnight" else "Daytime"} HRV: $lengthMin-minute samples every $everyMin minutes")
         }
     }
     override fun setAccuratePositions(enabled: Boolean) {
         scope.launch {
-            db.meta.set(dev.heartline.service.OvernightHrv.KEY, dev.heartline.service.OvernightSettings.parse(db.meta.get(dev.heartline.service.OvernightHrv.KEY)).copy(positions = enabled).json())
+            db.meta.set(dev.heartline.service.hrv.OvernightHrv.KEY, dev.heartline.service.hrv.OvernightSettings.parse(db.meta.get(dev.heartline.service.hrv.OvernightHrv.KEY)).copy(positions = enabled).json())
             db.events.add("info", "Accurate positions turned ${if (enabled) "on" else "off"}")
+        }
+    }
+    override fun setDayCheckAlert(enabled: Boolean) {
+        scope.launch {
+            db.meta.set(dev.heartline.service.hrv.OvernightHrv.KEY, dev.heartline.service.hrv.OvernightSettings.parse(db.meta.get(dev.heartline.service.hrv.OvernightHrv.KEY)).copy(dayAlert = enabled).json())
+            db.events.add("info", "Heart on the watch during daytime checks turned ${if (enabled) "on" else "off"}")
         }
     }
     override fun setAllDayHrv(enabled: Boolean) {
         scope.launch {
-            db.meta.set(dev.heartline.service.OvernightHrv.KEY, dev.heartline.service.OvernightSettings.parse(db.meta.get(dev.heartline.service.OvernightHrv.KEY)).copy(allDay = enabled).json())
+            db.meta.set(dev.heartline.service.hrv.OvernightHrv.KEY, dev.heartline.service.hrv.OvernightSettings.parse(db.meta.get(dev.heartline.service.hrv.OvernightHrv.KEY)).copy(allDay = enabled).json())
             db.events.add("info", "Daytime HRV turned ${if (enabled) "on" else "off"}")
         }
     }
     override fun setOvernight(enabled: Boolean) {
         scope.launch {
-            db.meta.set(dev.heartline.service.OvernightHrv.KEY, dev.heartline.service.OvernightSettings.parse(db.meta.get(dev.heartline.service.OvernightHrv.KEY)).copy(enabled = enabled).json())
+            db.meta.set(dev.heartline.service.hrv.OvernightHrv.KEY, dev.heartline.service.hrv.OvernightSettings.parse(db.meta.get(dev.heartline.service.hrv.OvernightHrv.KEY)).copy(enabled = enabled).json())
             db.events.add("info", "Overnight HRV turned ${if (enabled) "on" else "off"}")
         }
     }
-    override fun readWatchHealth() = action { w ->
+    override fun readWatchSettings() = action { w ->
+        val read = runCatching { w.readSettings() }.onFailure { rethrowIfCancelled(it) }.getOrDefault(emptySet()).toMutableSet()
         // Zepp 6.3 two-way reads (`FE id 01`, answer `10 FE id 01 01 value`). The GTR 2e answers only Pressure (stress, id 6);
         // HrInterval 1, HighHrReminder 3, Osa 5, Rem 8, AtrialFib 10 and RelaxationPromptSwitch 35 come back `10 FE 05`, unsupported.
-        watchReadback.value = listOf(6 to "All-day stress").mapNotNull { (id, name) ->
-            val a = runCatching { w.queryConfig(byteArrayOf(0xFE.toByte(), id.toByte(), 1)) }.getOrNull() ?: return@mapNotNull null
-            if (a.size >= 6 && a[0] == 0x10.toByte() && a[1] == 0xFE.toByte() && a[2] == id.toByte() && a[4] == 1.toByte())
-                name to (if (a[5].toInt() != 0) "on" else "off") else null
+        val a = runCatching { w.queryConfig(byteArrayOf(0xFE.toByte(), 6, 1)) }.onFailure { rethrowIfCancelled(it) }.getOrNull()
+        if (a != null && a.size >= 6 && a[0] == 0x10.toByte() && a[1] == 0xFE.toByte() && a[2] == 6.toByte() && a[4] == 1.toByte()) {
+            settings.setLastWrittenWatchSetting("stress_monitoring", (a[5].toInt() != 0).toString())
+            read += "stress_monitoring"
         }
+        watchReadback.value = read
     }
     override fun probeUnknownSensors() = action { w ->
         probe.value = listOf("Probing…")
@@ -800,7 +741,7 @@ class RealController(
 
     fun forwardNotification(title: String, body: String, kind: NotificationKind, app: String, icon: Int = dev.heartline.protocol.WatchIcon.APP) {
         scope.launch {
-            notifications.enqueue(listOf(dev.heartline.service.WatchNotification(title, body, kind, app, icon)))
+            notifications.enqueue(listOf(dev.heartline.service.phone.WatchNotification(title, body, kind, app, icon)))
             if (service.value == null && !suppressAutomaticConnection && !dev.heartline.service.LinkPause.active(context) && settings.watch.value.mac != null && hasWatchKey()) {
                 try { ensureService(connect = true) }
                 catch (e: Exception) { rethrowIfCancelled(e); db.events.add("warn", "Phone notification queued; couldn't start watch service: ${e.message}") }
@@ -813,15 +754,15 @@ class RealController(
         val sent = parts.take(max)
         if (parts.size > sent.size) db.events.add("warn", "Dropped ${parts.size - sent.size} answer notification part(s): configured notification limit ($max)")
         return notifications.enqueue(sent.mapIndexed { i, p ->
-            dev.heartline.service.WatchNotification(if (sent.size > 1) "$title ${i + 1}/${sent.size}" else title,
+            dev.heartline.service.phone.WatchNotification(if (sent.size > 1) "$title ${i + 1}/${sent.size}" else title,
                 p + if (i == sent.lastIndex && parts.size > sent.size) " (cut short)" else "")
         }, 30 * 60_000L)
     }
 }
 
 /** Saved settings that hold API keys, left out of data exports. */
-internal val SECRET_META = setOf(dev.heartline.service.ai.AiSetup.KEY, dev.heartline.service.AssistantAiConfig.KEY,
-    dev.heartline.service.SpeechConfig.KEY, dev.heartline.service.WebSearchConfig.KEY)
+internal val SECRET_META = setOf(dev.heartline.service.ai.AiSetup.KEY, dev.heartline.service.assistant.AssistantAiConfig.KEY,
+    dev.heartline.service.assistant.SpeechConfig.KEY, dev.heartline.service.assistant.WebSearchConfig.KEY)
 
 private fun sensorFromName(name: String): Sensor? = when (name.lowercase()) {
     "gyro", "gyroscope" -> Sensor.GYRO; "mag", "magnetometer" -> Sensor.MAG; "mic", "microphone" -> Sensor.MIC

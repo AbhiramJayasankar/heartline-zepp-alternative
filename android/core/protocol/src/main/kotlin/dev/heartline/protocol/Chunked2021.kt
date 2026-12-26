@@ -7,10 +7,27 @@ package dev.heartline.protocol
  * 0x04 needs an ack, 0x08 encrypted. Acks are `04 handle 01 count`, written to 0017 (see [chunked2021Ack]).
  */
 object Endpoint2021 {
+    /**
+     * The watch's own settings, read and written by group (found on the GTR 2e 2026-12-22): `03 constraints 01 group 01`
+     * reads, `05 01 group 01 00 count (code type value)...` writes and is answered `06 01`. Groups 1 (display) and 3 to 7
+     * answer. Group 4 is the lock screen and holds the passcode: see [asksForPasscode].
+     */
+    const val CONFIG = 0x000A
+    /** Zepp's OtaModule, the firmware update. Nothing is ever sent to it: see [neverSendTo]. */
+    const val FIRMWARE = 0x000C
     const val ALEXA = 0x0011
     /** Zepp's UserInfoModule (module 23): user info, step goal and wear location on watches without characteristic 0008. */
     const val USER_INFO = 0x0017
+    /** Pairing and its key. The classic handshake pairs this watch, so nothing is ever sent here either. */
+    const val PAIRING = 0x0082
 }
+
+/** Services where a wrong message could damage the watch or unpair it, so Heartline refuses to write to them at all. */
+fun neverSendTo(endpoint: Int): Boolean = endpoint == Endpoint2021.FIRMWARE || endpoint == Endpoint2021.PAIRING
+
+/** Whether a settings read would bring back the watch's passcode in plain text, which would then sit in the logs. */
+fun asksForPasscode(endpoint: Int, payload: ByteArray): Boolean = endpoint == Endpoint2021.CONFIG && payload.size >= 4 &&
+    payload.u8(0) == 3 && (3 until payload.size step 2).any { payload.u8(it) == 4 }
 
 /**
  * A UserInfoModule write (Zepp 6.3.1 UserInfoParserKt.toBleBytes): 01, a little-endian u32 of flags, then each flagged

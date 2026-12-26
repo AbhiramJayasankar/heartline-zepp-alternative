@@ -8,7 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.heartline.app.DemoController
+import dev.heartline.app.demo.DemoController
 import dev.heartline.ui.AppRoot
 import dev.heartline.ui.Navigator
 import dev.heartline.ui.Route
@@ -56,6 +56,11 @@ class SubPageScreenshots(private val theme: ThemeMode) {
             "data" to Route.Data,
             "ai-models" to Route.AiModels,
             "alexa" to Route.Alexa,
+            "battery" to Route.Battery,
+            "screen-use" to Route.ScreenUse,
+            "diary" to Route.Diary,
+            "who-wrote" to Route.WhoWrote,
+            "numbers" to Route.Numbers,
         )
     }
 

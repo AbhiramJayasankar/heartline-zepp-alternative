@@ -40,12 +40,13 @@ fun findLapLine(track: List<GeoFix>, radiusM: Double, minLapM: Double): LapLine?
         while (back + 1 < i && s[back + 1] <= s[i] - 20) back++
         heading[i] = if (back < i && s[i] - s[back] >= 10) bearing(p[back], p[i]) else bearing(p[max(0, i - 5)], p[min(p.lastIndex, i + 5)])
     }
+    val bounds = TrackBounds(p, radiusM)
     var best: Pair<Int, List<Pass>>? = null
     var next = 0.0
     for (c in p.indices) {
         if (s[c] < next) continue
         next = s[c] + 10
-        val passes = passesOf(p, s, heading, c, radiusM, minLapM)
+        val passes = passesOf(p, s, heading, c, radiusM, minLapM, bounds)
         if (passes.size < 3 || passes.size <= (best?.second?.size ?: 0)) continue
         val laps = passes.zipWithNext { a, b -> b.at - a.at }
         val median = laps.sorted()[laps.size / 2]
@@ -104,12 +105,30 @@ private fun fillMissed(p: List<GeoFix>, s: DoubleArray, heading: DoubleArray, c:
 /** A pass of a lap point: its time (seconds) and how far along the track (metres). */
 private data class Pass(val t: Double, val at: Double)
 
-private fun passesOf(p: List<GeoFix>, s: DoubleArray, heading: DoubleArray, c: Int, radiusM: Double, minLapM: Double): List<Pass> {
+// Reject whole stretches outside the search radius before computing individual distances.
+// Below 60 degrees latitude the east-west scale exceeds 50 km/degree. Near the poles
+// use latitude alone. Both bounds leave margin for rounding in metresBetween.
+private class TrackBounds(p: List<GeoFix>, radius: Double) {
+    private val lat = radius / 110000
+    private val lon = if (p.all { abs(it.lat) <= 60 }) radius / 50000 else Double.POSITIVE_INFINITY
+    private val chunks = p.chunked(24).map { group ->
+        doubleArrayOf(group.minOf { it.lat }, group.maxOf { it.lat }, group.minOf { it.lon }, group.maxOf { it.lon })
+    }
+
+    fun skip(i: Int, anchor: GeoFix): Boolean {
+        val box = chunks[i / 24]
+        return box[0] - anchor.lat > lat || anchor.lat - box[1] > lat ||
+            box[2] - anchor.lon > lon || anchor.lon - box[3] > lon
+    }
+}
+
+private fun passesOf(p: List<GeoFix>, s: DoubleArray, heading: DoubleArray, c: Int, radiusM: Double, minLapM: Double, bounds: TrackBounds): List<Pass> {
     val anchor = p[c]
     val out = ArrayList<Pass>()
     var i = 0
     while (i < p.size) {
-        if (metresBetween(p[i], anchor) >= radiusM) { i++; continue }
+        if (i % 24 == 0 && bounds.skip(i, anchor)) { i += 24; continue }
+        if (abs(p[i].lat - anchor.lat) > radiusM / 110000 || metresBetween(p[i], anchor) >= radiusM) { i++; continue }
         // One visit: every fix in a row within the radius. Its pass is the closest approach to the point along the line.
         var j = i
         while (j + 1 < p.size && metresBetween(p[j + 1], anchor) < radiusM) j++

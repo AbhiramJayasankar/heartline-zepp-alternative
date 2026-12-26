@@ -21,8 +21,8 @@ class InsightRepository(private val db: HeartlineDatabase) {
         it.select("SELECT result FROM insight_sessions WHERE file = ? AND mtime = ?", listOf(file, mtime)) { c -> c.getString(0) }
             .firstOrNull()
     }
-    suspend fun list(): List<InsightSession> = db.read {
-        it.select("SELECT file,mtime,start,duration_s,quality,usable_s,hr,rmssd,sdnn,rhythm,resp,result FROM insight_sessions ORDER BY start") { c ->
+    suspend fun list(withResult: Boolean = true): List<InsightSession> = db.read {
+        it.select("SELECT file,mtime,start,duration_s,quality,usable_s,hr,rmssd,sdnn,rhythm,resp,${if (withResult) "result" else "NULL"} FROM insight_sessions ORDER BY start") { c ->
             InsightSession(c.getString(0), c.doubleOrNull(1), c.doubleOrNull(2), c.doubleOrNull(3),
                 c.doubleOrNull(4), c.doubleOrNull(5), c.doubleOrNull(6), c.doubleOrNull(7), c.doubleOrNull(8),
                 c.getString(9), c.doubleOrNull(10), c.getString(11))
@@ -43,5 +43,6 @@ class InsightRepository(private val db: HeartlineDatabase) {
             RhythmReading(c.getString(0), c.doubleOrNull(1))
         }.firstOrNull()
     }
-    fun observeAll(): Flow<List<InsightSession>> = db.observe("insight_sessions") { list() }
+    /** Without their results, which hold every beat of each. */
+    fun observeAll(): Flow<List<InsightSession>> = db.observe("insight_sessions") { list(withResult = false) }
 }

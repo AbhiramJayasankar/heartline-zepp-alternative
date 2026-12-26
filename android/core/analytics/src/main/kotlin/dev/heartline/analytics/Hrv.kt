@@ -21,7 +21,14 @@ internal fun flagEctopic(rr: DoubleArray, window: Int = 5): Pair<BooleanArray, B
     val ectopic = BooleanArray(rr.size)
     val artifact = BooleanArray(rr.size)
     if (rr.size < 5) return ectopic to artifact
-    val med = DoubleArray(rr.size) { median(rr.copyOfRange(max(0, it - window), min(rr.size, it + window + 1))) }
+    val scratch = DoubleArray(min(rr.size, 2 * window + 1))
+    val med = DoubleArray(rr.size) {
+        val start = max(0, it - window)
+        val end = min(rr.size, it + window + 1)
+        rr.copyInto(scratch, 0, start, end)
+        scratch.sort(0, end - start)
+        sortedPercentile(scratch, end - start, 50.0)
+    }
     for (i in 0 until rr.lastIndex) if (rr[i] < 0.8 * med[i] && rr[i + 1] > 1.1 * med[i]) {
         ectopic[i] = true; ectopic[i + 1] = true
     }

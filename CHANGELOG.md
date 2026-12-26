@@ -2,6 +2,37 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.26.0 (2026-12-26)
+
+### Added
+
+- **Zepp's face store, inside Heartline.** Browse and search all of its 3,500 or so faces with their official pictures, sorted by category or into free and paid, and put a free one, or one you've bought, on the watch without opening Zepp. Paid faces you haven't bought show their price and are bought in Zepp. It uses the same Zepp sign-in as GPS assist. Give faces a heart or 0 to 5 stars, and **Mine** keeps them with the ones you've bought.
+- **See every face on the watch, switch between them and remove them.** The watch holds 50 faces besides the two it came with, or about 38 MB of them, whichever comes first.
+- **Send to watch**: a picture, a text, or your phone's screen, shown on the watch. The screen is a new screenshot about every 8 seconds, because the watch can't play video.
+- **Battery, Screen, Diary, Who buzzes your wrist and Numbers**: five pages from the watch's own log. How long a charge lasts, how often the screen lit and what lit it, where you touched it, who sends you the most notifications, and running totals such as your heartbeats.
+- **Edit a Weave face on the watch itself**, or make its complications open their apps when you tap them. The watch allows one or the other, so you choose before sending.
+- **Save your own colours** for the Weave faces, and pick from more ready-made ones.
+- **A heart on the watch when a daytime HRV check gets going**, so you know to keep still. It buzzes once, and you can turn it off on the Heart page.
+- **New scenes** for Health age, Stress, blood oxygen and temperature, AI insights, Trends and workouts, in the same 3D style as the tabs. The tree and the stones change with your numbers.
+- **HRV through the whole day.** The watch's own stress readings are turned back into HRV wherever Heartline has no check of its own.
+
+### Changed
+
+- **Much faster.** Measured on a Redmi Note 10 Pro Max against the previous test build: the app opens in 0.7 s, down from 3.4, and Today shows its numbers in 0.3 s, down from more than 9. Daily figures are worked out once and kept, tabs stay ready once you've opened them, and scrolling and long workouts stutter far less.
+- **A new icon**: a watch showing ten past ten.
+- **The tab bar and the pills are glass**, and bend what passes behind them.
+- **Stress, display, vibration and offline voice settings are read from the watch**, so changes made on the watch show here too.
+- **Weave and Weave analogue share one place on the watch**, which leaves room for another face.
+
+### Fixed
+
+- **The page pictures are back.** The scenes at the top of the pages were missing from the 0.25.1 download.
+- **Play on the watch works after you close a YouTube video.** It used to do nothing without YouTube Premium; now the video opens again on the phone.
+
+### Removed
+
+- **Do not disturb is gone from the watch settings.** Setting it from the phone never took effect on this watch; set it on the watch instead.
+
 ## 0.25.1 (2026-12-22)
 
 ### Changed

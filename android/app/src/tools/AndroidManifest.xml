@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The owner's builds only (debug and fast): lets adb send a face file to the watch without driving the phone's screen. Only the shell can
+     send it (it holds DUMP). How to call it: FaceProbeReceiver.kt -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only for the focus page of the phone that films the watch (FocusStream.kt); given with adb, never asked for. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <application>
+        <!-- A copy of the database for the owner's computer: adb exec-out content read (ShellData.kt). -->
+        <provider android:name="dev.heartline.debug.ShellData" android:authorities="dev.heartline.shell" android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <receiver android:name="dev.heartline.debug.WatchProbeReceiver" android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <receiver android:name="dev.heartline.debug.MoveReceiver" android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <receiver android:name="dev.heartline.debug.StoreProbeReceiver" android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <receiver android:name="dev.heartline.debug.FaceLimitReceiver" android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <receiver android:name="dev.heartline.debug.FaceProbeReceiver" android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <!-- A black screen for the phone by the watch, with its own icon so it can be opened by hand. -->
+        <activity android:name="dev.heartline.debug.BlackActivity" android:exported="true" android:label="Black screen"
+            android:taskAffinity="dev.heartline.black" android:launchMode="singleTask" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

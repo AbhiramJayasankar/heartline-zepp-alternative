@@ -5,7 +5,7 @@ import dev.heartline.data.model.HrStats
 import kotlinx.coroutines.flow.Flow
 
 class HeartRateRepository(private val db: HeartlineDatabase) {
-    suspend fun add(ts: Double, bpm: Int) = db.write(setOf("hr_samples")) {
+    suspend fun add(ts: Double, bpm: Int) = db.write(setOf("hr_samples"), ts..ts) {
         it.insertOrThrow("hr_samples", null, values("ts" to ts, "bpm" to bpm)); Unit
     }
     suspend fun since(ts: Double): List<HrSample> = range(ts, Double.MAX_VALUE)
@@ -14,6 +14,6 @@ class HeartRateRepository(private val db: HeartlineDatabase) {
             listOf(from, to)) { c -> HrSample(c.getDouble(0), c.getInt(1)) }
     }
     suspend fun stats(since: Double): HrStats = hrStats(since(since))
-    fun observeSince(ts: Double): Flow<List<HrSample>> = db.observe("hr_samples") { since(ts) }
-    fun observeRange(from: Double, to: Double): Flow<List<HrSample>> = db.observe("hr_samples") { range(from, to) }
+    fun observeSince(ts: Double): Flow<List<HrSample>> = db.observeRecent("hr_samples", ts, { it.ts }) { since(it) }
+    fun observeRange(from: Double, to: Double): Flow<List<HrSample>> = db.observeSpan("hr_samples", from, to) { range(from, to) }
 }

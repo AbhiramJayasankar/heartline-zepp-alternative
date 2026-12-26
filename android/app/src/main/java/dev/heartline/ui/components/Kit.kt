@@ -1,25 +1,15 @@
 package dev.heartline.ui.components
 
-import dev.heartline.ui.theme.raised
-
+import dev.heartline.ui.components.charts.label
+import dev.heartline.ui.components.charts.roundStep
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -41,8 +31,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -60,8 +48,8 @@ import androidx.compose.ui.unit.sp
 import dev.heartline.app.DayPoint
 import dev.heartline.ui.Icons
 import dev.heartline.ui.theme.HL
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import dev.heartline.ui.theme.Radius
+import dev.heartline.ui.theme.raised
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.max
@@ -72,7 +60,7 @@ import kotlin.math.min
 fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onClickLabel: String? = null, tint: Color? = null,
          padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     val c = HL.colors
-    val shape = RoundedCornerShape(dev.heartline.ui.theme.Radius.card)
+    val shape = RoundedCornerShape(Radius.card)
     Column(
         // Flat: one plain surface, no border or light on it.
         modifier.fillMaxWidth().clip(shape).background(tint ?: c.surface)
@@ -92,7 +80,7 @@ fun Heading(text: String, modifier: Modifier = Modifier, action: String? = null,
         if (action != null && onAction != null) {
             Box(Modifier.sizeIn(minHeight = 48.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center) {
-                Text(action, style = HL.type.label, color = c.pulse)
+                Text(action, style = HL.type.label, color = c.inkSoft)
             }
         }
     }
@@ -188,10 +176,10 @@ data class FactItem(val label: String, val value: String, val unit: String? = nu
 @Composable
 fun Note(text: String, modifier: Modifier = Modifier, color: Color = HL.colors.inkSoft, title: String? = null) {
     val c = HL.colors
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(dev.heartline.ui.theme.Radius.inner)).background(if (color == c.inkSoft) c.raised else color.copy(alpha = 0.10f))
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.inner)).background(if (color == c.inkSoft) c.raised else color.copy(alpha = 0.10f))
         .semantics(mergeDescendants = true) {}.padding(horizontal = 14.dp, vertical = 12.dp)) {
         if (title != null) Text(title, style = HL.type.rowTitle, color = if (color == c.inkSoft) c.ink else color)
-        Text(text, style = HL.type.small, color = c.inkSoft)
+        ShortText(text, HL.type.small, c.inkSoft)
     }
 }
 
@@ -216,7 +204,6 @@ fun DateStepper(title: String, subtitle: String?, onPrev: () -> Unit, onNext: ()
     }
 }
 
-private val dayShort = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
 /**
  * Daily values as bars (or dots joined by a line), newest on the right, with an optional dashed [reference] (goal or
@@ -235,7 +222,7 @@ fun DayBars(points: List<DayPoint>, color: Color, modifier: Modifier = Modifier,
         val sel = picked?.let { points.getOrNull(it) }
         Row(Modifier.fillMaxWidth().heightIn(min = 22.dp), verticalAlignment = Alignment.CenterVertically) {
             if (sel != null) {
-                Text(sel.date.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)), style = HL.type.label, color = c.inkSoft)
+                Text(sel.date.format(weekdayDateEn), style = HL.type.label, color = c.inkSoft)
                 Spacer(Modifier.width(8.dp))
                 Text(sel.value?.let { format(it) + if (unit.isNotEmpty()) " $unit" else "" } ?: "no data", style = HL.type.bodyStrong, color = c.ink)
             } else if (referenceLabel != null && reference != null) {
@@ -296,14 +283,8 @@ fun DayBars(points: List<DayPoint>, color: Color, modifier: Modifier = Modifier,
             }
         }
         if (points.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(end = 30.dp)) {
-            Text(points.first().date.format(dayShort), style = HL.type.micro, color = c.inkSoft, modifier = Modifier.weight(1f))
-            Text(points.last().date.format(dayShort), style = HL.type.micro, color = c.inkSoft)
-        }
-        val missing = points.drop(1).dropLast(1).count { it.value == null }
-        if (line && missing > 0 && valid.size >= 2) {
-            Spacer(Modifier.height(4.dp))
-            Text("Dashed: $missing day${if (missing > 1) "s" else ""} with no reading (hollow dots). The line only joins the days either side.",
-                style = HL.type.caption, color = c.inkSoft)
+            Text(points.first().date.format(monthDayEn), style = HL.type.micro, color = c.inkSoft, modifier = Modifier.weight(1f))
+            Text(points.last().date.format(monthDayEn), style = HL.type.micro, color = c.inkSoft)
         }
     }
 }
@@ -331,13 +312,8 @@ fun rangeWord(fraction: Float, low: Float, high: Float): String = when {
     fraction < low -> "below typical"; fraction > high -> "above typical"; else -> "in the typical range"
 }
 
-/** Minutes as "7h 05m" for headlines. */
-fun hm(min: Int?): String = min?.let { "${it / 60}h ${"%02d".format(it % 60)}m" } ?: "–"
-
 /** The latest non-null value of daily points with its date. */
 fun List<DayPoint>.latest(): DayPoint? = lastOrNull { it.value != null }
-fun List<DayPoint>.avgOf(days: Int = size): Double? = takeLast(days).mapNotNull { it.value }.takeIf { it.isNotEmpty() }?.average()
-fun shortDate(d: LocalDate): String = d.format(dayShort)
 
 /** Two or three round values inside [lo]..[hi] for a small chart's axis. */
 private fun dayTicks(lo: Double, hi: Double): List<Double> {

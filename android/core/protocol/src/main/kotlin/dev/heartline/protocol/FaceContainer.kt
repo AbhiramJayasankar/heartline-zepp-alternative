@@ -134,12 +134,27 @@ class FaceContainer(val header: ByteArray, val params: java.util.TreeMap<Int, Fa
             return FaceContainer(plain.copyOf(HEADER_SIZE), params, images)
         }
 
+        fun rgb565(p: Int) = (p shr 8 and 0xF800) or (p shr 5 and 0x7E0) or (p shr 3 and 0x1F)
+
+        /**
+         * A 16-bit image: the same header with 16 for the bits, then a pixel as R5 G6 B5, low byte first. Half the size of
+         * [image], and the watch draws it right (photo of the watch, 2026-12-24). It has no transparency.
+         */
+        fun image16(argb: IntArray, width: Int, height: Int): ByteArray {
+            val out = ByteArray(24 + 2 * width * height)
+            image(IntArray(0), width, height, 16).copyInto(out)
+            argb.forEachIndexed { i, p -> putU16(out, 24 + 2 * i, rgb565(p)) }
+            return out
+        }
+
         /** A 32-bit image (format FFFF) from ARGB pixels: stored B, G, R, A. */
-        fun image(argb: IntArray, width: Int, height: Int): ByteArray {
-            val out = ByteArray(24 + 4 * width * height)
+        fun image(argb: IntArray, width: Int, height: Int): ByteArray = image(argb, width, height, 32)
+
+        private fun image(argb: IntArray, width: Int, height: Int, bits: Int): ByteArray {
+            val out = ByteArray(24 + 4 * argb.size)
             out[0] = 'B'.code.toByte(); out[1] = 'M'.code.toByte()
             putU16(out, 2, 0xFFFF); putU32(out, 4, width.toLong()); putU32(out, 8, height.toLong())
-            putU32(out, 12, 32); putU32(out, 16, 24); putU16(out, 20, 1); putU16(out, 22, 0)
+            putU32(out, 12, bits.toLong()); putU32(out, 16, 24); putU16(out, 20, 1); putU16(out, 22, 0)
             var at = 24
             for (p in argb) {
                 out[at] = (p and 255).toByte(); out[at + 1] = (p shr 8 and 255).toByte()
@@ -152,7 +167,7 @@ class FaceContainer(val header: ByteArray, val params: java.util.TreeMap<Int, Fa
         fun imageLength(b: ByteArray, at: Int): Int {
             require(b[at] == 'B'.code.toByte() && b[at + 1] == 'M'.code.toByte()) { "not a BM image" }
             return when (val fmt = b.u16(at + 2)) {
-                0xFFFF -> 24 + 4 * b.u32(at + 4).toInt() * b.u32(at + 8).toInt()
+                0xFFFF -> 24 + b.u32(at + 12).toInt() / 8 * b.u32(at + 4).toInt() * b.u32(at + 8).toInt()
                 0x65 -> 16 + b.u32(at + 12).toInt()
                 else -> { check(fmt >= 0); 16 + b.u16(at + 12) * 4 + b.u16(at + 8) * b.u16(at + 6) }
             }

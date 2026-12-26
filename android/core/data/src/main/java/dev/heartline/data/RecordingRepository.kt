@@ -9,8 +9,8 @@ class RecordingRepository(private val db: HeartlineDatabase) {
             "duration_s" to recording.durationS, "sensors" to recording.sensors,
             "has_audio" to recording.hasAudio, "analysis" to recording.analysis))
     }
-    suspend fun list(): List<Recording> = db.read {
-        it.select("SELECT file,start,duration_s,sensors,has_audio,analysis FROM recordings ORDER BY start DESC,file DESC") { c ->
+    suspend fun list(withAnalysis: Boolean = true): List<Recording> = db.read {
+        it.select("SELECT file,start,duration_s,sensors,has_audio,${if (withAnalysis) "analysis" else "NULL"} FROM recordings ORDER BY start DESC,file DESC") { c ->
             Recording(c.getString(0), c.doubleOrNull(1), c.doubleOrNull(2), c.getString(3), c.getInt(4) != 0, c.getString(5))
         }
     }
@@ -20,5 +20,6 @@ class RecordingRepository(private val db: HeartlineDatabase) {
     suspend fun setAnalysis(file: String, analysis: String?) = db.write(setOf("recordings")) {
         it.update("recordings", values("analysis" to analysis), "file = ?", arrayOf(file)); Unit
     }
-    fun observeAll(): Flow<List<Recording>> = db.observe("recordings") { list() }
+    /** Without their analyses. */
+    fun observeAll(): Flow<List<Recording>> = db.observe("recordings") { list(withAnalysis = false) }
 }

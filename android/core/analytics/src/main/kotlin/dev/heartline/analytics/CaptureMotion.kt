@@ -12,12 +12,14 @@ internal const val RUN_MIN_RMS = .5
 internal fun captureMotion(rec: Recording, duration: Double): CaptureMotionResult {
     val n = ceil(duration * FS).toInt()
     val acc = resampleVectors(if (rec.watchClock) rec.accT else rec.accArrivalT, rec.acc, n, rec.watchClock)
-    val norm = magnitude(acc).map { it - 1 }.toDoubleArray()
+    val norm = magnitude(acc)
+    for (i in norm.indices) norm[i] -= 1
     val hp = filterRuns(norm, .1, 8.0)
     val accAxes = acc.map { filterRuns(it, .1, 8.0) }
+    val hasPoint = BooleanArray(ceil(duration / 5).toInt().coerceAtLeast(0))
     val bins = ArrayList<MotionBin>()
     val points = ArrayList<CapturePoint>()
-    for (i in 0 until ceil(duration / 5).toInt()) {
+    for (i in hasPoint.indices) {
         val start = i * 5.0; val end = min(duration, start + 5)
         val a = (start * FS).toInt(); val b = min(n, ceil(end * FS).toInt())
         val central = hp.copyOfRange(a, b)
@@ -25,8 +27,9 @@ internal fun captureMotion(rec: Recording, duration: Double): CaptureMotionResul
             bins += MotionBin(start, end, "other", null); continue
         }
         val rms = rms(central)
+        hasPoint[i] = true
         points += CapturePoint(start, rms)
-        val axisRms = accAxes.maxOf { rms(it.copyOfRange(a, b)) }
+        val axisRms = accAxes.maxOf { rms(it, a, b) }
         if (rms < .03 && axisRms < .065) { bins += MotionBin(start, end, "rest", null); continue }
         val wa = max(0, ((start - 2.5) * FS).toInt()); val wb = min(n, ((end + 2.5) * FS).toInt())
         val gait = period(hp.copyOfRange(wa, wb), 1.4, 3.5)
@@ -42,7 +45,7 @@ internal fun captureMotion(rec: Recording, duration: Double): CaptureMotionResul
         if (bins[i].kind != "other" || bins[i - 1].kind !in setOf("walking", "running")) continue
         val end = (i..min(bins.lastIndex, i + 2)).firstOrNull { bins[it].kind != "other" } ?: continue
         if (bins[i - 1].kind == bins[end].kind && abs((bins[i - 1].cadence ?: 0) - (bins[end].cadence ?: 0)) <= 30 &&
-            (i until end).all { k -> points.any { it.t == bins[k].start } })
+            (i until end).all { k -> hasPoint[k] })
             for (k in i until end) bins[k].kind = bins[i - 1].kind
     }
     fun runs(): List<List<MotionBin>> {
@@ -68,7 +71,15 @@ internal fun captureMotion(rec: Recording, duration: Double): CaptureMotionResul
     // runs, against 0.25 to 0.4 g walking). A fast rhythm with little movement (166 steps/min at 0.04 g: a tapping hand,
     // a vehicle) is neither, and a jog at 121 to 140 steps/min with a real arm swing is running. The set detector above
     // still sees the motion bins as they were, so sets don't move.
-    fun meanRms(a: Double, b: Double) = points.filter { it.t >= a && it.t < b }.map { it.v }.takeIf { it.isNotEmpty() }?.average() ?: 0.0
+    // Base segments and motion points are both chronological. Each point contributes once.
+    var point = 0
+    fun meanRms(a: Double, b: Double): Double {
+        while (point < points.size && points[point].t < a) point++
+        val first = point
+        var total = 0.0
+        while (point < points.size && points[point].t < b) total += points[point++].v
+        return if (point == first) 0.0 else total / (point - first)
+    }
     fun feet(s: CaptureSegment): CaptureSegment {
         val cadence = s.cadenceSpm ?: return s
         val rms = meanRms(s.start, s.end)
@@ -78,8 +89,12 @@ internal fun captureMotion(rec: Recording, duration: Double): CaptureMotionResul
             else -> s
         }
     }
+    val classified = base.map(::feet)
+    var current = 0
     for ((a, b) in edges.zipWithNext()) {
-        val original = base.firstOrNull { a >= it.start && a < it.end }?.let(::feet) ?: continue
+        while (current < classified.size && classified[current].end <= a) current++
+        val original = classified.getOrNull(current) ?: break
+        if (a < original.start) continue
         val segment = if (sets.any { a >= it.start && a < it.end }) CaptureSegment(a, b, "lifting", null, null)
             else original.copy(start = a, end = b)
         val last = segments.lastOrNull()
@@ -91,7 +106,15 @@ internal fun captureMotion(rec: Recording, duration: Double): CaptureMotionResul
 }
 
 private fun magnitude(axes: List<DoubleArray>) = DoubleArray(axes.first().size) { i -> sqrt(axes.sumOf { it[i] * it[i] }) }
-private fun rms(x: DoubleArray): Double = x.filter { it.isFinite() }.let { if (it.isEmpty()) 0.0 else sqrt(it.sumOf { v -> v * v } / it.size) }
+private fun rms(x: DoubleArray, start: Int = 0, end: Int = x.size): Double {
+    var sum = 0.0
+    var count = 0
+    for (i in start until end) if (x[i].isFinite()) {
+        sum += x[i] * x[i]
+        count++
+    }
+    return if (count == 0) 0.0 else sqrt(sum / count)
+}
 
 /** Interpolate only across sub-500 ms arrival jitter. Reconnects and sensor stalls remain NaN. */
 private fun resampleVectors(arrival: DoubleArray, xyz: Array<FloatArray>, n: Int, watchClock: Boolean): List<DoubleArray> {
@@ -104,7 +127,13 @@ private fun resampleVectors(arrival: DoubleArray, xyz: Array<FloatArray>, n: Int
         for (j in local.indices) t[first + j] = arrival[first] + local[j]
         first = i
     }
-    val order = t.indices.filter { t[it].isFinite() && xyz[it].all { v -> v.isFinite() } }.sortedBy { t[it] }.distinctBy { t[it] }
+    // Normal watch timestamps already have a stable order and no duplicates.
+    val ordered = t.indices.all { i ->
+        t[i].isFinite() && xyz[i].all { it.isFinite() } && (i == 0 || t[i] > t[i - 1])
+    }
+    val order = if (ordered) IntArray(t.size) { it } else t.indices
+        .filter { t[it].isFinite() && xyz[it].all { v -> v.isFinite() } }
+        .sortedBy { t[it] }.distinctBy { t[it] }.toIntArray()
     val out = List(3) { DoubleArray(n) { Double.NaN } }
     var j = 0
     for (i in 0 until n) {

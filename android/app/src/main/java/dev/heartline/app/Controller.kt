@@ -1,10 +1,55 @@
 package dev.heartline.app
 
+import dev.heartline.app.capture.CoachUi
+import dev.heartline.app.capture.LoggedSet
+import dev.heartline.app.health.FriendMark
+import dev.heartline.app.health.Friends
+import dev.heartline.app.health.HealthAgeWeek
+import dev.heartline.app.watch.MenuAppUi
+import dev.heartline.app.watch.VibrationUi
+import dev.heartline.app.watch.WatchLogSource
+import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import dev.heartline.analytics.GaitSummary
+import dev.heartline.analytics.HealthAge
+import dev.heartline.analytics.LapSummary
+import dev.heartline.analytics.LiveCheck
+import dev.heartline.analytics.Nap
+import dev.heartline.analytics.RideSummary
+import dev.heartline.analytics.SleepMovement
+import dev.heartline.analytics.WorkoutVo2
+import dev.heartline.protocol.WatchFaceList
+import dev.heartline.service.phone.AgpsStatus
+import dev.heartline.service.assistant.AlexaSettings
+import dev.heartline.service.faces.FaceDesign
+import dev.heartline.service.faces.FaceStoreState
+import dev.heartline.service.faces.FaceStyle
+import dev.heartline.service.faces.FaceTheme
+import dev.heartline.service.assistant.InsightAttempt
+import dev.heartline.service.assistant.InsightReport
+import dev.heartline.service.assistant.InsightsPreview
+import dev.heartline.service.assistant.InsightsSettings
+import dev.heartline.service.faces.OtherFace
+import dev.heartline.service.faces.PictureTime
+import dev.heartline.service.ScreenPart
+import dev.heartline.service.ScreenShareState
+import dev.heartline.service.faces.StoreFace
+import dev.heartline.service.assistant.TurnRecord
+import dev.heartline.service.faces.WatchFaceStatus
+import dev.heartline.service.ai.AiAttempt
+import dev.heartline.service.ai.AiCatalog
+import dev.heartline.service.ai.AiSection
+import dev.heartline.service.ai.AiSetup
+import dev.heartline.service.ai.ModelRef
+import dev.heartline.service.ai.ProviderKind
+import dev.heartline.service.ai.SectionSetup
 import dev.heartline.ui.theme.ThemeMode
+import java.io.Serializable
+import java.time.DayOfWeek
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import java.time.LocalDate
 
 /**
  * Everything the screens can see and do. The real implementation wires the BLE service, the database and the
@@ -22,7 +67,7 @@ interface HeartlineController {
     val checks: StateFlow<List<CheckUi>>
     val checkRun: StateFlow<CheckRunUi?>
     /** What the heart check recording now (started here or automatic) has found so far, about once a second. */
-    val liveCheck: StateFlow<dev.heartline.analytics.LiveCheck?>
+    val liveCheck: StateFlow<LiveCheck?>
     val sensors: StateFlow<SensorsUi>
     val recordings: StateFlow<List<RecordingUi>>
     val watchSettings: StateFlow<List<WatchSettingUi>>
@@ -41,6 +86,8 @@ interface HeartlineController {
     val notes: StateFlow<String>
     fun saveNotes(text: String)
     fun setAllDayHrv(enabled: Boolean)
+    /** The heart on the watch while a daytime check records, on or off (see OvernightSettings.dayAlert). */
+    fun setDayCheckAlert(enabled: Boolean)
     /** How often and how long automatic samples run, at night ([night] true) or by day, in minutes. */
     fun setHrvSchedule(night: Boolean, everyMin: Int, lengthMin: Int)
 
@@ -72,7 +119,7 @@ interface HeartlineController {
     fun sendNotification(title: String, body: String, kind: NotifyKind, asPackage: String = "")
     fun syncNow()
     /** A-GPS for the watch's GPS: the Zepp sign-in it needs, when it was last sent, and an update in progress. */
-    val agps: StateFlow<dev.heartline.service.AgpsStatus>
+    val agps: StateFlow<AgpsStatus>
     /** Signs in to Zepp (the password goes to Zepp once and isn't kept); throws with a readable message. */
     suspend fun zeppSignIn(email: String, password: String)
     /** Starts a sign-in in the phone's browser; the Zepp page to open, or null when there's nothing to open (demo). */
@@ -82,7 +129,7 @@ interface HeartlineController {
     fun updateAgps()
     fun setAgpsAuto(on: Boolean)
     /** Watch faces: one being sent and how the last one went. */
-    val watchFace: StateFlow<dev.heartline.service.WatchFaceStatus>
+    val watchFace: StateFlow<WatchFaceStatus>
     /** The id of the face the watch showed when last asked or sent, or null before the first answer. */
     val currentWatchFace: StateFlow<Long?>
     /** The watch's newest all-day heart rate from the last 2 hours (what its face shows), for the face on the Watch page. */
@@ -90,15 +137,58 @@ interface HeartlineController {
     /** Asks the watch which face it shows now, when it is connected and nothing is being sent. */
     fun refreshWatchFace()
     /** The faces Heartline has put on the watch and how many it takes, as far as known. */
-    val watchFaces: StateFlow<dev.heartline.protocol.WatchFaceList>
+    val watchFaces: StateFlow<WatchFaceList>
     /** The wearer's design for each of the three faces (a face not edited yet: its own). */
-    val faceDesigns: StateFlow<Map<dev.heartline.service.FaceStyle, dev.heartline.service.FaceDesign>>
+    val faceDesigns: StateFlow<Map<FaceStyle, FaceDesign>>
     /** Keeps a design for its face (its face's own: forgotten), used when it is next sent. */
-    fun setFaceDesign(design: dev.heartline.service.FaceDesign)
+    fun setFaceDesign(design: FaceDesign)
+    /** What the watch writes down about itself: battery, screen, diary, notifications. */
+    val watchLog: WatchLogSource
+    /** The face colour sets the wearer saved, newest first. */
+    val faceThemes: StateFlow<List<FaceTheme>>
+    /** Keeps a colour set, in place of the one called [was] (renamed) or of one with the same name. */
+    fun saveFaceTheme(theme: FaceTheme, was: String? = null)
+    fun deleteFaceTheme(name: String)
     /** What the watch has in each face's place: the design last sent there. */
-    val sentFaceDesigns: StateFlow<Map<dev.heartline.service.FaceStyle, dev.heartline.service.FaceDesign>>
+    /** Which look Weave has: [dev.heartline.service.faces.FaceStyle.WEAVE] (digits) or [dev.heartline.service.faces.FaceStyle.WEAVE_ANALOG] (hands). One face, one place on the watch. */
+    val weaveLook: StateFlow<FaceStyle>
+    fun setWeaveLook(style: FaceStyle)
+    val sentFaceDesigns: StateFlow<Map<FaceStyle, FaceDesign>>
     /** Builds the face's design on the phone and sends it to its place on the watch. */
-    fun sendFaceDesign(style: dev.heartline.service.FaceStyle)
+    fun sendFaceDesign(style: FaceStyle)
+    /** Puts [picture] (already cut to the round screen) on the watch as its face, with the live time over it. */
+    fun sendPicture(picture: Bitmap, time: PictureTime)
+    /** Sends [text] to the watch as a message, in as many as it takes. */
+    fun sendText(text: String)
+    /** The phone's screen on the watch, one screenshot after another; [permission] is Android's answer to sharing it. */
+    val screenShare: StateFlow<ScreenShareState>
+    fun startScreenShare(permission: Intent, part: ScreenPart, minutes: Int)
+    fun stopScreenShare()
+    /** Faces on the watch that aren't Heartline's own, in the watch's order, with the store's pictures of them. */
+    val otherWatchFaces: StateFlow<List<OtherFace>>
+    /** The numbers of all the faces on the watch, Heartline's too, in the watch's order. */
+    val watchFaceOrder: StateFlow<List<Long>>
+    /** Reads again which faces the watch has. */
+    fun refreshWatchFaces()
+    /** Zepp's watch face store: its shelves and the faces on the ones opened. */
+    val faceStore: StateFlow<FaceStoreState>
+    /** Shows a shelf ([dev.heartline.service.faces.StoreShelf.key]); [again] asks the store even when it was asked lately. */
+    fun openFaceShelf(key: String, again: Boolean = false)
+    /** Loads the shelf's next [pages]. */
+    fun moreFaces(key: String, pages: Int = 1)
+    /** Searches the whole store: what it finds is on the shelf called "search/" and the words. */
+    fun searchFaces(words: String)
+    /** Marks a store face with a heart, or takes it away: the favourites are Heartline's own, and Zepp's stay as they are. */
+    fun likeFace(face: StoreFace, on: Boolean)
+    /** Scores a store face from 0 to 5 stars; null takes the score away. */
+    fun scoreFace(face: StoreFace, stars: Int?)
+    fun sendStoreFace(face: StoreFace)
+    fun removeWatchFace(id: Long, name: String)
+    /** Takes [id] off a full watch and puts [face] on it. */
+    fun replaceWatchFace(id: Long, name: String, face: StoreFace)
+    fun nameWatchFace(id: Long, name: String)
+    /** Shows a face the watch already has, at once and without sending it again. */
+    fun switchWatchFace(id: Long, name: String)
     /** Fetches only temperature, stress and SpO2: quick enough to call every minute while a page shows them. */
     fun refreshTemperature()
     fun setWatchClock()
@@ -132,43 +222,43 @@ interface HeartlineController {
     fun setMusicControl(enabled: Boolean)
 
     /** Everything the Alexa button does that the owner can change: instructions, tools, models, speech, limits. */
-    val alexaSettings: StateFlow<dev.heartline.service.AlexaSettings>
-    fun updateAlexaSettings(change: (dev.heartline.service.AlexaSettings) -> dev.heartline.service.AlexaSettings)
+    val alexaSettings: StateFlow<AlexaSettings>
+    fun updateAlexaSettings(change: (AlexaSettings) -> AlexaSettings)
     /** The conversation log, newest first: every question with its full trace. */
-    val alexaTurns: StateFlow<List<dev.heartline.service.TurnRecord>>
+    val alexaTurns: StateFlow<List<TurnRecord>>
     fun clearAlexaTurns()
     /** AI insights from all the health data (the Insights page), apart from the Alexa assistant. */
     val insights: StateFlow<InsightsUi>
     /** Writes insights now: once, to [model] (the section's main model if null), with no retry or fallback. */
-    fun refreshInsights(model: dev.heartline.service.ai.ModelRef? = null)
+    fun refreshInsights(model: ModelRef? = null)
     /** Exactly what the next run would send (instructions, message, data), gathered now; nothing is sent. */
-    suspend fun insightsPreview(): dev.heartline.service.InsightsPreview
+    suspend fun insightsPreview(): InsightsPreview
     /** Which AI writes the insights (Gemini or OpenRouter) and its model. */
-    val insightsSettings: StateFlow<dev.heartline.service.InsightsSettings>
-    fun setInsightsSettings(s: dev.heartline.service.InsightsSettings)
+    val insightsSettings: StateFlow<InsightsSettings>
+    fun setInsightsSettings(s: InsightsSettings)
 
     // ---- AI models: providers, keys, the models to choose from, and each AI section's chain and rules ----
     /** The setup with every key shown only as its last 4 characters ("…abcd"); keys are changed with [aiAddKey] and friends. */
-    val aiSetup: StateFlow<dev.heartline.service.ai.AiSetup>
+    val aiSetup: StateFlow<AiSetup>
     /** Every provider's model list as last fetched. */
-    val aiCatalog: StateFlow<dev.heartline.service.ai.AiCatalog>
+    val aiCatalog: StateFlow<AiCatalog>
     /** Every AI request lately, newest first. */
-    val aiActivity: StateFlow<List<dev.heartline.service.ai.AiAttempt>>
+    val aiActivity: StateFlow<List<AiAttempt>>
     fun aiAddKey(provider: String, key: String)
     fun aiRemoveKey(provider: String, index: Int)
     fun aiMoveKey(provider: String, index: Int, up: Boolean)
     /** A new provider when [id] is null, else changes [id]'s name and address (its keys stay). Returns the id. */
-    fun aiSaveProvider(id: String?, kind: dev.heartline.service.ai.ProviderKind, name: String, baseUrl: String): String
+    fun aiSaveProvider(id: String?, kind: ProviderKind, name: String, baseUrl: String): String
     /** Removes a provider that isn't built in, its keys, and its models from every section. */
     fun aiDeleteProvider(id: String)
-    fun aiSetPicked(ref: dev.heartline.service.ai.ModelRef, on: Boolean)
-    fun aiSetSection(section: dev.heartline.service.ai.AiSection, setup: dev.heartline.service.ai.SectionSetup)
+    fun aiSetPicked(ref: ModelRef, on: Boolean)
+    fun aiSetSection(section: AiSection, setup: SectionSetup)
     /** Fetches the model lists (one provider's, or all), with the first key that works. */
-    suspend fun aiRefreshModels(provider: String? = null): dev.heartline.service.ai.AiCatalog
+    suspend fun aiRefreshModels(provider: String? = null): AiCatalog
     /** Each of a provider's keys tried: null when it works, else why not. */
     suspend fun aiTestKeys(provider: String): List<String?>
     /** A small request through [section]'s chain and rules; says who answered and what failed on the way. */
-    suspend fun aiTrySection(section: dev.heartline.service.ai.AiSection): String
+    suspend fun aiTrySection(section: AiSection): String
     /** Every tool the brain can be given, as defined (before the owner's choices). */
     val alexaTools: List<AlexaToolUi>
     /** [template] filled in as the brain would get it now. */
@@ -233,13 +323,14 @@ interface HeartlineController {
     /** The note saved for a session, without asking the AI. */
     suspend fun savedCaptureCoach(id: String): CoachUi?
     /** The night from [start] to [end] split into still stretches and movements, with positions from the overnight HRV recordings. */
-    suspend fun sleepMovement(start: Long, end: Long): dev.heartline.analytics.SleepMovement? = null
+    suspend fun sleepMovement(start: Long, end: Long): SleepMovement? = null
 
     /** Tries the raw-stream mask bits nobody has mapped yet; one line of results per bit. */
     val probe: StateFlow<List<String>>
-    /** Settings the watch itself reports (name to "on"/"off"), read with Zepp's two-way setting reads; empty until [readWatchHealth]. */
-    val watchReadback: StateFlow<List<Pair<String, String>>>
-    fun readWatchHealth()
+    /** The keys of the settings the watch reported itself when last asked; null until [readWatchSettings] has an answer. */
+    val watchReadback: StateFlow<Set<String>?>
+    /** Asks the watch what it is set to and shows that in [watchSettings]. */
+    fun readWatchSettings()
     fun probeUnknownSensors()
 }
 
@@ -270,12 +361,20 @@ data class HealthDayUi(
     /** Lowest 10-minute median while awake and still ([restingHr] is the sleeping value). */
     val awakeRestingHr: Int? = null,
     /** Naps that started this day. */
-    val naps: List<dev.heartline.analytics.Nap> = emptyList(),
+    val naps: List<Nap> = emptyList(),
     /** Temperature readings left out of skin temperature: off the wrist, settling after putting it on, or a one-off spike. */
     val temperatureSetAside: List<SeriesPoint> = emptyList(),
     /** Overnight SpO2 readings left out of [spo2] as pressure on the sensor (cleanSpo2). */
     val spo2SetAside: List<SeriesPoint> = emptyList(),
+    /** RMSSD worked back from the watch's stress scores, about every five minutes ([dev.heartline.analytics.rmssdFromStress]). */
+    val watchHrv: List<SeriesPoint> = emptyList(),
+    /** Falls in blood oxygen the watch's sleep breathing recorded, with each second around them. */
+    val breathingDips: List<BreathingDipUi> = emptyList(),
+    /** The watch's own body temperature estimates, from 80-second measurements. */
+    val bodyTemperature: List<SeriesPoint> = emptyList(),
 )
+/** One fall of [drop] points in blood oxygen from [start]; a null is a second without a reading. */
+data class BreathingDipUi(val start: Long, val drop: Int, val lowest: Int?, val spo2: List<Int?>, val pulse: List<Int?>)
 data class LapUi(val index: Int, val durationS: Int, val distanceM: Int?, val avgHr: Int?, val paceSPerKm: Double?)
 /** Everything decoded beyond the basic summary. Any decoded field without a dedicated slot goes in [extras] as label to value. */
 data class WorkoutDetailUi(
@@ -286,15 +385,15 @@ data class WorkoutDetailUi(
     val zones: List<ZoneTimeUi> = emptyList(), val speedKmh: List<SeriesPoint> = emptyList(), val cadence: List<SeriesPoint> = emptyList(),
     val altitude: List<SeriesPoint> = emptyList(), val laps: List<LapUi> = emptyList(), val extras: List<Pair<String, String>> = emptyList(),
     /** Running and walking bouts from the watch's per-second cadence, for runs and walks. */
-    val gait: dev.heartline.analytics.GaitSummary? = null,
+    val gait: GaitSummary? = null,
     /** Set when the GPS track wandered: the watch's distance doesn't hold, and distance and pace come from its speed. */
     val gps: GpsCheckUi? = null,
     /** Laps of a loop in the track, with their running and walking ([dev.heartline.analytics.findLapLine]). */
-    val loop: dev.heartline.analytics.LapSummary? = null,
+    val loop: LapSummary? = null,
     /** Metres by the phone's GPS, when a capture recorded it during the workout: distance, pace and laps come from it. */
     val phoneM: Int? = null,
     /** For a ride ([isRideType]): speed, stops, climbing and kilometre splits from its track. */
-    val ride: dev.heartline.analytics.RideSummary? = null,
+    val ride: RideSummary? = null,
 )
 
 /**
@@ -391,9 +490,9 @@ data class PlaceUi(val name: String, val region: String?, val lat: Double, val l
 data class AlexaToolUi(val name: String, val group: String, val description: String, val parameters: String)
 data class AlexaAlertUi(val id: Int, val kind: String, val text: String, val at: Long)
 /** The latest insights, whether new ones are being written, and why the last attempt failed. */
-data class InsightsUi(val report: dev.heartline.service.InsightReport? = null, val running: Boolean = false, val error: String? = null,
+data class InsightsUi(val report: InsightReport? = null, val running: Boolean = false, val error: String? = null,
     /** Every request of the last failed run, to show which models were tried and what each answered. */
-    val failedAttempts: List<dev.heartline.service.InsightAttempt> = emptyList())
+    val failedAttempts: List<InsightAttempt> = emptyList())
 data class WebSearchUi(val tavilyEnd: String? = null, val exaEnd: String? = null)
 
 data class WeatherUi(
@@ -403,7 +502,7 @@ data class WeatherUi(
 data class PhoneLinkUi(val findPhoneRinging: Boolean = false, val musicEnabled: Boolean = false, val musicAccess: Boolean = false, val nowPlaying: String? = null)
 
 /** The watch has a fixed number of alarm slots; [slot] is 0-based. */
-data class AlarmUi(val slot: Int, val enabled: Boolean, val hour: Int, val minute: Int, val days: Set<java.time.DayOfWeek>, val smart: Boolean = false)
+data class AlarmUi(val slot: Int, val enabled: Boolean, val hour: Int, val minute: Int, val days: Set<DayOfWeek>, val smart: Boolean = false)
 data class CalendarUi(val id: Long, val name: String, val account: String?)
 data class ReminderUi(val title: String, val start: Long)
 data class ReminderSyncUi(
@@ -434,13 +533,13 @@ enum class Impact { POSITIVE, NEUTRAL, NEGATIVE }
 data class Factor(
     val name: String, val impact: Impact, val detail: String,
     val z: Double = 0.0, val weight: Double = 0.0, val points: Double = 0.0, val value: Double? = null, val usual: Double? = null, val unit: String = "",
-)
-data class AlertUi(val warn: Boolean, val title: String, val detail: String)
+) : Serializable
+data class AlertUi(val warn: Boolean, val title: String, val detail: String) : Serializable
 data class SleepNightUi(val start: Long, val end: Long, val deepMin: Int, val lightMin: Int, val remMin: Int, val awakeMin: Int, val ongoing: Boolean = false,
                         /** Overnight HRV's part of the sleep score, when it has one. */
-                        val hrv: SleepHrvUi? = null)
+                        val hrv: SleepHrvUi? = null) : Serializable
 /** Overnight HRV in the sleep score: [ms] against the [usual] of [nights] earlier nights, earning [points] of [possible]. */
-data class SleepHrvUi(val ms: Double, val usual: Double, val z: Double, val nights: Int, val points: Double, val possible: Double)
+data class SleepHrvUi(val ms: Double, val usual: Double, val z: Double, val nights: Int, val points: Double, val possible: Double) : Serializable
 
 data class TodayUi(
     val readiness: Int?,
@@ -459,11 +558,11 @@ data class TodayUi(
     /** Lowest 10-minute median while awake and still, today. */
     val awakeRestingHr: Int? = null,
     /** Naps today; they charge body battery but stay out of the night's sleep. */
-    val napsToday: List<dev.heartline.analytics.Nap> = emptyList(),
-)
+    val napsToday: List<Nap> = emptyList(),
+) : Serializable
 
-data class DayPoint(val date: LocalDate, val value: Double?)
-data class TrendSeries(val key: String, val title: String, val unit: String, val points: List<DayPoint>, val baseline: Double? = null, val bars: Boolean = false, val accent: Boolean = false)
+data class DayPoint(val date: LocalDate, val value: Double?) : Serializable
+data class TrendSeries(val key: String, val title: String, val unit: String, val points: List<DayPoint>, val baseline: Double? = null, val bars: Boolean = false, val accent: Boolean = false) : Serializable
 data class TrendsUi(
     val vo2max: Double?, val fitnessAge: Int?, val sleepRegularity: Int?, val load7d: Double?, val acwr: Double?,
     val series: List<TrendSeries>,
@@ -471,16 +570,16 @@ data class TrendsUi(
     val nights: List<NightSpan> = emptyList(),
     /** VO2max detail: from workouts or the heart-rate stand-in, the stand-in's value, the workouts used and how many were left out. */
     val vo2FromWorkouts: Boolean = false, val vo2StandIn: Double? = null,
-    val vo2Used: List<dev.heartline.analytics.WorkoutVo2> = emptyList(), val vo2Skipped: List<String> = emptyList(),
+    val vo2Used: List<WorkoutVo2> = emptyList(), val vo2Skipped: List<String> = emptyList(),
     /** Resting heart rate the daily figures use (profile, else awake resting); workout calories and load use it too. */
     val hrRest: Double? = null,
     /** Health age from the last 28 days (null without an age in the profile or a week of data), and one value a week so far. */
-    val healthAge: dev.heartline.analytics.HealthAge? = null,
+    val healthAge: HealthAge? = null,
     val healthAgeWeeks: List<HealthAgeWeek> = emptyList(),
-)
-data class NightSpan(val date: java.time.LocalDate, val start: Long?, val end: Long?, val asleepMin: Int?, val ongoing: Boolean = false,
+) : Serializable
+data class NightSpan(val date: LocalDate, val start: Long?, val end: Long?, val asleepMin: Int?, val ongoing: Boolean = false,
                      /** Minutes asleep in naps that started this day, kept apart from the night. */
-                     val napMin: Int = 0, val naps: Int = 0)
+                     val napMin: Int = 0, val naps: Int = 0) : Serializable
 
 enum class MinuteState { NOT_WORN, SLEEP_LIGHT, SLEEP_DEEP, SLEEP_REM, ACTIVE, IDLE, CHARGING, UNKNOWN }
 data class MinuteUi(val ts: Long, val state: MinuteState, val steps: Int, val hr: Int?, /** The watch's movement score for the minute. */ val intensity: Int = 0)
@@ -493,7 +592,7 @@ data class ActivityDayUi(
     val date: LocalDate, val minutes: List<MinuteUi>, val steps: Int, val activeMinutes: Int, val sleepMinutes: Int,
     val wornMinutes: Int, val hrMin: Int?, val hrAvg: Int?, val hrMax: Int?, val sleep: SleepNightUi?, val workouts: List<WorkoutUi>,
     /** Naps that started this day (the watch's sleep minutes away from the night). */
-    val naps: List<dev.heartline.analytics.Nap> = emptyList(),
+    val naps: List<Nap> = emptyList(),
 )
 
 enum class RhythmStatus { REGULAR, IRREGULAR, POSSIBLE_AF, INSUFFICIENT }
@@ -554,7 +653,7 @@ val SAMPLE_APPS = listOf("" to "Heartline", "com.whatsapp" to "WhatsApp", "org.t
     "com.google.android.calendar" to "Calendar", "com.discord" to "Discord")
 
 /** One automatic overnight sample: RMSSD when clean, else why it was set aside. [night] is the morning it belongs to. */
-data class OvernightSampleUi(val ts: Long, val night: java.time.LocalDate?, val rmssd: Double?, val hr: Double?, val breathing: Double?, val quality: Double, val usableS: Double, val reason: String?,
+data class OvernightSampleUi(val ts: Long, val night: LocalDate?, val rmssd: Double?, val hr: Double?, val breathing: Double?, val quality: Double, val usableS: Double, val reason: String?,
     val attempt: Int = 0)
 /** An automatic heart check in progress: [night] for overnight HRV, else daytime; [attempt] counts tries since the last clean one. */
 data class HrvCheckUi(val night: Boolean, val startedAt: Long, val seconds: Int, val attempt: Int)
@@ -562,4 +661,6 @@ data class OvernightUi(val enabled: Boolean = false, val status: String = "Off",
     val allDay: Boolean = false, val dayStatus: String = "Off", val daySamples: List<OvernightSampleUi> = emptyList(),
     val nightEvery: Int = 15, val nightLen: Int = 3, val dayEvery: Int = 30, val dayLen: Int = 2,
     /** Accurate positions: motion-only recordings every 5 minutes while asleep. */
-    val positions: Boolean = false)
+    val positions: Boolean = false,
+    /** The watch shows a heart while a daytime check records. */
+    val dayAlert: Boolean = true)

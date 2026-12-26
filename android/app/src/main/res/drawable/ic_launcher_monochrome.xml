@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Heartline icon: one heartbeat crossing the round watch face, ending in the live dot. -->
+<!-- Heartline icon: watch hands at ten past ten make a heart. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.55" android:strokeWidth="3.5" android:pathData="M54,27 a27,27 0 1,1 -0.01,0 z" />
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8,60 H33 L37,55.5 L40.5,60 H45 L50,28 L56,80 L60.5,54 L64,60 H71 L74.5,56 L77.5,60 H80" />
-    <path android:fillColor="#FFFFFF" android:pathData="M80,60 m-5.5,0 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.5" android:fillType="evenOdd" android:pathData="M61,53.75L47.51,40.25A11.88,11.88 0 0 0 30.71,57.05L44.2,70.55A11.88,11.88 0 0 0 61,53.75ZM48.86,62.15a3.74,3.74 0 1 0 7.49,0a3.74,3.74 0 1 0 -7.49,0Z" />
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M61,70.55L77.29,54.25A11.88,11.88 0 0 0 60.49,37.45L44.2,53.75A11.88,11.88 0 0 0 61,70.55ZM48.86,62.15a3.74,3.74 0 1 0 7.49,0a3.74,3.74 0 1 0 -7.49,0Z" />
 </vector>

@@ -58,4 +58,19 @@ class QuickLzTest {
         assertContentEquals(face, QuickLz.decompressFace(packed))
         assertContentEquals(packed, QuickLz.compressFace(packed)) // already compressed: sent as it is
     }
+
+    @Test
+    fun theSmallestPackingReadsBackAndIsNeverLarger() {
+        val r = java.util.Random(3)
+        val screen = ByteArray(4096) { i -> if (i / 2 % 200 < 150) (if (i % 2 == 0) 0x5F else 0x3A) else (i / 90 % 7 * 31).toByte() }
+        val pixels = ByteArray(4096).also { b -> val shades = List(12) { r.nextInt(65536) }; for (i in 0 until 2048) shades[(r.nextGaussian() * 2 + i / 200).toInt().coerceIn(0, 11)].let { b[2 * i] = it.toByte(); b[2 * i + 1] = (it shr 8).toByte() } }
+        val noise = ByteArray(4096).also { r.nextBytes(it) }
+        val flat = ByteArray(4096)
+        for ((name, b) in listOf("screen" to screen, "pixels" to pixels, "noise" to noise, "flat" to flat)) {
+            val small = QuickLz.packBlock(b)
+            assertContentEquals(b, QuickLz.decompressBlock(small), name)
+            assertTrue(small.size <= QuickLz.compressBlock(b).size, "$name ${small.size} against ${QuickLz.compressBlock(b).size}")
+        }
+        assertTrue(QuickLz.packBlock(pixels).size < QuickLz.compressBlock(pixels).size * 0.97)
+    }
 }
