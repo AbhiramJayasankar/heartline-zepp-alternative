@@ -89,6 +89,7 @@ microphone, and answers on the watch's own Alexa screens: text, cards, tables, a
 | "Start a gym workout" | Heartline's workout capture starts recording sets and reps |
 | "Tell me a 5,000-word story" | The reply screen shows the start; the whole story arrives as watch notifications |
 | "Do deep research on this week's AI news" | It searches as long as it needs; if the watch can't wait, it says so and the report arrives as notifications |
+| "Ask Claude to fix the login bug" | Your own words start a scheduled task of yours at Claude, in the cloud; the watch says it started and the app keeps a link to it |
 | "Tell me a knock-knock joke" | It plays along: the watch listens again after each line |
 
 - **Listens until you stop talking**, up to 29 seconds for a detailed question, and ignores the room's background
@@ -278,6 +279,9 @@ and open it on your phone, or install it with `adb install -r app-release.apk`.
    [OpenRouter](https://openrouter.ai) key (both have free tiers), fetch their model lists and pick the models each
    feature uses. Under **Watch → Alexa**, a [Tavily](https://tavily.com) or [Exa](https://exa.ai) key adds web search
    (1,000 free searches a month on Tavily).
+6. **To ask Claude from the watch**, open **Watch → Alexa → Ask Claude** and follow its steps: make a
+   [scheduled task](https://code.claude.com/docs/en/web-scheduled-tasks) at Claude with an API trigger, and paste its
+   address and key. It needs a paid Claude plan, and each ask counts towards that plan's limits.
 
 ## Requirements
 
@@ -362,7 +366,7 @@ health scores, heart checks from the raw pulse, gym set and rep detection, and a
 
 **Does it need the internet?**
 No. Only optional features go online: weather (Open-Meteo), GPS assist (Zepp) and the AI features (the models you choose, through your
-own keys, and Tavily or Exa to search).
+own keys, and Tavily or Exa to search), and Claude if you set up Ask Claude.
 
 **Will it work on my GTR 2, GTS 2 or GTS 2e?**
 Probably in large part, since they share the protocol, but only the GTR 2e has been tested. Reports are welcome

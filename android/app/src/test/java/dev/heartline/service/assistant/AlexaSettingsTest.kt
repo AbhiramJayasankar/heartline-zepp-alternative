@@ -64,4 +64,10 @@ class AlexaSettingsTest {
         assertEquals("Be brief.\n\n" + AssistantAi.FOLLOW_UPS, mine)
         assertEquals("Be brief.", AlexaSettings.parse(org.json.JSONObject().put("prompt", "Be brief.").toString()).prompt)
     }
+
+    @Test fun theOldExpectedWordsGainClaudeAndTheOwnersStay() {
+        assertEquals(GeminiSpeech.VOCABULARY, AlexaSettings.parse(AlexaSettings(vocabulary = listOf("Alexa", "timer", "alarm", "reminder", "heart rate", "steps")).json()).vocabulary)
+        assertEquals(listOf("Heartline", "steps"), AlexaSettings.parse(AlexaSettings(vocabulary = listOf("Heartline", "steps")).json()).vocabulary)
+        assertTrue("Claude" in AlexaSettings().vocabulary)
+    }
 }

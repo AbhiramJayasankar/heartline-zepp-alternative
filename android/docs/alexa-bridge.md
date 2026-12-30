@@ -108,6 +108,16 @@ watch's reply:
   reminder slots (shared with calendar events, merged by time, 16-character titles), because the Alexa reminder alert
   rang without showing its text. The voice alerts are kept in `meta["alexa_alerts"]` until they ring, so they can be
   cancelled by voice; the agenda sync rewrites the reminder slots whenever that list changes.
+- **Claude** (`ClaudeTasks.kt`): `ask_claude` starts the owner's scheduled task at Claude through its API trigger
+  (`POST /v1/claude_code/routines/{id}/fire` with the words in `text`, a per-task bearer key; experimental, read
+  2026-12-30). It is offered only once an address and key are saved. What goes out is what was heard, never words the
+  model wrote: a web page it read could otherwise pass instructions to a Claude that can change code. `with_earlier`
+  adds up to three earlier questions. One request per question and no retry, since each accepted request starts
+  another session and there is no idempotency key; `SEND_ONCE` also stops `HttpURLConnection` from repeating a POST by
+  itself when the server hangs up (the shared client does: `ClaudeTasksTest` shows it). A timeout, a 500, 502 or 504
+  is "may have started". The reply is only the session's link, kept with the words in `meta["claude_asks"]` and not
+  shown to the model. The address and key are in `SecretStore("claude")`, outside the database. Claude labels `text`
+  as untrusted, so the task's saved prompt has to say to carry it out (`ClaudeDesk.SAVED_PROMPT`, copied from the page).
 
 Long answers (a story, a detailed explanation) are written in full: the reply screen shows as much as the watch's
 `ttsTextLimit` allows (sent in the start JSON, logged once; the GTR 2e sends 0, so 2,000 bytes: the reply screen showed

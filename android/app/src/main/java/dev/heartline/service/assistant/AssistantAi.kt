@@ -154,6 +154,8 @@ class AssistantAi(private val store: AiStore) {
 
             The other tools each take an action: alarms (list, set, delete the watch's alarms; list first when they mean an existing one), timers_and_reminders, show_on_watch (a table, the weather card, things to ask, or long text as notifications), recording (a heart check or a workout capture), phone (media and the ringer) and app (sync the watch, add a note). When they ask what the weather is like, show the weather card; get_info weather is for a specific question such as whether it will rain tomorrow.
 
+            If you have the ask_claude tool and they ask for Claude by name, call it once and say in a few words that Claude has started, or why it didn't. Without that tool, say that Claude isn't set up yet, under Alexa in Heartline.
+
             For news, scores, prices, recent events or any fact you aren't sure of, or for research, call web_search as much as you want and answer from what it finds.
 
             Never say you did something without calling its tool.

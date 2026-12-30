@@ -104,7 +104,9 @@ class GeminiSpeech(private val client: OkHttpClient = OkHttpClient.Builder().rea
         const val TIMEOUT_MS = 30_000L
         val LANGUAGES = listOf("en-IN", "en-US")
         /** Words Gemini should expect. */
-        val VOCABULARY = listOf("Alexa", "timer", "alarm", "reminder", "heart rate", "steps")
+        val VOCABULARY = listOf("Alexa", "timer", "alarm", "reminder", "heart rate", "steps", "Claude")
+        /** The words until 0.27, saved with the other settings; they get today's. */
+        val OLD_VOCABULARY = VOCABULARY - "Claude"
 
         fun setupMessage(model: String = MODEL, languages: List<String> = LANGUAGES, vocabulary: List<String> = VOCABULARY): String = JSONObject().put("setup", JSONObject()
             .put("model", if (model.startsWith("models/")) model else "models/$model")

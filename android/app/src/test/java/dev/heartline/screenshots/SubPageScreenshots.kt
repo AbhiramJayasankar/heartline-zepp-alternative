@@ -12,6 +12,7 @@ import dev.heartline.app.demo.DemoController
 import dev.heartline.ui.AppRoot
 import dev.heartline.ui.Navigator
 import dev.heartline.ui.Route
+import dev.heartline.ui.screens.ai.AlexaPages
 import dev.heartline.ui.theme.HeartlineTheme
 import dev.heartline.ui.theme.ThemeMode
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +62,7 @@ class SubPageScreenshots(private val theme: ThemeMode) {
             "diary" to Route.Diary,
             "who-wrote" to Route.WhoWrote,
             "numbers" to Route.Numbers,
+            "ask-claude" to Route.AlexaPage(AlexaPages.CLAUDE),
         )
     }
 

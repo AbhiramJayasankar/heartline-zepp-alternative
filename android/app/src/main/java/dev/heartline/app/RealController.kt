@@ -602,6 +602,10 @@ class RealController(
     override fun alexaRecording(name: String) = aiController.alexaRecording(name)
     override val webSearch = aiController.webSearch
     override fun setWebSearchKey(service: String, key: String) = aiController.setWebSearchKey(service, key)
+    override val claude = aiController.claude
+    override suspend fun saveClaude(address: String, key: String) = aiController.saveClaude(address, key)
+    override fun removeClaude() = aiController.removeClaude()
+    override fun clearClaudeAsks() = aiController.clearClaudeAsks()
     override suspend fun testAssistantAi(question: String) = aiController.testAssistantAi(question)
 
     // ---- Alarms and calendar reminders ----
