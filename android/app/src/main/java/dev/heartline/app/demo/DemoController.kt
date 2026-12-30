@@ -14,6 +14,7 @@ import dev.heartline.app.CaptureItemUi
 import dev.heartline.app.CaptureRunUi
 import dev.heartline.app.CheckRunUi
 import dev.heartline.app.CheckUi
+import dev.heartline.app.ClaudeUi
 import dev.heartline.app.ConnectionUi
 import dev.heartline.app.DayPoint
 import dev.heartline.app.DeviceUi
@@ -102,6 +103,8 @@ import dev.heartline.service.faces.FaceStore
 import dev.heartline.service.faces.FaceStoreState
 import dev.heartline.service.faces.FaceStyle
 import dev.heartline.service.faces.FaceTheme
+import dev.heartline.service.assistant.ClaudeAsk
+import dev.heartline.service.assistant.ClaudeLink
 import dev.heartline.service.assistant.HealthInsights
 import dev.heartline.service.assistant.HealthTools
 import dev.heartline.service.assistant.Insight
@@ -417,7 +420,8 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
     override suspend fun aiTestKeys(provider: String): List<String?> = aiSetup.value.provider(provider)?.keys?.mapIndexed { i, _ -> if (i == 0) "Out of quota: Rate limit exceeded: free-models-per-day" else null }.orEmpty()
     override suspend fun aiTrySection(section: AiSection) = "OK from Gemini: gemini-3.8-flash with key 1 in 1.4 s."
     override val alexaTools = listOf(AlexaToolUi("get_sleep", "Health data", "The night's sleep that ended on the morning of a date.", "{}"),
-        AlexaToolUi("web_search", "Web", "Search the web.", "{}"), AlexaToolUi("set_timer", "Watch and Heartline actions", "Start a countdown timer on the watch.", "{}"))
+        AlexaToolUi("web_search", "Web", "Search the web.", "{}"), AlexaToolUi("set_timer", "Watch and Heartline actions", "Start a countdown timer on the watch.", "{}"),
+        AlexaToolUi("ask_claude", "Claude", "Hand what they just said to Claude, when they ask for it by name.", "{}"))
     override suspend fun alexaPromptPreview(template: String) = AssistantAi.renderPrompt(template,
         AiContext(ZonedDateTime.now(), "62 bpm at 10:02", 4210, null, emptyList(), "10:05", "Readiness: 78 out of 100"))
     override val alexaAlerts = MutableStateFlow(listOf(AlexaAlertUi(1, "Reminder", "reminder at 18:00 to call home", now() + 3600)))
@@ -428,6 +432,16 @@ class DemoController(private val scope: CoroutineScope) : HeartlineController {
         val end = key.trim().takeLast(4).ifEmpty { null }
         webSearch.update { if (service == "exa") it.copy(exaEnd = end) else it.copy(tavilyEnd = end) }
     }
+    override val claude = MutableStateFlow(ClaudeUi("x4Qw", listOf(
+        ClaudeAsk(System.currentTimeMillis() - 1_500_000, "Ask Claude to add a dark theme to the settings page", ClaudeAsk.State.STARTED, "https://claude.ai/code/session_demo"),
+        ClaudeAsk(System.currentTimeMillis() - 90_000_000, "Get Claude to find out why the tests are slow", ClaudeAsk.State.FAILED, note = "You've reached Claude's limit for now. Try again in 25 minutes."))))
+    override suspend fun saveClaude(address: String, key: String): String? = when {
+        address.isNotBlank() && ClaudeLink.idOf(address) == null -> "That isn't a scheduled task's address."
+        ClaudeLink.keyOf(key) == null -> "That isn't a scheduled task's key."
+        else -> { claude.update { it.copy(keyEnd = key.trim().takeLast(4)) }; null }
+    }
+    override fun removeClaude() { claude.update { it.copy(keyEnd = null) } }
+    override fun clearClaudeAsks() { claude.update { it.copy(asks = emptyList()) } }
     override suspend fun testAssistantAi(question: String) = "The watch would show: Alarm set for Sat 9:30 AM. (sets a watch alarm)\nOpenRouter took 0.9 s."
     override fun setWeather(enabled: Boolean, place: PlaceUi?) = weather.update { it.copy(enabled = enabled, place = place ?: it.place, useLocation = if (place != null) false else it.useLocation) }
     override fun setWeatherLocation(use: Boolean) = weather.update { it.copy(useLocation = use) }

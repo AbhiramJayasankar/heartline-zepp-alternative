@@ -2,6 +2,20 @@
 
 Every Heartline release, newest first. Each entry is also the release's notes on GitHub, where its APK is.
 
+## 0.28.0 (not released yet)
+
+### Added
+
+- **Ask Claude from the watch.** Press the Alexa button and say "ask Claude to add a dark theme to my app": Heartline sends your words to a scheduled task of yours at Claude, which starts on it in the cloud. The watch tells you that Claude has started, and you read the answer in the Claude app.
+  - **Set it up once** under Watch → Alexa → Ask Claude. The page has the steps, the prompt to copy, and boxes for the address and key that Claude gives you. Until then nothing changes.
+  - **Everything you've sent is listed there**, and a tap opens its session in Claude.
+  - **Each ask is sent once.** If no clear answer comes back, Heartline says that it may have started and doesn't send it again.
+  - The address and key are encrypted on the phone and left out of exports. Each ask starts a new session and counts towards your Claude plan's limits.
+
+### Changed
+
+- "Claude" is now one of the words Heartline listens for. If you've changed that list, add it yourself under Alexa → Voice.
+
 ## 0.27.0 (2026-12-26)
 
 ### Added

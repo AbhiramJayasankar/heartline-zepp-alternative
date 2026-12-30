@@ -24,12 +24,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,7 +41,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.heartline.app.HeartlineController
 import dev.heartline.service.assistant.AlexaSettings
 import dev.heartline.service.assistant.AssistantAi
+import dev.heartline.service.assistant.ClaudeAsk
+import dev.heartline.service.assistant.ClaudeDesk
 import dev.heartline.service.assistant.TurnRecord
+import dev.heartline.service.assistant.WatchAssistant
 import dev.heartline.service.ai.AiSection
 import dev.heartline.ui.Navigator
 import dev.heartline.ui.Route
@@ -55,6 +62,7 @@ import kotlinx.coroutines.launch
 object AlexaPages {
     const val LOG = "log"; const val VOICE = "voice"; const val BRAIN = "brain"; const val PROMPT = "prompt"
     const val TOOLS = "tools"; const val WEB = "web"; const val WATCH = "watch"; const val ALERTS = "alerts"
+    const val CLAUDE = "claude"
 }
 
 private fun secs(ms: Long) = String.format(Locale.ROOT, "%.1f s", ms / 1000.0)
@@ -70,6 +78,7 @@ fun AlexaScreen(controller: HeartlineController, nav: Navigator) {
     val cat by controller.aiCatalog.collectAsStateWithLifecycle()
     val web by controller.webSearch.collectAsStateWithLifecycle()
     val alerts by controller.alexaAlerts.collectAsStateWithLifecycle()
+    val claude by controller.claude.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var question by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<String?>(null) }
@@ -93,6 +102,7 @@ fun AlexaScreen(controller: HeartlineController, nav: Navigator) {
             NavRow("Voice", chain(AiSection.VOICE) + "; languages and words to expect") { nav.push(Route.AlexaPage(AlexaPages.VOICE)) }
             NavRow("Brain", chain(AiSection.ASSISTANT) + "; reasoning, length and memory") { nav.push(Route.AlexaPage(AlexaPages.BRAIN)) }
             NavRow("Web search", listOfNotNull("Tavily".takeIf { web.tavilyEnd != null }, "Exa".takeIf { web.exaEnd != null }).joinToString(" and ").ifEmpty { "Off: no key" }) { nav.push(Route.AlexaPage(AlexaPages.WEB)) }
+            NavRow("Ask Claude", if (claude.keyEnd == null) "Off: no address and key" else "Starts your scheduled task in the cloud") { nav.push(Route.AlexaPage(AlexaPages.CLAUDE)) }
         }
         Gap(20)
         SectionTitle("How it answers")
@@ -124,7 +134,7 @@ fun AlexaScreen(controller: HeartlineController, nav: Navigator) {
         SectionTitle("What leaves the phone")
         Gap(6)
         MutedText("Gemini gets the recording of each question. OpenRouter gets the words heard, the instructions (with the time, your latest heart rate and steps, a short summary of today and what's set by voice), " +
-            "the earlier questions in the conversation and what each tool returns. Web searches go to Tavily or Exa. Keys stay on the phone and are never logged.")
+            "the earlier questions in the conversation and what each tool returns. Web searches go to Tavily or Exa. When you ask for Claude by name, Claude gets your words. Keys stay on the phone and are never logged.")
     }
 }
 
@@ -157,6 +167,7 @@ fun AlexaPageScreen(controller: HeartlineController, page: String, nav: Navigato
         AlexaPages.WEB -> WebPage(controller, nav)
         AlexaPages.WATCH -> WatchPage(controller, nav)
         AlexaPages.ALERTS -> AlertsPage(controller, nav)
+        AlexaPages.CLAUDE -> ClaudePage(controller, nav)
     }
 }
 
@@ -321,6 +332,7 @@ private fun PromptPage(controller: HeartlineController, nav: Navigator) {
 @Composable
 private fun ToolsPage(controller: HeartlineController, nav: Navigator) {
     val c = HL.colors
+    val claude by controller.claude.collectAsStateWithLifecycle()
     val s by controller.alexaSettings.collectAsStateWithLifecycle()
     Screen("Tools", onBack = { nav.pop() }, subtitle = "What the model can look up and do. A tool that's off isn't offered to it. Tap one to change how it's described.") {
         controller.alexaTools.groupBy { it.group }.forEach { (group, tools) ->
@@ -331,6 +343,7 @@ private fun ToolsPage(controller: HeartlineController, nav: Navigator) {
                         Text(t.name, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = if (s.enabled(t.name)) c.ink else c.inkSoft))
                         Text((s.toolDescriptions[t.name] ?: t.description), style = HL.type.small, color = c.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (s.toolDescriptions.containsKey(t.name)) Text("Your description", style = HL.type.label, color = c.pulse)
+                        if (t.name == WatchAssistant.ASK_CLAUDE && claude.keyEnd == null) Text("Not offered until Ask Claude is set up", style = HL.type.label, color = c.warn)
                     }
                     Spacer(Modifier.width(12.dp))
                     Switch(s.enabled(t.name), { on -> controller.updateAlexaSettings { it.copy(disabledTools = if (on) it.disabledTools - t.name else it.disabledTools + t.name) } },
@@ -424,6 +437,93 @@ private fun AlertsPage(controller: HeartlineController, nav: Navigator) {
             HorizontalDivider(color = HL.colors.line)
         }
     }
+}
+
+/** The scheduled task at Claude that "ask Claude to…" starts: how to make it, its address and key, and what was sent. */
+@Composable
+private fun ClaudePage(controller: HeartlineController, nav: Navigator) {
+    val c = HL.colors
+    val ui by controller.claude.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
+    val links = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    var address by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var copied by remember { mutableStateOf(false) }
+    fun open(url: String) { runCatching { links.openUri(url) } }
+    val saved = ui.keyEnd != null
+    Screen("Ask Claude", onBack = { nav.pop() },
+        subtitle = "Say \"ask Claude to…\" on the watch, and Claude starts on it in the cloud. The watch says that it started; you read the answer in the Claude app.") {
+        if (ui.asks.isNotEmpty()) {
+            SectionTitle("Sent to Claude")
+            NavGroup { ui.asks.forEach { AskRow(it, ::open) } }
+            Gap(8)
+            PillButton("Clear this list", { controller.clearClaudeAsks() }, style = ButtonStyle.QUIET)
+            Gap(20)
+        }
+        SectionTitle("Make the scheduled task")
+        MutedText("1. Open Claude's scheduled tasks and make a new one. Pick the repositories Claude may work in, and remove the connected apps it doesn't need.")
+        Gap(6)
+        MutedText("2. Paste the prompt below. Without it, Claude won't act on what you say.")
+        Gap(6)
+        MutedText("3. Choose API as the trigger. Claude shows an address and a key. The key is shown only once.")
+        Gap(10)
+        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            PillButton("Open scheduled tasks", { open(ClaudeDesk.TASKS_PAGE) }, style = ButtonStyle.QUIET)
+            Spacer(Modifier.width(10.dp))
+            PillButton(if (copied) "Prompt copied" else "Copy the prompt", { clipboard.setText(AnnotatedString(ClaudeDesk.SAVED_PROMPT)); copied = true }, style = ButtonStyle.QUIET)
+        }
+        Expandable("Show the prompt") { Code(ClaudeDesk.SAVED_PROMPT) }
+        Gap(20)
+        SectionTitle("Address and key")
+        MutedText(ui.keyEnd?.let { "Saved. The key ends in $it." } ?: "Not set up yet, so the watch can't reach Claude.")
+        Gap(8)
+        OutlinedTextField(address, { address = it.trim(); problem = null }, label = { Text(if (saved) "New address, if it changed" else "Address, ending in /fire") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
+        Gap(8)
+        OutlinedTextField(key, { key = it.trim(); problem = null }, label = { Text(if (saved) "New key" else "Key") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+        problem?.let { Gap(6); Text(it, style = HL.type.small, color = c.warn) }
+        Gap(10)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PillButton("Save", {
+                saving = true
+                scope.launch {
+                    problem = controller.saveClaude(address, key)
+                    if (problem == null) { address = ""; key = "" }
+                    saving = false
+                }
+            }, enabled = !saving && key.isNotEmpty())
+            if (saved) {
+                Spacer(Modifier.width(10.dp))
+                PillButton("Remove", { controller.removeClaude() }, style = ButtonStyle.QUIET)
+            }
+        }
+        Gap(6)
+        MutedText("Both are encrypted on this phone and never exported. The key can only start this one task. If you lose the phone, make a new key in Claude and the old one stops working.")
+        Gap(20)
+        SectionTitle("What each ask does")
+        MutedText("Each one starts a new session and counts towards your Claude plan's limits. Claude gets your words as they were heard, with up to ${WatchAssistant.CLAUDE_EARLIER} earlier questions when " +
+            "they're needed to make sense of it. It gets no health data unless you say it. Heartline never sends the same ask twice by itself.")
+    }
+}
+
+/** One ask: when, the words, how it went; a tap opens its session. */
+@Composable
+private fun AskRow(a: ClaudeAsk, open: (String) -> Unit) {
+    val c = HL.colors
+    val link = a.link
+    Column(Modifier.fillMaxWidth().then(if (link != null) Modifier.clickable(onClickLabel = "Open in Claude") { open(link) } else Modifier).padding(vertical = 12.dp)) {
+        Text(dateTimeOf(a.at / 1000), style = HL.type.label, color = c.inkSoft)
+        Text("“${a.words}”", style = HL.type.bodyStrong, color = c.ink, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        when (a.state) {
+            ClaudeAsk.State.STARTED -> Text(if (link != null) "Started. Tap to open it in Claude." else "Started. ${a.note.orEmpty()}", style = HL.type.small, color = if (link != null) c.pulse else c.inkSoft)
+            ClaudeAsk.State.UNCLEAR, ClaudeAsk.State.FAILED -> Text(a.note.orEmpty(), style = HL.type.small, color = c.warn)
+        }
+    }
+    HorizontalDivider(color = c.line)
 }
 
 // ---------------- Building blocks ----------------

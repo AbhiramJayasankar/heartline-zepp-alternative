@@ -50,7 +50,8 @@ class PlaceWeather(private val db: HeartlineDatabase, private val settings: AppS
  */
 fun watchAssistant(context: Context, db: HeartlineDatabase, settings: AppSettings, controller: HeartlineController,
                    actions: AssistantActions = AssistantActions.None, workout: () -> String? = { null },
-                   store: AiStore = (context.applicationContext as HeartlineApp).ai): WatchAssistant = WatchAssistant(
+                   store: AiStore = (context.applicationContext as HeartlineApp).ai,
+                   claude: ClaudeTasks = (context.applicationContext as HeartlineApp).claude): WatchAssistant = WatchAssistant(
     ai = AssistantAi(store),
     aiReady = { store.setup().ready(AiSection.ASSISTANT) },
     facts = { t ->
@@ -86,6 +87,7 @@ fun watchAssistant(context: Context, db: HeartlineDatabase, settings: AppSetting
         override suspend fun run(name: String, args: JSONObject) = health.run(name, args) ?: web.run(name, args)
     },
     settings = { AlexaSettings.parse(db.meta.get(AlexaSettings.KEY)) },
+    claude = claude,
 )
 
 /** A short glance at today for the brain's instructions (the detail is in [HealthTools]), from the app's Today and Health data. */

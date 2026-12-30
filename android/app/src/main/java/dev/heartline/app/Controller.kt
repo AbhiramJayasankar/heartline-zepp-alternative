@@ -26,6 +26,7 @@ import dev.heartline.service.faces.FaceDesign
 import dev.heartline.service.faces.FaceStoreState
 import dev.heartline.service.faces.FaceStyle
 import dev.heartline.service.faces.FaceTheme
+import dev.heartline.service.assistant.ClaudeAsk
 import dev.heartline.service.assistant.InsightAttempt
 import dev.heartline.service.assistant.InsightReport
 import dev.heartline.service.assistant.InsightsPreview
@@ -272,6 +273,13 @@ interface HeartlineController {
     val webSearch: StateFlow<WebSearchUi>
     /** Saves [key] for [service] ("tavily" or "exa"); blank removes it. */
     fun setWebSearchKey(service: String, key: String)
+    /** The scheduled task at Claude that "ask Claude to…" starts (the last 4 characters of its key only), and what was sent to it. */
+    val claude: StateFlow<ClaudeUi>
+    /** Saves the task's address and key, encrypted; a blank [address] keeps the saved one. Null when saved, else why not. */
+    suspend fun saveClaude(address: String, key: String): String?
+    fun removeClaude()
+    /** Empties the list of what was sent; the sessions stay in Claude. */
+    fun clearClaudeAsks()
     /** [question] through the saved key and model, without sending anything to the watch: what the watch would do. */
     suspend fun testAssistantAi(question: String): String
 
@@ -493,6 +501,8 @@ data class AlexaAlertUi(val id: Int, val kind: String, val text: String, val at:
 data class InsightsUi(val report: InsightReport? = null, val running: Boolean = false, val error: String? = null,
     /** Every request of the last failed run, to show which models were tried and what each answered. */
     val failedAttempts: List<InsightAttempt> = emptyList())
+/** [keyEnd] is null until an address and key are saved. */
+data class ClaudeUi(val keyEnd: String? = null, val asks: List<ClaudeAsk> = emptyList())
 data class WebSearchUi(val tavilyEnd: String? = null, val exaEnd: String? = null)
 
 data class WeatherUi(

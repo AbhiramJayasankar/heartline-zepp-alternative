@@ -162,6 +162,7 @@ internal class AiController(
                 t.name == "web_search" -> "Web"
                 t.name == "get_info" -> "Lookups"
                 t.name == "phone" -> "Phone"
+                t.name == dev.heartline.service.assistant.WatchAssistant.ASK_CLAUDE -> "Claude"
                 else -> "Watch and Heartline actions"
             }
             AlexaToolUi(t.name, group, t.description, t.parameters.toString(2))
@@ -204,6 +205,14 @@ internal class AiController(
             db.meta.set(dev.heartline.service.assistant.WebSearchConfig.KEY, next.json())
         }
     }
+    private val claudeDesk get() = (context.applicationContext as dev.heartline.HeartlineApp).claude
+    val claude: StateFlow<ClaudeUi> = db.meta.observe(dev.heartline.service.assistant.ClaudeDesk.ASKS)
+        .map { dev.heartline.service.assistant.ClaudeAsk.parseAll(it) }
+        .combine(claudeDesk.changes.map { claudeDesk.link()?.key?.takeLast(4) }) { asks, end -> ClaudeUi(end, asks) }
+        .kept(scope, ClaudeUi())
+    suspend fun saveClaude(address: String, key: String): String? = claudeDesk.connect(address, key)
+    fun removeClaude() { scope.launch { claudeDesk.disconnect() } }
+    fun clearClaudeAsks() { scope.launch { claudeDesk.clearAsks() } }
     /** The same assistant the watch uses; the test buttons run it as a dry run. */
     private val testAssistant by lazy { dev.heartline.service.assistant.watchAssistant(context, db, settings, controller) }
     /** The last Alexa recording through Gemini and then the answers model, without sending anything to the watch. */

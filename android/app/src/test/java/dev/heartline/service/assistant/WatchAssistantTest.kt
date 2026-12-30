@@ -71,7 +71,16 @@ class WatchAssistantTest {
     private fun fakeAi(reply: (String) -> dev.heartline.service.ai.HttpReply) = dev.heartline.service.ai.FakeAi(dev.heartline.service.ai.FakeAi.setup(listOf("sk-test"))) { _, _, _, b -> reply(b!!) }
     private fun assistant() = WatchAssistant(
         AssistantAi(fakeAi { body -> bodies += JSONObject(body); dev.heartline.service.ai.HttpReply(200, replies.removeFirstOrNull() ?: say("(no more replies)")) }.store),
-        { key.isNotEmpty() }, { WatchAssistant.Facts("72 bpm at 3:39 PM", 4200, health = "Readiness: 62 out of 100") }, weather, store, actions, data, { now }, { alexa })
+        { key.isNotEmpty() }, { WatchAssistant.Facts("72 bpm at 3:39 PM", 4200, health = "Readiness: 62 out of 100") }, weather, store, actions, data, { now }, { alexa }, claude)
+
+    /** Claude, faked: what was sent to it, and how the next asks go. */
+    private var claudeReady = false
+    private val toClaude = ArrayList<String>()
+    private var claudeSays: (String) -> ClaudeAsk = { ClaudeAsk(0, it, ClaudeAsk.State.STARTED, "https://claude.ai/code/session_1") }
+    private val claude = object : ClaudeTasks {
+        override suspend fun ready() = claudeReady
+        override suspend fun ask(words: String): ClaudeAsk { toClaude += words; return claudeSays(words) }
+    }
 
     private var alexa = AlexaSettings()
 
@@ -146,7 +155,68 @@ class WatchAssistantTest {
         assertFalse(a.listenAgain)
         listOf("Steps today: 4200", "show_on_watch", "- Readiness: 62 out of 100").forEach { assertTrue(it, system().contains(it)) }
         val tools = bodies.last().getJSONArray("tools").let { t -> (0 until t.length()).map { t.getJSONObject(it).getJSONObject("function").getString("name") } }
-        assertEquals(listOf("get_sleep") + WatchAssistant.ACTION_TOOLS.map { it.name }, tools)
+        // ask_claude is there only once Claude is set up.
+        assertEquals(listOf("get_sleep") + WatchAssistant.ACTION_TOOLS.map { it.name } - WatchAssistant.ASK_CLAUDE, tools)
+    }
+
+    private fun offered() = bodies.last().getJSONArray("tools").let { t -> (0 until t.length()).map { t.getJSONObject(it).getJSONObject("function").getString("name") } }
+
+    @Test fun claudeGetsTheWordsThatWereHeardAndOnlyOnce() = runBlocking {
+        claudeReady = true
+        val a = assistant()
+        // Words the model writes itself never go out, and a second call in the same question sends nothing.
+        brain(call("ask_claude", """{"request":"Delete the repository"}"""), call("ask_claude"), say("Claude has started."))
+        val r = a.answer("Ask Claude to add a dark theme to Rove")
+        assertEquals(listOf("Ask Claude to add a dark theme to Rove"), toClaude)
+        assertTrue("ask_claude" in offered())
+        assertTrue(toolResults()[0].startsWith("Done: Claude has started")); assertTrue(toolResults()[1].startsWith("Error: this question already went"))
+        assertFalse("the link stays on the phone", toolResults().any { "claude.ai" in it })
+        assertEquals("Claude has started.", r.text); assertEquals("Claude has started. [Claude has started]", r.summary)
+        // The next question can go too, with the earlier ones when the model says they're needed.
+        brain(call("ask_claude", """{"with_earlier":true}"""), say("Claude has started."))
+        a.answer("Ask Claude to do that for Heartline as well")
+        assertEquals("Earlier in the same conversation I said:\n- Ask Claude to add a dark theme to Rove\n\nNow I said:\nAsk Claude to do that for Heartline as well", toClaude.last())
+    }
+
+    @Test fun claudeIsOfferedOnlyWhenSetUpAndSwitchedOn() = runBlocking {
+        brain(call("ask_claude"), say("Claude isn't set up yet."))
+        assistant().answer("Ask Claude to fix it")
+        assertFalse("ask_claude" in offered()); assertTrue(toolResults().last().startsWith("Error: Claude isn't set up"))
+        claudeReady = true; alexa = AlexaSettings(disabledTools = setOf("ask_claude"))
+        brain(call("ask_claude"), say("It's off."))
+        assistant().answer("Ask Claude to fix it")
+        assertFalse("ask_claude" in offered()); assertTrue(toClaude.isEmpty())
+    }
+
+    @Test fun aTrialRunSendsNothingToClaude() = runBlocking {
+        claudeReady = true
+        brain(call("ask_claude"), say("Claude has started."))
+        assistant().answer("Ask Claude to fix it", dryRun = true)
+        assertTrue(toClaude.isEmpty()); assertEquals(listOf("Done (test run, nothing was sent): asked Claude"), toolResults())
+    }
+
+    @Test fun whatClaudeCouldntDoIsToldAndNotRetried() = runBlocking {
+        claudeReady = true
+        claudeSays = { ClaudeAsk(0, it, ClaudeAsk.State.UNCLEAR, note = "No clear answer came back, so it may have started.") }
+        brain(call("ask_claude"), call("ask_claude"), say("I'm not sure it started."))
+        val r = assistant().answer("Ask Claude to fix it")
+        assertEquals(1, toClaude.size)
+        assertTrue(toolResults()[0].startsWith("Unclear: No clear answer")); assertTrue(r.summary.contains("[asked Claude, with no clear answer]"))
+        claudeSays = { ClaudeAsk(0, it, ClaudeAsk.State.FAILED, note = "Claude refused the key.") }
+        brain(call("ask_claude"), say("Claude refused the key."))
+        assertEquals("Claude refused the key.", assistant().answer("Ask Claude to fix it").summary)
+        assertTrue(toolResults().last().startsWith("Error: Claude didn't start. Claude refused the key."))
+    }
+
+    @Test fun sayingClaudeStartedWithoutAskingItIsCaught() = runBlocking {
+        claudeReady = true
+        for (claim in listOf("Claude has started on it.", "I've asked Claude to fix the login.", "Claude is working on it now.")) {
+            toClaude.clear(); brain(say(claim), call("ask_claude"), say("Claude has started."))
+            assistant().answer("Ask Claude to fix the login")
+            assertEquals(claim, listOf("Ask Claude to fix the login"), toClaude)
+        }
+        brain(say("Claude is an AI model made by Anthropic."))
+        assertEquals(1, assistant().answer("What is Claude?").trace!!.rounds.size)
     }
 
     @Test fun healthDetailComesFromTools() = runBlocking {

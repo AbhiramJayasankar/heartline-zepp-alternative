@@ -20,8 +20,8 @@ android {
         minSdk = 31
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 42
-        versionName = "0.27.0"
+        versionCode = 43
+        versionName = "0.28.0"
     }
 
     // A release key, when android/keystore.properties names one (storeFile, storePassword, keyAlias, keyPassword; never in

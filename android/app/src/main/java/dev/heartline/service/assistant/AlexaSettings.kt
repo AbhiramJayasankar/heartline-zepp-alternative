@@ -105,7 +105,7 @@ data class AlexaSettings(
                 maxAnswerChars = o.optInt("max_answer_chars", d.maxAnswerChars), replyBytes = o.optInt("reply_bytes", d.replyBytes),
                 watchWaitS = o.optInt("watch_wait_s", d.watchWaitS), maxNotifications = o.optInt("max_notifications", d.maxNotifications),
                 listenAgain = o.optBoolean("listen_again", d.listenAgain), geminiModel = o.optString("gemini_model", d.geminiModel),
-                languages = strings("languages", d.languages), vocabulary = strings("vocabulary", d.vocabulary),
+                languages = strings("languages", d.languages), vocabulary = strings("vocabulary", d.vocabulary).let { if (it == GeminiSpeech.OLD_VOCABULARY) d.vocabulary else it },
                 webResults = o.optInt("web_results", d.webResults),
                 keepTurns = o.optInt("keep_turns", d.keepTurns),
             ).clamped()

@@ -11,7 +11,9 @@ import dev.heartline.ble.CrashGuard
 import dev.heartline.data.AppSettings
 import dev.heartline.data.HeartlineDatabase
 import dev.heartline.data.KeyStore
+import dev.heartline.data.SecretStore
 import dev.heartline.service.ai.AiStore
+import dev.heartline.service.assistant.ClaudeDesk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +30,11 @@ class HeartlineApp : Application() {
     val watchStore by lazy { WatchStore(db, settings) }
     /** Heartline's AI providers, keys, models and the router every AI feature shares. */
     val ai by lazy { AiStore({ db.meta.get(it) }, { k, v -> db.meta.set(k, v) }) }
+    /** The owner's scheduled task at Claude, for the watch's "ask Claude to…". Its address and key are encrypted, outside the database. */
+    val claude by lazy {
+        val secret = SecretStore(this, "claude")
+        ClaudeDesk(secret::load, secret::save, secret::clear, { db.meta.get(it) }, { k, v -> db.meta.set(k, v) })
+    }
     val realController by lazy { RealController(this, scope, db, settings, keys) }
     lateinit var controller: HeartlineController
         private set
